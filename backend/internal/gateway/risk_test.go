@@ -220,3 +220,27 @@ func TestDataModifyingCTE_IsAWriteAndStrictModeSeesIt(t *testing.T) {
 		t.Error("a read-only CTE must stay a read")
 	}
 }
+
+// #190: a capability row whose level is not allow/approve/deny must not be read
+// as allow. It used to rank 0 (a map miss), the same as allow, and win the
+// union — so one typo saved into the matrix silently opened the capability (ED3).
+func TestEvaluate_UnknownCapabilityLevelFailsClosed(t *testing.T) {
+	for _, lvl := range []string{"block", "Deny", "", "allow "} {
+		store := &fakeStore{caps: map[string]string{"write|prod": lvl}}
+		v := NewRiskEngine(store).Evaluate(1, "prod", "UPDATE orders SET a=1 WHERE id=1")
+		if v.Action != ActionDeny {
+			t.Errorf("level %q: got %+v, want deny", lvl, v)
+		}
+	}
+}
+
+func TestStricterLevel_UnknownIsStrictest(t *testing.T) {
+	for _, known := range []string{model.LevelAllow, model.LevelApprove, model.LevelDeny} {
+		if got := stricterLevel(known, "bogus"); got != model.LevelDeny {
+			t.Errorf("stricterLevel(%q, bogus) = %q, want deny", known, got)
+		}
+		if got := stricterLevel("bogus", known); got != model.LevelDeny {
+			t.Errorf("stricterLevel(bogus, %q) = %q, want deny", known, got)
+		}
+	}
+}

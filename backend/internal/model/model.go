@@ -116,6 +116,29 @@ const (
 	LevelDeny    = "deny"
 )
 
+// LevelRank orders capability levels from most to least permissive
+// (allow ≺ approve ≺ deny). ok is false for any other string: a level we can't
+// read is not a level, and callers must refuse rather than rank it (ED3). A map
+// lookup that misses returns 0 — the same rank as allow — which is how an
+// unknown level used to be read as permission granted (#190).
+func LevelRank(level string) (rank int, ok bool) {
+	switch level {
+	case LevelAllow:
+		return 0, true
+	case LevelApprove:
+		return 1, true
+	case LevelDeny:
+		return 2, true
+	}
+	return 0, false
+}
+
+// ValidLevel reports whether level is one of allow / approve / deny.
+func ValidLevel(level string) bool {
+	_, ok := LevelRank(level)
+	return ok
+}
+
 // Release change types — see Release.ChangeType.
 const (
 	ChangeDML = "dml"

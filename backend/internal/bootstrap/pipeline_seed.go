@@ -147,6 +147,10 @@ func seedPipelineReference(db *gorm.DB) error {
 	if err := revokeAdminOnlyMenus(db); err != nil {
 		return err
 	}
+	// 能力矩阵里不认识的级别改成 deny(#190):判定链已按拒绝处理,这里让数据与之一致。
+	if err := repairCapabilityLevels(db); err != nil {
+		return err
+	}
 	if err := backfillPipelineMenu(db); err != nil {
 		return err
 	}

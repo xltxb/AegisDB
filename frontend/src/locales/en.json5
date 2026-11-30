@@ -3262,6 +3262,8 @@
     m2e053623: 'Stage not found',
     // 非法的对象名
     m6566a646: 'Invalid object name',
+    // 非法能力级别:%s/%s=%q
+    m30fbecd8: 'Invalid capability level: {0}/{1}={2}',
     // 项目「%s」下还有 %d 个数据库,请先把它们移到其它项目或清空归属再删除
     mfca0e3f8: 'Project "{0}" still has {1} databases; move them to other projects or clear their assignment before deleting',
     // 项目「%s」已存在
