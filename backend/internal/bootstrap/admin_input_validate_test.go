@@ -281,3 +281,28 @@ func TestProjectName_CaseInsensitiveUniqueAndBounded(t *testing.T) {
 	eq(t, app.do(http.MethodPatch, "/api/v1/projects/"+itoa(p.ID), admin, map[string]any{"name": "ALPHA"}).Code, 0, "改自己的大小写可以")
 	eq(t, app.do(http.MethodPatch, "/api/v1/projects/"+itoa(p.ID), admin, map[string]any{"name": strings.Repeat("项", 65)}).Code, 40001, "改名过长")
 }
+
+// #190: the capability matrix only takes allow/approve/deny. Anything else used
+// to be stored as-is and then read as allow by the judgement chain.
+func TestRoleCapabilities_RejectsUnknownLevel(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	roID := app.roleIDByCode(admin, "ro")
+
+	for _, lvl := range []string{"block", "Deny", ""} {
+		eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(roID)+"/capabilities", admin, map[string]any{
+			"matrix": map[string]any{"write": map[string]string{"prod": lvl}},
+		}).Code, 40001, "非法能力级别 "+lvl)
+	}
+	var rows []model.RoleCapability
+	app.repo.DB().Where("role_id = ?", roID).Find(&rows)
+	for _, r := range rows {
+		if !model.ValidLevel(r.Level) {
+			t.Errorf("非法级别不该入库:%s/%s=%q", r.Capability, r.TierCode, r.Level)
+		}
+	}
+
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(roID)+"/capabilities", admin, map[string]any{
+		"matrix": map[string]any{"write": map[string]string{"prod": "deny"}},
+	}).Code, 0, "合法级别照常保存")
+}

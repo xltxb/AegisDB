@@ -391,6 +391,16 @@ func (h *Handler) SetRoleCapabilities(c *gin.Context) {
 	if !h.roleExists(c) {
 		return
 	}
+	// 级别只认 allow / approve / deny。别的字符串照存的话,判定链读到它曾按放行处理(#190);
+	// 读侧已改成拒绝,这里在入口挡住,免得一次手误把整格能力变成"判定不可用"。
+	for cap, tiers := range req.Matrix {
+		for tier, level := range tiers {
+			if !model.ValidLevel(level) {
+				resp.FailErr(c, resp.CodeBadRequest, apimsg.Errorf("非法能力级别:%s/%s=%q", cap, tier, level))
+				return
+			}
+		}
+	}
 	if err := h.Repo.SetMatrix(pathID(c), req.Matrix); err != nil {
 		resp.Fail(c, resp.CodeInternalError, "保存失败")
 		return

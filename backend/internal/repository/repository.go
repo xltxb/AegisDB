@@ -666,8 +666,7 @@ func (r *Repo) MenusForRoles(ids []int64) (map[string]bool, error) {
 	return out, nil
 }
 
-// levelRank orders capability levels from most to least permissive.
-var levelRank = map[string]int{model.LevelAllow: 0, model.LevelApprove: 1, model.LevelDeny: 2}
+func rankOf(level string) int { r, _ := model.LevelRank(level); return r }
 
 // MatrixForRoles merges several roles' capability matrices, keeping the MOST
 // permissive level per capability×tier cell (union semantics for the /me view).
@@ -683,7 +682,12 @@ func (r *Repo) MatrixForRoles(ids []int64) (map[string]map[string]string, error)
 				out[cap] = map[string]string{}
 			}
 			for tier, level := range tiers {
-				if cur, ok := out[cap][tier]; !ok || levelRank[level] < levelRank[cur] {
+				// An unknown stored level shows as deny: that is what the judgement
+				// chain does with it (#190), and the /me view must not promise more.
+				if !model.ValidLevel(level) {
+					level = model.LevelDeny
+				}
+				if cur, ok := out[cap][tier]; !ok || rankOf(level) < rankOf(cur) {
 					out[cap][tier] = level
 				}
 			}

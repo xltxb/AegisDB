@@ -2,6 +2,7 @@
 package gateway
 
 import (
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -935,18 +936,24 @@ func (e *RiskEngine) ScanStatementFor(engine, tier, sql string) (string, string,
 // capability the moment anything let it past the status gate. Permission comes
 // FROM a role; with none there is nothing to derive it from.
 func (e *RiskEngine) capabilityLevelUnion(roleIDs []int64, cap, tier string) (string, error) {
-	best := model.LevelDeny
-	rank := map[string]int{model.LevelAllow: 0, model.LevelApprove: 1, model.LevelDeny: 2}
+	best, bestRank := model.LevelDeny, 2
 	if len(roleIDs) == 0 {
 		return model.LevelDeny, nil
 	}
 	for _, id := range roleIDs {
 		lvl, err := e.store.CapabilityLevel(id, cap, tier)
 		if err != nil {
-			return "", err // unknown level — the caller must not guess (ED3)
+			return "", err // unreadable cell — the caller must not guess (ED3)
 		}
-		if rank[lvl] < rank[best] {
-			best = lvl
+		r, ok := model.LevelRank(lvl)
+		if !ok {
+			// A stored level that isn't allow/approve/deny is unreadable too. It
+			// must not take part in the union: as a map miss it used to rank as
+			// allow and win it (#190).
+			return "", fmt.Errorf("role %d: unknown capability level %q for %s/%s", id, lvl, cap, tier)
+		}
+		if r < bestRank {
+			best, bestRank = lvl, r
 		}
 	}
 	return best, nil
@@ -1258,9 +1265,14 @@ var deleteOrUpdateRe = regexp.MustCompile(`(?i)\b(delete|update)\b`)
 // stricterLevel returns whichever capability level gates more (allow ≺ approve ≺
 // deny). Used where two dimensions both apply and neither may be talked over by
 // the other — see the plan-only branch of EvaluateFor.
+// An unknown level on either side gates everything: deny.
 func stricterLevel(a, b string) string {
-	rank := map[string]int{model.LevelAllow: 0, model.LevelApprove: 1, model.LevelDeny: 2}
-	if rank[b] > rank[a] {
+	ra, okA := model.LevelRank(a)
+	rb, okB := model.LevelRank(b)
+	if !okA || !okB {
+		return model.LevelDeny
+	}
+	if rb > ra {
 		return b
 	}
 	return a
