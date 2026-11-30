@@ -1645,8 +1645,8 @@ func (s *Services) MFASetup(u *model.User, password string) (*dto.MFASetupResp, 
 	// 流程中间插一次重新登录,换不来任何防护。
 	//
 	// 真正能挡住"盗 token 者给未启用 MFA 的账号装上自己的因子"的,是**要求携带当前
-	// 口令**(审计建议里的第一条)。那要前端一起改(多传一个字段),属接口变更,留作
-	// 后续项 —— 见白盒审计报告第八节 M-8。
+	// 口令**(审计建议里的第一条,白盒审计报告第八节 M-8)—— 已在本函数开头实现:有本地
+	// 口令、且不是刚经 SSO 登录的会话,必须带对当前口令才能领取密钥。
 	return &dto.MFASetupResp{Secret: secret, OtpauthURI: totp.URI(secret, u.Email, s.Brand().Text(BrandDefaultUI, true))}, nil
 }
 

@@ -6,9 +6,9 @@ package gateway
 // 设计,等于把敏感数据完整地发到了浏览器,再请浏览器不要显示 —— 抓个包、开个
 // DevTools 就绕过了,而且它已经躺在浏览器缓存和任何中间代理的日志里了。
 //
-// 落点选在 RealRun 与 RealQueryEach:整个网关只有这两处会把行读出来(终端、异步
-// 执行、发布代执行都走 RealRun,导出走 RealQueryEach)。放在这里,新加的调用路径
-// 也天然被覆盖 —— 不会有人"忘了加脱敏"。
+// 落点选在把行读出来的三类出口:RealRun(终端、异步执行、发布代执行)、RealQueryEach
+// (导出)、数据查询(maskBizResultSet,见 bizquery_readcheck.go)。三处最终都经
+// MaskRows 打码。新加的调用路径只要走这几个出口,就天然被覆盖 —— 不会有人"忘了加脱敏"。
 
 import (
 	"crypto/sha256"
