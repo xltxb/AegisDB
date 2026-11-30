@@ -1,9 +1,11 @@
-# ADR 0008:七个引擎的语法支持边界
+# ADR 0008:各引擎的语法支持边界
 
 - 状态:已采纳
 - 日期:2026-08-28
 - 相关:`backend/internal/gateway/risk.go`、`session_scope.go`、`dialect.go`、
   `realdb.go`、`pkg/sqlutil/plsql.go`
+- 补注(2026-11-30):本文的审计范围是当时的七个引擎。之后新增的 Aurora MySQL 按 MySQL 族判定
+  (`engineFamily`),沿用本文 MySQL 一栏的结论。
 
 ## 背景
 
