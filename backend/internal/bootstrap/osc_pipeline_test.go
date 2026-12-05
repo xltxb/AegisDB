@@ -93,7 +93,9 @@ func TestOSCPipeline_AbortStopsTheMigration(t *testing.T) {
 		{"name": "执行变更", "type": "execute"},
 	}, "ALTER TABLE big ADD INDEX idx_a (a);")
 	w := app.approveReleaseStage(admin, rel)
+	gate := newOSCGate(t, oscRaw(t, schema))
 	eq(t, app.confirmStage(admin, rel.ID, stageByType(w, "execute").ID).Code, 0, "确认执行")
+	gate.stopAt(150, "idx_a")
 
 	var job *model.OSCJob
 	deadline := time.Now().Add(30 * time.Second)
@@ -107,6 +109,7 @@ func TestOSCPipeline_AbortStopsTheMigration(t *testing.T) {
 	if r := app.do(http.MethodPost, "/api/v1/releases/"+itoa(rel.ID)+"/abort", admin, nil); r.Code != 0 {
 		t.Fatalf("中止发布: code=%d msg=%s", r.Code, r.Msg)
 	}
+	gate.open() // 中止是异步的;放锁后,停在锁上的那一块随之结束,影子表才删得掉
 	done := app.waitReleaseLong(admin, rel.ID, "failed", "aborted", "success")
 	if done.Status == "success" {
 		t.Fatalf("中止后发布不该成功: %+v", done)

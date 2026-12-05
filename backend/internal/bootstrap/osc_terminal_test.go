@@ -180,11 +180,14 @@ func TestOSCTerminal_ControlNeedsDDLRights(t *testing.T) {
 	ap := app.approvalByNoFull(admin, out.ApprovalNo)
 	approver := app.login("zhangwei@aegisdb.io", "aegisdb123")
 	eq(t, app.do(http.MethodPost, "/api/v1/approvals/"+itoa(ap.ID)+"/approve", approver, nil).Code, 0, "审批通过")
+	gate := newOSCGate(t, oscRaw(t, schema))
 	eq(t, app.do(http.MethodPost, "/api/v1/approvals/"+itoa(ap.ID)+"/execute", admin, nil).Code, 0, "执行")
+	gate.stopAt(150, "idx_a")
 	app.waitOSC(ap.OSCJobID, func(j *model.OSCJob) bool { return j.Phase == "copying" })
 
 	jobURL := "/api/v1/osc/jobs/" + itoa(ap.OSCJobID)
 	eq(t, app.do(http.MethodPost, jobURL+"/pause", admin, nil).Code, 0, "暂停")
+	gate.open()
 	var view struct {
 		Paused     bool `json:"paused"`
 		CanControl bool `json:"canControl"`
