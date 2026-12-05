@@ -1024,6 +1024,8 @@ export interface ReviewRuleHit {
 export interface ReviewCheckResp {
   instance: string
   result: ReviewResult
+  /** 请求了 AI 意见时才有(ADR 0025):AI 的意见并在 result 里,code 以 ai.review. 开头 */
+  ai?: { ran: boolean; model?: string; findings: number; error?: string; errorRef?: RuleRef | null }
 }
 
 export interface ReviewCatalog {
@@ -1034,6 +1036,8 @@ export interface ReviewCatalog {
   specs?: string[]
   /** 规则编码 → 参数说明;不在其中的内置规则没有可调参数。自定义正则规则在 '_regex' 下。 */
   params?: Record<string, ReviewParamSpec[]>
+  /** 设置里开了 AI 辅助审查:审查页据此显示"附带 AI 意见"的开关 */
+  aiReview?: boolean
 }
 
 export type ReviewParamType = 'int' | 'text' | 'regex' | 'list' | 'bool' | 'enum'

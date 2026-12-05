@@ -1406,6 +1406,8 @@
   srNoRules: 'No rules match this filter',
   srCheckTitle: 'Pre-flight check', srCheckSub: 'The same library the pipeline review stage runs',
   srTarget: 'Target instance', srNoInstance: 'No instance', srDialect: 'Dialect',
+  srWithAI: 'Include AI comments', srWithAIHint: 'Only SQL with literals blanked is sent; AI comments are warnings / info at most and never decide pass or fail',
+  srAIRan: 'AI added {n} comment(s) · {model}', srAIFailed: 'No AI comments this time: {why} (rule results are unaffected)',
   srSqlPh: 'Paste the SQL to check', srRunCheck: 'Run check', srChecking: 'Checking…',
   srPassed: 'Passed', srBlocked: 'Blocked',
   srCounts: '{s} statements · {e} blocking / {w} warnings / {i} info',
@@ -1639,6 +1641,8 @@
     m1dbc4827: '{0}: please enter your current password',
     // AI 设置不完整:需要密钥;OpenAI 兼容接口还需要地址与模型名
     mb5424f5f: 'AI settings are incomplete: an API key is required; an OpenAI-compatible API also needs an endpoint and a model name',
+    // AI 辅助审查未开启
+    m9b486e8c: 'AI 辅助审查未开启',
     // ALTER TABLE %s DROP COLUMN %s 会丢弃列上的数据且不可回滚
     mc6083567: 'ALTER TABLE {0} DROP COLUMN {1} discards the column\'s data and cannot be rolled back',
     // ALTER TABLE %s RENAME 会立即改变线上对象名,需与应用发布同步

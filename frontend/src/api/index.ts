@@ -446,7 +446,7 @@ export const api = {
   deleteReviewRule: (id: number) => http.delete<any, Envelope<any>>(`/sql-review/rules/${id}`),
   // connectionId wins over dialect when both are sent: the target instance
   // decides which rules can possibly apply.
-  reviewCheck: (body: { connectionId?: number; dialect?: string; sql: string }) =>
+  reviewCheck: (body: { connectionId?: number; dialect?: string; sql: string; ai?: boolean }) =>
     http.post<any, Envelope<ReviewCheckResp>>('/sql-review/check', body, { timeout: SCRIPT_TIMEOUT_MS }).then(ok),
 
   // ---- 发布流程 (CI/CD) ----

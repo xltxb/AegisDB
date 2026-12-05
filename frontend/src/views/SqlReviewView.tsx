@@ -27,7 +27,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
 import { useMountEffect } from '@/hooks/effects'
-import type { Connection, ReviewCatalog, ReviewParamSpec, ReviewResult, ReviewRule } from '@/types'
+import type { Connection, ReviewCatalog, ReviewCheckResp, ReviewParamSpec, ReviewResult, ReviewRule } from '@/types'
 import './SqlReviewView.scoped.css'
 
 const LEVELS = ['error', 'warn', 'info'] as const
@@ -253,6 +253,9 @@ export default function SqlReviewView() {
   const [checkDialect, setCheckDialect] = useState('mysql')
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<ReviewResult | null>(null)
+  // AI 辅助审查(ADR 0025):开关只在设置里开了时显示;aiStatus 是这次 AI 跑没跑成
+  const [withAI, setWithAI] = useState(true)
+  const [aiStatus, setAiStatus] = useState<ReviewCheckResp['ai']>(undefined)
   const groups = useMemo(() => reviewGroups(result), [result])
   const connLabels = [t('srNoInstance'), ...conns.map((c) => `${c.env}-${c.name}`)]
   const picked = conns.find((x) => x.id === checkConn)
@@ -270,8 +273,10 @@ export default function SqlReviewView() {
         connectionId: checkConn || undefined,
         dialect: checkConn ? undefined : checkDialect,
         sql: checkSQL,
+        ai: !!catalog.aiReview && withAI,
       })
       setResult(r.result)
+      setAiStatus(r.ai)
     } catch (e) { ui.notifyError(e, t('actionFailed')) } finally { setChecking(false) }
   }
 
@@ -509,6 +514,12 @@ export default function SqlReviewView() {
             <div className="fl">SQL</div>
             <textarea value={checkSQL} onChange={(e) => setCheckSQL(e.target.value)} className="sqlbox" spellCheck={false} placeholder={t('srSqlPh')} />
           </div>
+          {catalog.aiReview && (
+            <div className="field airow" data-testid="sr-ai-row">
+              <div className="grow"><div className="fl">{t('srWithAI')}</div><div className="aihint">{t('srWithAIHint')}</div></div>
+              <VSwitch value={withAI} onChange={setWithAI} data-testid="sr-ai" />
+            </div>
+          )}
           <VButton className="runbtn" variant="primary" height="38px" disabled={checking} onClick={runCheck}>
             <Play size={14} />{checking ? t('srChecking') : t('srRunCheck')}
           </VButton>
@@ -522,6 +533,13 @@ export default function SqlReviewView() {
                 <span className="rst">{result.passed ? t('srPassed') : t('srBlocked')}</span>
                 <span className="rcnt">{t('srCounts', { s: result.statements, e: result.errors, w: result.warnings, i: result.infos })}</span>
               </div>
+              {aiStatus && (
+                <div className={clsx('aistat', !aiStatus.ran && 'fail')} data-testid="sr-ai-status">
+                  {aiStatus.ran
+                    ? t('srAIRan', { n: aiStatus.findings, model: aiStatus.model || '' })
+                    : t('srAIFailed', { why: localizeText(aiStatus.error || '', aiStatus.errorRef ?? undefined) })}
+                </div>
+              )}
               {/* 按规则分组:一条规则一行 + 命中总数 + 前 5 条示例(大脚本不再逐条画几十万行) */}
               {groups.map((g) => {
                 const lm = levelMeta(g.level)

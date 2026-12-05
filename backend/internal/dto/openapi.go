@@ -95,6 +95,8 @@ type OpenReviewReq struct {
 	Filename     string `json:"filename"`
 	// ChangeType:这段 SQL 要进的升级单类型(dml / ddl),声明了就核对内容是否相符;空 = 只查同单。
 	ChangeType string `json:"changeType"`
+	// AI:附带 AI 的审查意见(只到 warn / info,不影响 passed;设置里没开时忽略,见响应的 ai.error)
+	AI bool `json:"ai"`
 }
 
 // OpenPrecheck 是对外的检查结果形状。

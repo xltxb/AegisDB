@@ -112,6 +112,10 @@
 .sqlbox::placeholder { color: var(--text-faint); }
 .sqlbox:focus { border-color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-subtle); }
 .runbtn { width: 100%; }
+.airow { display: flex; align-items: center; gap: 12px; }
+.aihint { font: 400 11.5px var(--font-body); color: var(--text-faint); margin-top: 2px; }
+.aistat { margin-top: 8px; padding: 8px 12px; border-radius: 10px; font: 500 12px var(--font-body); background: var(--accent-subtle); color: var(--accent-text); }
+.aistat.fail { background: var(--warning-subtle); color: var(--warning-text); }
 
 .res { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; }
 .rsum { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; font: 600 12px var(--font-body); flex-wrap: wrap; }

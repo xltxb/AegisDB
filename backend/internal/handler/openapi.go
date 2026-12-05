@@ -182,7 +182,7 @@ func (h *Handler) OpenReviewCheck(c *gin.Context) {
 	if strings.HasPrefix(c.ContentType(), "multipart/form-data") {
 		req = dto.OpenReviewReq{
 			Instance: c.PostForm("instance"), Dialect: c.PostForm("dialect"), SQL: c.PostForm("sql"),
-			ChangeType: c.PostForm("changeType"),
+			ChangeType: c.PostForm("changeType"), AI: c.PostForm("ai") == "true",
 		}
 		// Same reader, same bound, same refusal as the create endpoint. This
 		// branch used to swallow an oversized file and then answer "请提供 sql 或

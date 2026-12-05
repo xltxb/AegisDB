@@ -64,6 +64,8 @@ const (
 	CatIndex     = "index"
 	CatSecurity  = "security"
 	CatPerf      = "perf"
+	// CatAI:AI 辅助审查的意见(ADR 0025)。不在 Categories 里:那是自定义规则可选的分类,AI 意见不是规则。
+	CatAI = "ai"
 )
 
 // Categories is the console's grouping order.
