@@ -21,6 +21,16 @@ func (a *testApp) settingRaw(key string) string {
 // 取的是页面初次打开时的默认值。键名、类型照抄:数值是数,开关是布尔,路径可以为空。
 func frontendSettingsPayload() map[string]any {
 	return map[string]any{
+		// AI 辅助(ADR 0025):设置页的默认值,密钥留空 = 不改
+		"ai.enabled":                      false,
+		"ai.provider":                     "anthropic",
+		"ai.baseUrl":                      "",
+		"ai.model":                        "",
+		"ai.apiKey":                       "",
+		"ai.timeoutSec":                   15,
+		"ai.riskJudge":                    false,
+		"ai.riskTiers":                    "prod",
+		"ai.reviewAssist":                 false,
 		"approval.onTimeout":              "auto-escalate",
 		"approval.allowSelfApprove":       false,
 		"gateway.execTimeout":             30,

@@ -2789,6 +2789,38 @@ paths:
               properties:
                 channel: { type: string, enum: [lark, telegram] }
       responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /settings/ai/test:
+    post:
+      tags: [settings]
+      summary: '[settings · admin] 测试 AI 设置能否调通模型'
+      description: |
+        发一个极小的结构化输出请求(回答 `{"ok": true}`)。请求体里没给的字段用已保存的值,所以设置页在保存
+        之前就能测;`apiKey` 留空表示用已保存的密钥(GET /settings 不回显密钥)。设置不完整、地址或密钥不对、
+        超时、模型拒答返回 `40001`,message 里带对方的原始错误。见 ADR 0025。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider: { type: string, enum: [anthropic, openai] }
+                baseUrl: { type: string, description: 'anthropic 留空用官方地址;openai 兼容接口必填,如 https://api.deepseek.com/v1' }
+                model: { type: string }
+                apiKey: { type: string, description: 留空用已保存的密钥 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  provider: { type: string }
+                  model: { type: string }
+                  latencyMs: { type: integer }
+                  inputTokens: { type: integer }
+                  outputTokens: { type: integer }
   /service-accounts:
     get:
       tags: [settings]
