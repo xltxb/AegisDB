@@ -2287,7 +2287,7 @@ paths:
   /sql-review/catalog:
     get:
       tags: [sql-review]
-      summary: '[terminal] 方言 / 分类 / 级别词表,及各规则的参数说明(params:规则编码 → [{key,type,default,dialectDefaults,options}];自定义正则规则在 _regex 下)'
+      summary: '[terminal] 方言 / 分类 / 级别词表,及各规则的参数说明(params:规则编码 → [{key,type,default,dialectDefaults,options}];自定义正则规则在 _regex 下);aiReview:是否开了 AI 辅助审查'
       responses: { '200': { $ref: '#/components/responses/Ok' } }
   /sql-review/check:
     post:
@@ -2304,6 +2304,7 @@ paths:
                 dialect: { type: string, enum: [mysql, tidb, dws, oracle] }
                 sql: { type: string }
                 changeType: { type: string, enum: [dml, ddl], description: '要进的升级单类型;声明了就核对内容。不论声明与否,DML 与 DDL 同在脚本里都报一条 error(release.change_type),与建单时的拒绝一致' }
+                ai: { type: boolean, description: '附带 AI 的审查意见(ADR 0025):设置里开了 AI 辅助审查才生效。意见并在 result 里(code 以 ai.review. 开头),只到 warn / info,不影响 passed;没跑成时看响应的 ai.error' }
       responses:
         '200':
           description: OK
@@ -2314,6 +2315,15 @@ paths:
                 properties:
                   instance: { type: string }
                   result: { $ref: '#/components/schemas/ReviewResult' }
+                  ai:
+                    type: object
+                    description: 请求了 ai 时才有
+                    properties:
+                      ran: { type: boolean }
+                      model: { type: string }
+                      findings: { type: integer, description: 追加了几条 AI 意见 }
+                      error: { type: string, description: AI 没跑成的原因(未开启、调用失败等),规则结果不受影响 }
+                      errorRef: { type: object }
 
   # ---------------------------------------------------------------- pipelines
   /pipelines:
@@ -3184,6 +3194,7 @@ paths:
                 script: { type: string }
                 scriptBase64: { type: string }
                 changeType: { type: string, enum: [dml, ddl], description: '要进的升级单类型;声明了就核对内容。不论声明与否,DML 与 DDL 同在脚本里都报一条 error(release.change_type),与建单时的拒绝一致' }
+                ai: { type: boolean, description: '附带 AI 的审查意见(ADR 0025):设置里开了 AI 辅助审查才生效。意见并在 result 里(code 以 ai.review. 开头),只到 warn / info,不影响 passed;没跑成时看响应的 ai.error' }
           multipart/form-data:
             schema:
               type: object
@@ -3193,6 +3204,7 @@ paths:
                 sql: { type: string }
                 file: { type: string, format: binary }
                 changeType: { type: string, enum: [dml, ddl], description: '要进的升级单类型;声明了就核对内容。不论声明与否,DML 与 DDL 同在脚本里都报一条 error(release.change_type),与建单时的拒绝一致' }
+                ai: { type: string, enum: ['true', 'false'], description: '附带 AI 的审查意见(ADR 0025):设置里开了 AI 辅助审查才生效。意见并在 result 里(code 以 ai.review. 开头),只到 warn / info,不影响 passed;没跑成时看响应的 ai.error' }
       responses:
         '200':
           description: OK / 40001 内容为空、实例不存在、dialect 非法、脚本超过 15MB / 40300 服务账号无权访问该实例
@@ -3203,6 +3215,15 @@ paths:
                 properties:
                   instance: { type: string }
                   result: { $ref: '#/components/schemas/ReviewResult' }
+                  ai:
+                    type: object
+                    description: 请求了 ai 时才有
+                    properties:
+                      ran: { type: boolean }
+                      model: { type: string }
+                      findings: { type: integer, description: 追加了几条 AI 意见 }
+                      error: { type: string, description: AI 没跑成的原因(未开启、调用失败等),规则结果不受影响 }
+                      errorRef: { type: object }
   /open/instances:
     get:
       tags: [open-api]

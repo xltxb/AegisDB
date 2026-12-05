@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -717,8 +718,12 @@ func (s *Services) CheckSQLForClient(u *model.User, cl *model.APIClient, req dto
 		return nil, err
 	}
 	r := res.Result
-	s.recordAuditBy(u, apiOperator(cl), conn, fmt.Sprintf("open.sqlreview 规范审查预检 · 实例 %s · 方言 %s · %d 条语句 · 错误 %d / 警告 %d / 提示 %d · passed=%t",
-		orDash(instance), r.Dialect, r.Statements, r.Errors, r.Warnings, r.Infos, r.Passed), model.RiskLow, model.ResultExecuted, "", "")
+	aiNote := ""
+	if res.AI != nil {
+		aiNote = fmt.Sprintf(" · AI 意见 %d 条", res.AI.Findings)
+	}
+	s.recordAuditBy(u, apiOperator(cl), conn, fmt.Sprintf("open.sqlreview 规范审查预检 · 实例 %s · 方言 %s · %d 条语句 · 错误 %d / 警告 %d / 提示 %d · passed=%t%s",
+		orDash(instance), r.Dialect, r.Statements, r.Errors, r.Warnings, r.Infos, r.Passed, aiNote), model.RiskLow, model.ResultExecuted, "", "")
 	return res, nil
 }
 
@@ -786,7 +791,7 @@ func (s *Services) checkSQLForClient(u *model.User, req dto.OpenReviewReq) (*dto
 		}
 		connID = conn.ID
 	}
-	return s.CheckSQL(u, connID, req.Dialect, sql, req.ChangeType)
+	return s.CheckSQL(context.Background(), u, connID, req.Dialect, sql, req.ChangeType, req.AI)
 }
 
 // APIClientLastUsed is a display helper for the console listing.

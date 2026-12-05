@@ -76,7 +76,7 @@ func (h *Handler) ReviewCheck(c *gin.Context) {
 		resp.Fail(c, resp.CodeBadRequest, "参数错误")
 		return
 	}
-	res, err := h.Svc.CheckSQL(middleware.CurrentUser(c), req.ConnectionID, req.Dialect, req.SQL, req.ChangeType)
+	res, err := h.Svc.CheckSQL(c.Request.Context(), middleware.CurrentUser(c), req.ConnectionID, req.Dialect, req.SQL, req.ChangeType, req.AI)
 	if err != nil {
 		resp.FailErr(c, reviewErrCode(err), err)
 		return

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -41,6 +42,7 @@ func (s *Services) ReviewCatalog() dto.ReviewCatalogResp {
 		Levels:     []string{model.ReviewError, model.ReviewWarn, model.ReviewInfo},
 		Specs:      review.SpecLevels,
 		Params:     review.ParamSpecs(),
+		AIReview:   s.aiReviewOn(),
 	}
 }
 
@@ -181,7 +183,9 @@ func (s *Services) DeleteReviewRule(id int64) error {
 //
 // changeType(dml / ddl / 空)是这段 SQL 要进的升级单类型:声明了就核对内容是否相符;不论声明与否,
 // DML 与 DDL 同在一段脚本里都报一条 error —— 建单时同样会被拒(changeTypeConflict)。
-func (s *Services) CheckSQL(u *model.User, connID int64, dialect, sql, changeType string) (*dto.ReviewCheckResp, error) {
+//
+// useAI:附带 AI 的审查意见(ai_review.go)。规则结果先出,AI 的意见追加在后面,只到 warn / info。
+func (s *Services) CheckSQL(ctx context.Context, u *model.User, connID int64, dialect, sql, changeType string, useAI bool) (*dto.ReviewCheckResp, error) {
 	if strings.TrimSpace(sql) == "" {
 		return nil, ErrBadRequest
 	}
@@ -189,6 +193,7 @@ func (s *Services) CheckSQL(u *model.User, connID int64, dialect, sql, changeTyp
 		return nil, storedSQLTooLong(len(sql))
 	}
 	instance := ""
+	var target *model.Connection
 	if connID > 0 {
 		conn, err := s.Repo.GetConnection(connID)
 		if err != nil {
@@ -201,6 +206,7 @@ func (s *Services) CheckSQL(u *model.User, connID int64, dialect, sql, changeTyp
 		}
 		dialect = review.DialectFor(conn.Engine)
 		instance = conn.Name
+		target = conn
 	}
 	if dialect == "" || dialect == review.DialectAll {
 		dialect = review.DialectGeneric
@@ -217,7 +223,11 @@ func (s *Services) CheckSQL(u *model.User, connID int64, dialect, sql, changeTyp
 			Stmt: at, Line: review.StatementLine(sql, at), Message: m.S, MessageRef: m.Ref,
 		})
 	}
-	return &dto.ReviewCheckResp{Instance: instance, Result: res}, nil
+	out := &dto.ReviewCheckResp{Instance: instance, Result: res}
+	if useAI {
+		out.AI = s.aiReview(ctx, target, dialect, sql, &out.Result)
+	}
+	return out, nil
 }
 
 // validateRegexRule 在保存时把自定义规则的三样东西先验一遍(2026-10 黑盒测试,工单 02 第 6 条):

@@ -33,11 +33,26 @@ type ReviewCheckReq struct {
 	Dialect      string `json:"dialect"`
 	SQL          string `json:"sql" binding:"required"`
 	ChangeType   string `json:"changeType"` // dml|ddl;空 = 只查 DML/DDL 是否同单
+	// AI:附带 AI 的审查意见(设置里开了 AI 辅助审查才生效,ADR 0025)
+	AI bool `json:"ai"`
 }
 
 type ReviewCheckResp struct {
 	Instance string        `json:"instance"`
 	Result   review.Result `json:"result"`
+	// AI:请求了 AI 意见时才有,说明这次 AI 有没有跑、跑出几条;没跑成时 error 说原因。
+	// AI 的意见并在 result 里(code 以 ai.review. 开头),只到 warn / info,不影响 passed。
+	AI *AIReviewStatus `json:"ai,omitempty"`
+}
+
+// AIReviewStatus 是一次 AI 辅助审查的结果概要。
+type AIReviewStatus struct {
+	Ran      bool   `json:"ran"`
+	Model    string `json:"model,omitempty"`
+	Findings int    `json:"findings"`
+	Error    string `json:"error,omitempty"`
+	// ErrorRef:Error 的机器可读身份(apiMsg),界面按读者语言显示
+	ErrorRef *model.RuleRef `json:"errorRef,omitempty"`
 }
 
 // ReviewCatalogResp is the vocabulary the console renders its pickers from.
@@ -51,6 +66,8 @@ type ReviewCatalogResp struct {
 	// Params:每条有可调参数的规则的参数说明(键、类型、默认值、按方言的默认值)。
 	// 不在其中的规则没有参数;自定义正则规则的参数在 "_regex" 下。
 	Params map[string][]review.ParamSpec `json:"params"`
+	// AIReview:设置里开了 AI 辅助审查,审查页据此显示"附带 AI 意见"的开关。
+	AIReview bool `json:"aiReview"`
 }
 
 // ---- 发布流程 (CI/CD) ----

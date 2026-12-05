@@ -68,6 +68,7 @@ var catalog = []Entry{
 	{"%w: 该账号没有本地口令", true},
 	{"%w: 请输入当前登录密码", true},
 	{"AI 设置不完整:需要密钥;OpenAI 兼容接口还需要地址与模型名", true},
+	{"AI 辅助审查未开启", false},
 	{"ALTER TABLE %s DROP COLUMN %s 会丢弃列上的数据且不可回滚", true},
 	{"ALTER TABLE %s RENAME 会立即改变线上对象名,需与应用发布同步", true},
 	{"ALTER TABLE %s 未指定 ALGORITHM/LOCK —— 默认行为不可见,大表上可能退化为全表拷贝并锁表", true},
