@@ -1435,7 +1435,7 @@
   acName: 'Name', acNamePh: 'e.g. DevOps platform',
   acAccount: 'Service account',
   acAccountHint: 'Service accounts only (and never one holding the platform admin role). The external system acts as this account: capability matrix, tag scope and audit attribution all follow it.',
-  acScopes: 'Scopes', acInspectionScopeHint: 'inspection:write can only upload AI inspection reports. Grant it only to the inspection system credential.', acApproveScopeHint: 'release:approve lets an external approval system approve or reject releases on behalf of approvers on the chain, and pass manual confirmation gates on behalf of confirmers (they are checked by the same rules as in the console and cannot be the initiator). Grant it only to the approval system credential, not to the CI credential that submits releases.', acAllowIPs: 'Source IP allowlist',
+  acScopes: 'Scopes', acMcpScopeHint: 'mcp:read gives AI assistants in IDEs read-only access over MCP: list instances, read table structure, review SQL, pre-check risk, look up releases. Endpoint: /api/v1/open/mcp; see the open API integration guide.', acInspectionScopeHint: 'inspection:write can only upload AI inspection reports. Grant it only to the inspection system credential.', acApproveScopeHint: 'release:approve lets an external approval system approve or reject releases on behalf of approvers on the chain, and pass manual confirmation gates on behalf of confirmers (they are checked by the same rules as in the console and cannot be the initiator). Grant it only to the approval system credential, not to the CI credential that submits releases.', acAllowIPs: 'Source IP allowlist',
   acAllowIPsHint: 'Empty means any source (the secret still gates it). Each entry must be a valid IP or CIDR, comma-separated; an invalid entry blocks saving.',
   acCreate: 'Create and issue', acNeedFields: 'A name and a service account are required',
   acIssued: 'Credential for {name} issued', acCopy: 'Copy', acCopied: 'Copied', acCopyFailed: 'Copy failed — select it manually',
@@ -1973,6 +1973,10 @@
     m9abb4650: 'Update failed',
     // 停用失败
     mfe3a1a5b: 'Disable failed',
+    // 元数据缓存里没有这个库的表:可能还没有同步过元数据,或者库名不对
+    mcd370b4e: 'The metadata cache has no tables for this database: metadata may not have been synced yet, or the database name is wrong',
+    // 元数据缓存里没有这张表:%s
+    m0986287b: 'The metadata cache has no such table: {0}',
     // 关联的审批单不存在
     m047e3a85: 'The linked approval ticket does not exist',
     // 关联的审批单当前是 %s,不是已批准
@@ -2087,6 +2091,8 @@
     maa06684a: 'The release content has no executable statements',
     // 发布单不存在
     mf4515bc0: 'Release not found',
+    // 发布单不存在,或不是本凭据提交的:%s
+    mb196553e: 'The release does not exist or was not submitted with this credential: {0}',
     // 发布单不存在或无权查看
     m715345b4: 'The release does not exist or you may not view it',
     // 发布单当前状态(%s)不可终止
@@ -2239,6 +2245,8 @@
     m36bbbde8: 'Instance not found: {0}',
     // 实例不存在: %s
     mef42852d: 'Instance not found: {0}',
+    // 实例不存在或无权访问:%s
+    m7e42a15c: 'The instance does not exist or is not accessible: {0}',
     // 实例名 %s 不唯一,请改用 connectionId
     md4d86063: 'Instance name {0} is not unique; use connectionId instead',
     // 实例未配置真实执行凭据,无法探查元数据
@@ -3091,6 +3099,8 @@
     mf61d5801: 'Specify a grant id or externalId',
     // 请提供 instance(实例名)或 connectionId
     mb493542c: 'Provide instance (instance name) or connectionId',
+    // 请提供 sql 内容
+    me110d672: 'Provide the sql content',
     // 请提供 sql 或 script 内容
     me68c3fd6: 'Provide sql or script content',
     // 请提供审批人账号(approver,网关账号邮箱)
@@ -3311,6 +3321,8 @@
     mde9b6c5b: 'The project name cannot be empty',
     // 项目名称过长(%d 个字符,上限 %d)
     m5d697118: 'The project name is too long ({0} characters, limit {1})',
+    // 预判失败:%s
+    me0dbbbff: 'Pre-check failed: {0}',
     // 驳回失败
     macfb77de: 'Reject failed',
     // 验证码错误,请重试

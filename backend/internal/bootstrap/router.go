@@ -121,6 +121,11 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		open.PUT("/query-grants", middleware.RequireScope(model.ScopeGrantWrite), h.OpenUpsertQueryGrant)
 		open.DELETE("/query-grants", middleware.RequireScope(model.ScopeGrantWrite), h.OpenRevokeQueryGrantByExternal)
 		open.DELETE("/query-grants/:id", middleware.RequireScope(model.ScopeGrantWrite), h.OpenRevokeQueryGrant)
+		// 只读 MCP 服务(ADR 0025):Streamable HTTP。mcp:read 不在默认集合里,签发凭据时必须显式勾选。
+		mcpScope := middleware.RequireScope(model.ScopeMCPRead)
+		open.POST("/mcp", mcpScope, h.OpenMCP)
+		open.GET("/mcp", mcpScope, h.OpenMCP)
+		open.DELETE("/mcp", mcpScope, h.OpenMCP)
 	}
 
 	// ---- authenticated ----

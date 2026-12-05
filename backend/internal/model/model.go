@@ -1406,13 +1406,16 @@ const (
 	// 外部审批系统替审批链上的人决定发布单的审批阶段。**不在 AllScopes 里**:审批是职责分离的
 	// 那一半,提单的 CI 凭据不该顺带拿到。凭据只证明系统可信,审批人仍须在链上(见 service/open_release_approve.go)。
 	ScopeReleaseApprove = "release:approve"
+	// 只读 MCP 服务(/open/mcp,ADR 0025):列实例、查表结构、规范审查、风险预判、查发布单。
+	// **不在 AllScopes 里**:给 IDE 里的 AI 助手用的凭据单独发、单独勾。
+	ScopeMCPRead = "mcp:read"
 )
 
 // AllScopes is what a client gets when none are named.
 var AllScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck}
 
 // KnownScopes 是这个版本认得的全部范围,包括必须显式勾选的授权范围。
-var KnownScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck, ScopeGrantRead, ScopeGrantWrite, ScopeInspectionWrite, ScopeReleaseApprove}
+var KnownScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck, ScopeGrantRead, ScopeGrantWrite, ScopeInspectionWrite, ScopeReleaseApprove, ScopeMCPRead}
 
 // Release sources — who raised the ticket.
 const (
