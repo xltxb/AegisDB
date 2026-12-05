@@ -589,6 +589,8 @@ export const api = {
   testWebhook: () => http.post<any, Envelope<any>>('/settings/webhook/test').then(ok),
   chatStatus: () => http.get<any, Envelope<Record<string, ChatStatus>>>('/settings/chat-status').then(ok),
   chatTest: (channel: string) => http.post<any, Envelope<any>>('/settings/chat-test', { channel }).then(ok),
+  testAI: (body: { provider: string; baseUrl: string; model: string; apiKey: string }) =>
+    http.post<any, Envelope<{ ok: boolean; provider: string; model: string; latencyMs: number; inputTokens: number; outputTokens: number }>>('/settings/ai/test', body).then(ok),
   testLark: () => http.post<any, Envelope<{ ok: boolean; message: string }>>('/settings/lark/test').then(ok),
   webhookDeliveries: (limit = 50) =>
     http.get<any, Envelope<WebhookDelivery[]>>(`/settings/webhook/deliveries?limit=${limit}`).then(ok),

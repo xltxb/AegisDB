@@ -128,3 +128,18 @@ func (h *Handler) ChatTest(c *gin.Context) {
 		resp.FailErr(c, resp.CodeBadRequest, err)
 	}
 }
+
+// TestAI 用一个极小的请求试 AI 设置(POST /settings/ai/test,管理员)。
+func (h *Handler) TestAI(c *gin.Context) {
+	var req dto.AITestReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		resp.Fail(c, resp.CodeBadRequest, "参数错误")
+		return
+	}
+	out, err := h.Svc.TestAI(c.Request.Context(), middleware.CurrentUser(c), req)
+	if err != nil {
+		resp.FailErr(c, resp.CodeBadRequest, err)
+		return
+	}
+	resp.OK(c, out)
+}

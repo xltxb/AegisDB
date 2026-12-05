@@ -764,6 +764,24 @@ type ChatStatus struct {
 	BotName   string         `json:"botName"`
 }
 
+// AITestReq 测试 AI 设置。没给的字段用已保存的值;密钥留空 = 用已保存的。
+type AITestReq struct {
+	Provider string  `json:"provider"`
+	BaseURL  *string `json:"baseUrl"`
+	Model    *string `json:"model"`
+	APIKey   string  `json:"apiKey"`
+}
+
+// AITestResp 是测试的结果。
+type AITestResp struct {
+	OK           bool   `json:"ok"`
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	LatencyMs    int64  `json:"latencyMs"`
+	InputTokens  int64  `json:"inputTokens"`
+	OutputTokens int64  `json:"outputTokens"`
+}
+
 // ChatTestReq 发一张测试卡片给自己。
 type ChatTestReq struct {
 	Channel chat.Channel `json:"channel"`

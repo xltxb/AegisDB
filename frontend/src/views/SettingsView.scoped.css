@@ -47,6 +47,7 @@
 .rt { font: 600 13px var(--font-body); color: var(--text-strong); }
 .rd { font: 400 12px/1.55 var(--font-body); color: var(--text-muted); margin-top: 3px; }
 .w180 { width: 180px; }
+.w120 { width: 120px; flex: none; }
 /* 里面的 input 是 flex:1,父级不是 flex 容器时它按 type=number 的默认宽度
    撑到 ~177px,溢出卡片右边 —— 四个导出数值框一直是歪的。 */
 .w160 { width: 160px; display: flex; flex-shrink: 0; }

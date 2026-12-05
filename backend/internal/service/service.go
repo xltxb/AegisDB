@@ -29,6 +29,8 @@ type Services struct {
 	mfaFails      *failBook[int64]
 	// oidc:SSO 身份服务的发现文档与 JWKS 缓存(sso_oidc.go)。零值可用。
 	oidc oidcProviderCache
+	// ai:建好的模型提供方与 AI 判定的缓存(ai.go)。零值可用。
+	ai aiState
 	// 聊天渠道与绑定码的频控(chat_binding.go)
 	chatMu         sync.RWMutex
 	chatTransports map[chat.Channel]chat.Transport

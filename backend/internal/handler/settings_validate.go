@@ -285,6 +285,17 @@ var settingSchema = map[string]settingCheck{
 	"approval.external.callbackSecret":   secret,
 	"approval.external.callbackAllowIPs": ipList,
 
+	// AI 辅助(ADR 0025)
+	service.SettingAIEnabled:      boolean,
+	service.SettingAIProvider:     oneOf("anthropic", "openai"),
+	service.SettingAIBaseURL:      outboundURL,
+	service.SettingAIModel:        str,
+	service.SettingAIAPIKey:       trimmedSecret,
+	service.SettingAITimeoutSec:   intIn(3, 120),
+	service.SettingAIRiskJudge:    boolean,
+	service.SettingAIRiskTiers:    str,
+	service.SettingAIReviewAssist: boolean,
+
 	// 安全
 	"security.sessionTTL":          oneOf("4h", "8h", "24h"),
 	"security.requireMFA":          boolean,

@@ -1,7 +1,7 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import clsx from 'clsx'
-import { EyeOff, Shield, GitPullRequestArrow, Lock, Bell, Palette, ImageUp, KeyRound, Webhook, DatabaseZap, SearchCode, FolderKanban, type LucideIcon } from 'lucide-react'
+import { EyeOff, Shield, GitPullRequestArrow, Lock, Bell, Palette, ImageUp, KeyRound, Webhook, DatabaseZap, SearchCode, FolderKanban, Sparkles, type LucideIcon } from 'lucide-react'
 import VButton from '@/components/common/VButton'
 import VSwitch from '@/components/common/VSwitch'
 import VSelect from '@/components/common/VSelect'
@@ -53,6 +53,7 @@ const tabGroups: { label: string; tabs: Tab[] }[] = [
     { id: 'notify', icon: Bell, label: 'setNotify' },
     { id: 'webhook', icon: Webhook, label: 'setWebhookTab', own: true },
     { id: 'openapi', icon: KeyRound, label: 'setOpenApi', own: true },
+    { id: 'ai', icon: Sparkles, label: 'setAi' },
   ] },
   { label: 'setGrpPersonal', tabs: [
     { id: 'appearance', icon: Palette, label: 'setAppearance', own: true },
@@ -93,6 +94,16 @@ const INITIAL = {
   ssoRedirectUrl: '',
   ssoScopes: 'openid email profile',
   ssoEmailClaim: 'email',
+  // AI 辅助(ADR 0025)。默认关;密钥从不回显:空着 = 不改
+  aiEnabled: false,
+  aiProvider: 'anthropic' as 'anthropic' | 'openai',
+  aiBaseUrl: '',
+  aiModel: '',
+  aiApiKey: '',
+  aiTimeout: num(15),
+  aiRiskJudge: false,
+  aiRiskTiers: 'prod',
+  aiReviewAssist: false,
   lark: true,
   // Lark (飞书) channel config — the approval card is pushed to this bot webhook.
   larkWebhook: '',
@@ -157,7 +168,7 @@ type Form = SettingsForm
 type KeysOf<V> = { [K in keyof Form]: Form[K] extends V ? (V extends Form[K] ? K : never) : never }[keyof Form]
 
 /** 这一页上的机密:设置键 → 表单里的字段 */
-const SECRETS = { 'notify.larkSecret': 'larkSecret', 'sso.clientSecret': 'ssoClientSecret', ...CHAT_SECRETS } as const satisfies Record<string, KeysOf<string>>
+const SECRETS = { 'notify.larkSecret': 'larkSecret', 'sso.clientSecret': 'ssoClientSecret', 'ai.apiKey': 'aiApiKey', ...CHAT_SECRETS } as const satisfies Record<string, KeysOf<string>>
 
 // 数值设置的读与存都过它:默认值和上下界各只写一次。以前每个数值设置把默认值写在
 // 三处(ref 初始化、读取、保存)、上下界写在两处(保存、模板的 min/max),漏改一处就
@@ -198,6 +209,15 @@ function formOf(g: Record<string, string | undefined>): Form {
     ssoRedirectUrl: parse<string>(g['sso.redirectUrl'], ''),
     ssoScopes: parse<string>(g['sso.scopes'], 'openid email profile') || 'openid email profile',
     ssoEmailClaim: parse<string>(g['sso.emailClaim'], 'email') || 'email',
+    aiEnabled: parse<boolean>(g['ai.enabled'], false),
+    aiProvider: parse<string>(g['ai.provider'], 'anthropic') === 'openai' ? 'openai' : 'anthropic',
+    aiBaseUrl: parse<string>(g['ai.baseUrl'], ''),
+    aiModel: parse<string>(g['ai.model'], ''),
+    aiApiKey: '',
+    aiTimeout: clampInt(parse(g['ai.timeoutSec'], 15), 15, 3, 120),
+    aiRiskJudge: parse<boolean>(g['ai.riskJudge'], false),
+    aiRiskTiers: parse<string>(g['ai.riskTiers'], 'prod'),
+    aiReviewAssist: parse<boolean>(g['ai.reviewAssist'], false),
     scriptPath: parse<string>(g['script.savePath'], ''),
     inspectionPath: parse<string>(g['inspection.savePath'], ''),
     exportPath: parse<string>(g['export.savePath'], ''),
@@ -302,6 +322,15 @@ function settingsPayload(f: Form) {
     'sso.redirectUrl': f.ssoRedirectUrl.trim(),
     'sso.scopes': f.ssoScopes.trim() || 'openid email profile',
     'sso.emailClaim': f.ssoEmailClaim.trim() || 'email',
+    'ai.enabled': f.aiEnabled,
+    'ai.provider': f.aiProvider,
+    'ai.baseUrl': f.aiBaseUrl.trim(),
+    'ai.model': f.aiModel.trim(),
+    'ai.apiKey': f.aiApiKey.trim(),
+    'ai.timeoutSec': clampInt(f.aiTimeout, 15, 3, 120),
+    'ai.riskJudge': f.aiRiskJudge,
+    'ai.riskTiers': f.aiRiskTiers.trim(),
+    'ai.reviewAssist': f.aiReviewAssist,
     'notify.lark': f.lark,
     'notify.larkWebhook': f.larkWebhook.trim(),
     'notify.larkSecret': f.larkSecret.trim(),
@@ -451,6 +480,16 @@ export default function SettingsView() {
       const r = await api.testLark()
       setLarkTest({ state: r.ok ? 'ok' : 'err', msg: r.message })
     } catch { setLarkTest({ state: 'err', msg: t('larkTestFail') }) }
+  }
+  // 测试 AI 设置:用表单里现在填的值(没保存也能测);密钥留空 = 用已保存的
+  const [aiTest, setAiTest, aiTestRef] = useStateRef<{ state: 'idle' | 'sending' | 'ok' | 'err'; msg: string }>({ state: 'idle', msg: '' })
+  async function testAI() {
+    if (aiTestRef.current.state === 'sending') return
+    setAiTest({ state: 'sending', msg: '' })
+    try {
+      const r = await api.testAI({ provider: f.aiProvider, baseUrl: f.aiBaseUrl.trim(), model: f.aiModel.trim(), apiKey: f.aiApiKey.trim() })
+      setAiTest({ state: 'ok', msg: t('setAiTestOk', { model: r.model, ms: r.latencyMs }) })
+    } catch (e) { setAiTest({ state: 'err', msg: (e instanceof Error && e.message) || t('setAiTestFail') }) }
   }
   // 清除一个已配置的密钥(工单 02 第 8 条):后端约定 null = 清除,"" = 不改。即点即存,不等底部的保存 ——
   // 清除是一个明确的动作,与"这次没填"是两回事。
@@ -709,6 +748,49 @@ export default function SettingsView() {
                   <VButton variant="secondary" height="34px" disabled={!f.larkWebhook?.trim()} onClick={testLark}>{t('larkSendTest')}</VButton>
                 </div>
               </div>
+            )}
+          </section>
+
+          {/* AI 辅助(ADR 0025):模型接入 + 两个用途的开关 */}
+          <section style={showOn('ai')} className="card" data-testid="ai-settings">
+            <Head icon={Sparkles} title="setAi" desc="setAiSub" />
+            <Row title="setAiEnabled" desc="setAiEnabledD" last={!f.aiEnabled}><VSwitch {...sw('aiEnabled')} data-testid="ai-enabled" /></Row>
+            {f.aiEnabled && (
+              <>
+                <div className="larkcfg">
+                  <div className="lkrow"><label className="lkl">{t('setAiProvider')}</label>
+                    <div className="seg">
+                      <div className={clsx('si', f.aiProvider === 'anthropic' && 'active')} onClick={() => patch({ aiProvider: 'anthropic' })} data-testid="ai-provider-anthropic">Claude (Anthropic)</div>
+                      <div className={clsx('si', f.aiProvider === 'openai' && 'active')} onClick={() => patch({ aiProvider: 'openai' })} data-testid="ai-provider-openai">{t('setAiOpenAI')}</div>
+                    </div>
+                  </div>
+                  <div className="lkrow"><label className="lkl">{t('setAiBaseUrl')}</label>
+                    <input {...tx('aiBaseUrl')} className="lkin" data-testid="ai-base-url"
+                      placeholder={f.aiProvider === 'openai' ? 'https://api.deepseek.com/v1' : t('setAiBaseUrlPhAnthropic')} /></div>
+                  <div className="lkrow"><label className="lkl">{t('setAiModel')}</label>
+                    <input {...tx('aiModel')} className="lkin" data-testid="ai-model" placeholder={f.aiProvider === 'openai' ? 'deepseek-chat' : 'claude-opus-5-5'} /></div>
+                  <div className="lkrow"><label className="lkl">{t('setAiKey')}</label>
+                    <input {...tx('aiApiKey')} type="password" autoComplete="new-password" className="lkin" data-testid="ai-api-key"
+                      placeholder={secretsSet['ai.apiKey'] ? t('secretConfiguredPh') : t('setAiKeyPh')} />
+                    {secretsSet['ai.apiKey'] && <VButton height="36px" onClick={() => clearSecret('ai.apiKey')}>{t('secretClear')}</VButton>}
+                  </div>
+                  <div className="lkrow"><label className="lkl">{t('setAiTimeout')}</label>
+                    <NumInput {...n('aiTimeout')} className="lkin w120" min={3} max={120} data-testid="ai-timeout" /></div>
+                  <div className="ssowarn">{t('setAiEgress')}</div>
+                  <div className="lkfoot">
+                    <span className={clsx('lkmsg', aiTest.state)} data-testid="ai-test-msg">{aiTest.state === 'sending' ? t('setAiTesting') : aiTest.msg}</span>
+                    <VButton variant="secondary" height="34px" onClick={testAI} data-testid="ai-test">{t('setAiTest')}</VButton>
+                  </div>
+                </div>
+                <Row title="setAiRisk" desc="setAiRiskD" last={!f.aiRiskJudge}><VSwitch {...sw('aiRiskJudge')} data-testid="ai-risk" /></Row>
+                {f.aiRiskJudge && (
+                  <div className="larkcfg">
+                    <div className="lkrow"><label className="lkl">{t('setAiRiskTiers')}</label>
+                      <input {...tx('aiRiskTiers')} className="lkin" placeholder="prod" data-testid="ai-risk-tiers" /></div>
+                  </div>
+                )}
+                <Row title="setAiReview" desc="setAiReviewD" last><VSwitch {...sw('aiReviewAssist')} data-testid="ai-review" /></Row>
+              </>
             )}
           </section>
 

@@ -1415,6 +1415,17 @@
   srCreate: 'Create rule', srFormIncomplete: 'Code, name and pattern are required',
   srDelConfirm: 'Delete the custom rule {name}? Built-in rules can only be disabled.',
   // ---- open API credentials ----
+  setAi: 'AI assist', setAiSub: 'Model-assisted risk judgement and SQL review',
+  setAiEnabled: 'Enable AI assist', setAiEnabledD: 'When off, every judgement and review uses the rules only, as if this feature did not exist',
+  setAiProvider: 'Provider', setAiOpenAI: 'OpenAI-compatible API',
+  setAiBaseUrl: 'Endpoint', setAiBaseUrlPhAnthropic: 'Leave empty for the official https://api.anthropic.com',
+  setAiModel: 'Model', setAiKey: 'API key', setAiKeyPh: 'API key of the model service',
+  setAiTimeout: 'Timeout (s)',
+  setAiEgress: 'Only SQL with its literals blanked out (strings, long numbers and decimals become ?) and the structure of the tables involved are sent to the model: no data values, no query results.',
+  setAiTest: 'Test connection', setAiTesting: 'Calling the model…', setAiTestOk: 'Connected · {model} · {ms} ms', setAiTestFail: 'Call failed',
+  setAiRisk: 'AI risk judgement', setAiRiskD: 'Writes the rules let through need approval when the AI rates them high risk. It only tightens, never relaxes; when the AI is unavailable the rules decide',
+  setAiRiskTiers: 'Tiers (tier codes, comma-separated)',
+  setAiReview: 'AI-assisted SQL review', setAiReviewD: 'SQL review can include the AI\'s comments (warning / info only; they never decide pass or fail)',
   setOpenApi: 'Open API', setOpenApiSub: 'External systems raising SQL upgrade tickets',
   acTitle: 'Open API credentials', acSub: 'A key and secret per external system (DevOps platform, CI)',
   acNew: 'New credential', acNewSub: 'A credential acts as a service account — its roles decide what it may release',
@@ -1625,6 +1636,8 @@
     meae83914: '{0}: this account has no local password',
     // %w: 请输入当前登录密码
     m1dbc4827: '{0}: please enter your current password',
+    // AI 设置不完整:需要密钥;OpenAI 兼容接口还需要地址与模型名
+    mb5424f5f: 'AI settings are incomplete: an API key is required; an OpenAI-compatible API also needs an endpoint and a model name',
     // ALTER TABLE %s DROP COLUMN %s 会丢弃列上的数据且不可回滚
     mc6083567: 'ALTER TABLE {0} DROP COLUMN {1} discards the column\'s data and cannot be rolled back',
     // ALTER TABLE %s RENAME 会立即改变线上对象名,需与应用发布同步
@@ -1683,6 +1696,8 @@
     m7d4d70ab: 'NUMBER has no precision; write NUMBER(p[,s]) to avoid storage and comparison overhead',
     // ORA-04043: 对象 %s 不存在(或没有权限查看)
     m459644df: 'ORA-04043: object {0} does not exist (or you lack permission to view it)',
+    // OpenAI 兼容接口需要填写地址与模型名
+    m0addd899: 'An OpenAI-compatible API needs an endpoint and a model name',
     // Oracle 中应使用 VARCHAR2 而非 VARCHAR(VARCHAR 的语义未来可能变化)
     m11e790b5: 'Use VARCHAR2 instead of VARCHAR in Oracle (VARCHAR semantics may change in future)',
     // Oracle 未指定目标库:请在「数据库名」填写服务名 service name(或用 sid/你的SID 指定 SID)
@@ -2433,6 +2448,8 @@
     m25e29fa0: 'Exactly one tier label must be the script scan baseline',
     // 快捷键需在 1-9 之间
     meabb9aa7: 'The shortcut must be between 1 and 9',
+    // 打开 AI 辅助需要先填写密钥
+    m332f1c97: 'Enter an API key before turning on AI assist',
     // 打开 DBMS_OUTPUT 失败: %w
     m7912817d: 'Failed to enable DBMS_OUTPUT: {0}',
     // 执行变更
@@ -2649,6 +2666,10 @@
     m52554751: 'The checkpoint is corrupted, so the change cannot be resumed: {0}',
     // 检查点里的分块键第 %d 列是空的
     m8cc0c9ce: 'Column {0} of the chunk key in the checkpoint is empty',
+    // 模型拒绝回答这次请求
+    ma3c87ede: 'The model declined to answer this request',
+    // 模型的回答不是要求的 JSON 格式
+    m089b15d3: 'The model\'s answer is not in the required JSON format',
     // 正则无法编译:%v
     m0cd45f28: 'The regular expression does not compile: {0}',
     // 此规则没有可调参数,参数请留空
@@ -3137,6 +3158,10 @@
     m6f1b2df5: 'Reading the table structure took more than {0} seconds',
     // 读取账号权限: %w
     md0d824d4: 'Reading account privileges: {0}',
+    // 调用模型失败:%s
+    maf5e0f70: 'Calling the model failed: {0}',
+    // 调用模型超时
+    m284fbb5b: 'Calling the model timed out',
     // 账号 %s 未启用
     m9d0fbe16: 'Account {0} is not active',
     // 账号不可用

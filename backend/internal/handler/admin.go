@@ -36,6 +36,7 @@ var encryptedSettingKeys = map[string]bool{
 	"chat.telegram.botToken":           true,
 	"chat.telegram.proxyToken":         true,
 	"sso.clientSecret":                 true,
+	"ai.apiKey":                        true,
 }
 
 // ---------------------------------------------------------------- Connections
@@ -1269,9 +1270,15 @@ func (h *Handler) ExportAudit(c *gin.Context) {
 
 // isSecretKey reports whether a setting key holds a sensitive value that must
 // never be returned to a client (M2/R3).
+//
+// 加密存储的键一律算:名字里不一定带这几个词(ai.apiKey 就没有),而漏认一个密钥的后果是
+// GET 回显它、空值保存把它清掉、审计记下它的值。
 func isSecretKey(k string) bool {
+	if encryptedSettingKeys[k] {
+		return true
+	}
 	l := strings.ToLower(k)
-	return strings.Contains(l, "secret") || strings.Contains(l, "password") || strings.Contains(l, "token")
+	return strings.Contains(l, "secret") || strings.Contains(l, "password") || strings.Contains(l, "token") || strings.Contains(l, "apikey")
 }
 
 // settingHasValue reports whether a stored setting holds a non-empty value
@@ -1350,6 +1357,11 @@ func (h *Handler) SaveSettings(c *gin.Context) {
 	ssoChanged, ssoErr := h.checkSSOSettings(body)
 	if ssoErr != nil {
 		resp.FailErr(c, resp.CodeBadRequest, ssoErr)
+		return
+	}
+	// AI:开关打开时必填项要齐,叠到当前值上整体校验(ADR 0025)。
+	if aerr := h.Svc.CheckAISettings(body); aerr != nil {
+		resp.FailErr(c, resp.CodeBadRequest, aerr)
 		return
 	}
 	// 业务方数据查询的全局值:叠到当前值上整体校验,任何一项不对,这次一项都不存。
