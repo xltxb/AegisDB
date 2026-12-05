@@ -32,10 +32,11 @@ type copier struct {
 	ghost string
 	chunk int
 
-	keyCols  string // `a`, `b`
-	keyTuple string // (?, ?) 的类型化版本
-	boundSQL string // 下一块的上界
-	copySQL  [2]string
+	keyCols  string    // `a`, `b`
+	names    []string  // 各键列,已加引号
+	exprs    []string  // 各键列的类型化占位符
+	boundSQL [2]string // 下一块的上界;下标同 copySQL
+	copySQL  [2]string // [0] 第一块(下界含),[1] 之后各块(下界不含)
 
 	max   []any // 迁移开始时的最大键;之后插入的行由重放负责
 	lower []any // 上一块的上界(不含);nil = 从 min 开始(含)
@@ -52,7 +53,7 @@ func newCopier(cm *colMap, ghost string, chunk int) *copier {
 		exprs[i] = keyExpr(m.Columns[j])
 	}
 	c.keyCols = strings.Join(names, ", ")
-	c.keyTuple = "(" + strings.Join(exprs, ", ") + ")"
+	c.names, c.exprs = names, exprs
 	src := quoteIdent(m.Table)
 	dcols := make([]string, len(cm.dstIdx))
 	scols := make([]string, len(cm.srcIdx))
@@ -62,13 +63,51 @@ func newCopier(cm *colMap, ghost string, chunk int) *copier {
 	}
 	// 两种下界:第一块从最小键开始(含),之后每块从上一块的上界开始(不含)。
 	for i, op := range []string{">=", ">"} {
-		c.copySQL[i] = fmt.Sprintf("INSERT IGNORE INTO %s (%s) SELECT %s FROM %s FORCE INDEX (%s) WHERE (%s) %s %s AND (%s) <= %s FOR SHARE",
-			quoteIdent(ghost), strings.Join(dcols, ", "), strings.Join(scols, ", "), src, quoteIdent(m.ChunkKey),
-			c.keyCols, op, c.keyTuple, c.keyCols, c.keyTuple)
+		where := c.keyRange(op) + " AND " + c.keyRange("<=")
+		c.copySQL[i] = fmt.Sprintf("INSERT IGNORE INTO %s (%s) SELECT %s FROM %s FORCE INDEX (%s) WHERE %s FOR SHARE",
+			quoteIdent(ghost), strings.Join(dcols, ", "), strings.Join(scols, ", "), src, quoteIdent(m.ChunkKey), where)
+		c.boundSQL[i] = fmt.Sprintf("SELECT %s FROM %s FORCE INDEX (%s) WHERE %s ORDER BY %s LIMIT 1 OFFSET %d",
+			c.keyCols, src, quoteIdent(m.ChunkKey), where, c.keyCols, chunk-1)
 	}
-	c.boundSQL = fmt.Sprintf("SELECT %s FROM %s FORCE INDEX (%s) WHERE (%s) %%s %s AND (%s) <= %s ORDER BY %s LIMIT 1 OFFSET %d",
-		c.keyCols, src, quoteIdent(m.ChunkKey), c.keyCols, c.keyTuple, c.keyCols, c.keyTuple, c.keyCols, chunk-1)
 	return c
+}
+
+// keyRange 把"键 op 给定值"写成展开的形式(#198):
+//
+//	(a, b) > (x, y)   →   (a > x OR (a = x AND b > y))
+//
+// 两者等价,但 MySQL 只对后者做索引范围扫描;多列的行构造器不等式它会从索引开头扫起、逐行
+// 过滤 —— 每一块都把已经拷过的部分重读一遍,FOR SHARE 还要给扫过的每一行加锁,越拷越慢,
+// 还会挡住业务改老数据(AP-3003:每块约 50 秒,正是锁等待超时)。gh-ost 也是这么写的。
+// 占位符的顺序见 keyArgs。op 是 ">"、">=" 或 "<="。
+func (c *copier) keyRange(op string) string {
+	strict := op[:1] // 前面的列只能严格大于 / 小于,"等于"留给下一项
+	var ors []string
+	for i := range c.names {
+		var ands []string
+		for j := 0; j < i; j++ {
+			ands = append(ands, c.names[j]+" = "+c.exprs[j])
+		}
+		o := strict
+		if i == len(c.names)-1 {
+			o = op
+		}
+		ands = append(ands, c.names[i]+" "+o+" "+c.exprs[i])
+		ors = append(ors, strings.Join(ands, " AND "))
+	}
+	if len(ors) == 1 {
+		return "(" + ors[0] + ")"
+	}
+	return "((" + strings.Join(ors, ") OR (") + "))"
+}
+
+// keyArgs 是 keyRange 一侧的参数:第 i 项用到前 i+1 个键值。
+func (c *copier) keyArgs(key []any) []any {
+	var out []any
+	for i := range key {
+		out = append(out, key[:i+1]...)
+	}
+	return out
 }
 
 // start fixes the copy range: [min, max] as of now. 必须在 binlog 订阅起点确定之后
@@ -92,11 +131,11 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 	if c.done {
 		return 0, nil
 	}
-	op, sqlText := ">", c.copySQL[1]
+	variant := 1
 	lowerArgs := c.lower
 	if lowerArgs == nil {
 		// 第一块从最小键开始(含)。不同类型没有统一的"负无穷",所以查一次真实的最小键。
-		op, sqlText = ">=", c.copySQL[0]
+		variant = 0
 		min, err := c.scanKey(ctx, conn, fmt.Sprintf("SELECT %s FROM %s ORDER BY %s LIMIT 1", c.keyCols, quoteIdent(c.m.Table), c.keyCols))
 		if err != nil {
 			return 0, err
@@ -108,7 +147,7 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 		lowerArgs = min
 	}
 
-	upper, err := c.scanKey(ctx, conn, fmt.Sprintf(c.boundSQL, op), append(append([]any{}, lowerArgs...), c.max...)...)
+	upper, err := c.scanKey(ctx, conn, c.boundSQL[variant], append(c.keyArgs(lowerArgs), c.keyArgs(c.max)...)...)
 	if err != nil {
 		return 0, err
 	}
@@ -128,7 +167,7 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 		if e != nil {
 			return e
 		}
-		res, e = tx.ExecContext(ctx, sqlText, append(append([]any{}, lowerArgs...), upper...)...)
+		res, e = tx.ExecContext(ctx, c.copySQL[variant], append(c.keyArgs(lowerArgs), c.keyArgs(upper)...)...)
 		if e == nil {
 			e = c.checkWarnings(ctx, tx)
 		}
