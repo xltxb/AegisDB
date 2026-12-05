@@ -95,7 +95,10 @@ func (s *Services) RiskCheck(u *model.User, connID int64, sql, database string) 
 	var notice string
 	var noticeRef *model.RuleRef
 	if stmts := gateway.SplitForJudge(conn.Engine, sql); len(stmts) > 0 {
-		v = s.strictestVerdict(u, conn, stmts)
+		// 与 Exec 同一口径,AI 加严也算上:终端据此先弹审批理由框。同一批语句的回答有缓存,执行时不会变卦。
+		var win *model.ExecWindow
+		v, win = s.judge(u, conn, stmts)
+		v = s.aiEscalate(context.Background(), conn, stmts, v, win)
 		// 与 Exec 同一口径:要走在线变更的要审批(终端据此先弹审批理由框),执行窗口内除外 ——
 		// 窗口内当场开始(见 startOSCInWindow)。混批 / 阻塞由 Exec 说。
 		plan := s.oscPlanFor(context.Background(), conn, stmts)
@@ -178,6 +181,7 @@ func (s *Services) Exec(ctx context.Context, u *model.User, connID int64, sql, r
 		return s.execJudged(ctx, u, conn, sql, reason)
 	}
 	v, win := s.judge(u, conn, stmts)
+	v = s.aiEscalate(ctx, conn, stmts, v, win) // 只能加严;只在提交时问(ADR 0025)
 	// 生产大表的索引变更改走在线变更;大表上做不了的 DDL 照原路径但带提示(.scratch/osc-product)
 	plan := s.oscPlanFor(ctx, conn, stmts)
 	if plan.online != nil {

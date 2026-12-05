@@ -837,6 +837,7 @@
     sqlplusRefused: 'SQL*Plus 命令 {cmd} · 网关不支持',
     unavailable: '风险控制暂时不可用 · 已按最严处理',
     scriptHigh: '脚本含高危语句 · 需审批',
+    aiRisk: 'AI 风险判定 · 需审批:{reason}',
     execWindow: '执行窗口「{window}」· 免审批放行(原判:{inner})',
     batchHit: '第{pos}条 {command} · {inner}',
     batchHitBare: '第{pos}条 · {inner}',

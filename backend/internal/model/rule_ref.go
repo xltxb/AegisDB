@@ -41,6 +41,7 @@ const (
 	RuleBatchHit      = "batchHit"      // 批量中的一条(args: pos, command;part: 该条规则)
 	RuleBatchHitBare  = "batchHitBare"  // 同上,但没解析出动词
 	RuleBatchMore     = "batchMore"     // 截断提示(args: n)
+	RuleAIRisk        = "aiRisk"        // AI 判定为高风险,规则放行的升为需审批(args: reason;ADR 0025)
 )
 
 // 终端输出文本的标识 —— 同一套机制的第二处应用。
@@ -285,6 +286,8 @@ func RenderRule(r *RuleRef) string {
 		return "第" + r.Args["pos"] + "条 · " + inner
 	case RuleBatchMore:
 		return "…另有 " + r.Args["n"] + " 条命中"
+	case RuleAIRisk:
+		return "AI 风险判定 · 需审批:" + r.Args["reason"]
 	}
 	return ""
 }

@@ -48,11 +48,12 @@ type AISettings struct {
 	ReviewAssist bool
 }
 
-// aiState 挂在 Services 上:建好的提供方,设置不变就复用。
+// aiState 挂在 Services 上:建好的提供方(设置不变就复用)与判定结论的缓存。
 type aiState struct {
-	mu sync.Mutex
-	fp string
-	p  ai.Provider
+	mu   sync.Mutex
+	fp   string
+	p    ai.Provider
+	risk *ai.Cache[aiRiskAnswer]
 }
 
 // AISettingsNow 读当前的 AI 设置。
@@ -106,6 +107,10 @@ func (s *Services) aiProvider(c AISettings) (ai.Provider, error) {
 		return nil, err
 	}
 	st.p, st.fp = p, fp
+	// 换了模型或地址,旧回答不再作数
+	if st.risk != nil {
+		st.risk.Clear()
+	}
 	return p, nil
 }
 
