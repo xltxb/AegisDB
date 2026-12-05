@@ -71,10 +71,17 @@ func newBizEnvIn(t *testing.T, maxRows int, env string) *bizEnv {
 	eq(t, app.do(http.MethodPatch, "/api/v1/connections/"+itoa(e.source), admin, map[string]any{"bizQuery": true}).Code, 0, "标记业务查询源")
 	var dbs []string
 	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/open/query-sources/"+itoa(e.source)+"/databases", e.token, nil).Data, &dbs)
-	if len(dbs) == 0 {
-		t.Fatal("PostgreSQL 业务查询源应列得出库名")
+	// 列出的是整台实例上的库(按名字排序),里面还有网关自己的存储库、别的测试建的库:业务库要按名字
+	// 认,不能取第一个。从前取 dbs[0],序号跨过位数(aegis_t_<pid>_10 排在 _9 前面)或者和别的
+	// 测试进程共用一台 PostgreSQL 时,查询就落到了别的库上。
+	found := false
+	for _, d := range dbs {
+		found = found || d == database
 	}
-	e.db = dbs[0]
+	if !found {
+		t.Fatalf("PostgreSQL 业务查询源应列得出库 %s,实际 %v", database, dbs)
+	}
+	e.db = database
 
 	b := e.body("biz@corp.io", "OA-100")
 	if maxRows > 0 {
