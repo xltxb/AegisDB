@@ -85,20 +85,20 @@ const (
 
 // Status is a snapshot for the UI and the audit log.
 type Status struct {
-	Phase           Phase     `json:"phase"`
-	RowsEstimated   int64     `json:"rowsEstimated"`
-	RowsCopied      int64     `json:"rowsCopied"`
-	Chunks          int64     `json:"chunks"`
-	RowsReplayed    int64     `json:"rowsReplayed"`
-	Applied         string    `json:"applied"` // 已重放到的 binlog 位点
-	Paused          bool      `json:"paused"`
-	Throttled       string    `json:"throttled,omitempty"` // 非空 = 正在限流,内容是原因
+	Phase         Phase  `json:"phase"`
+	RowsEstimated int64  `json:"rowsEstimated"`
+	RowsCopied    int64  `json:"rowsCopied"`
+	Chunks        int64  `json:"chunks"`
+	RowsReplayed  int64  `json:"rowsReplayed"`
+	Applied       string `json:"applied"` // 已重放到的 binlog 位点
+	Paused        bool   `json:"paused"`
+	Throttled     string `json:"throttled,omitempty"` // 非空 = 正在限流,内容是原因
 	// ThrottledRef:Throttled 的机器可读身份(apiMsg),界面按读者语言显示
-	ThrottledRef *model.RuleRef `json:"throttledRef,omitempty"`
-	CutOverAttempts int       `json:"cutOverAttempts"`
-	StartedAt       time.Time `json:"startedAt"`
-	FinishedAt      time.Time `json:"finishedAt,omitempty"`
-	Error           string    `json:"error,omitempty"`
+	ThrottledRef    *model.RuleRef `json:"throttledRef,omitempty"`
+	CutOverAttempts int            `json:"cutOverAttempts"`
+	StartedAt       time.Time      `json:"startedAt"`
+	FinishedAt      time.Time      `json:"finishedAt,omitempty"`
+	Error           string         `json:"error,omitempty"`
 }
 
 // BlockedError is returned by Run when preflight refuses the migration.
@@ -316,26 +316,27 @@ func (m *Migration) Run(parent context.Context) (err error) {
 		}
 	}
 
-	copyConn, releaseCopy, err := m.session(ctx)
+	// 拷贝、重放各占一条连接,断了会换新的再重做那一步(见 pinnedSession)
+	copySess, err := m.pin(ctx)
 	if err != nil {
 		return err
 	}
-	defer releaseCopy()
-	applyConn, releaseApply, err := m.session(ctx)
+	defer copySess.Close()
+	applySess, err := m.pin(ctx)
 	if err != nil {
 		return err
 	}
-	defer releaseApply()
+	defer applySess.Close()
 
 	// 拷贝、重放、cut-over 的会话都已 USE 到目标库,影子表名不必带库名。
 	ap := newApplier(cm, ghost)
 	cp := newCopier(cm, ghost, m.cfg.ChunkSize)
 	if resume == nil {
 		// binlog 起点与拷贝范围在同一把读锁下定(见 startPoint):不漏任何一行
-		if from, err = m.startPoint(ctx, copyConn, cp); err != nil {
+		if from, err = m.startPoint(ctx, copySess.conn, cp); err != nil {
 			return err
 		}
-	} else if err := cp.start(ctx, copyConn); err != nil {
+	} else if err := cp.start(ctx, copySess.conn); err != nil {
 		return err
 	}
 	stream, err := m.binlog.Stream(ctx, from)
@@ -374,7 +375,7 @@ func (m *Migration) Run(parent context.Context) (err error) {
 				replayErr <- apimsg.Errorf("binlog 重放异常退出: %v", r)
 			}
 		}()
-		replayErr <- m.replayLoop(replayCtx, stream, ap, applyConn)
+		replayErr <- m.replayLoop(replayCtx, stream, ap, applySess)
 	}()
 	fail := func(e error) error { stopReplay(); <-replayErr; return e }
 
@@ -388,7 +389,12 @@ func (m *Migration) Run(parent context.Context) (err error) {
 		if err := m.waitRunnable(ctx); err != nil {
 			return fail(err)
 		}
-		n, err := cp.next(ctx, copyConn)
+		var n int64
+		err := copySess.run(ctx, func(c *sql.Conn) error {
+			var e error
+			n, e = cp.next(ctx, c) // 失败时下界不动,重做的还是这一块
+			return e
+		})
 		if err != nil {
 			return fail(err)
 		}
@@ -556,7 +562,7 @@ func (m *Migration) session(ctx context.Context) (*sql.Conn, func(), error) {
 
 // replayLoop applies binlog events until cut-over takes the stream over or ctx
 // ends. 每个事件处理完就放一次 replayMu,Next 用短超时 —— 空闲时也不会一直攥着锁。
-func (m *Migration) replayLoop(ctx context.Context, s Stream, ap *applier, conn *sql.Conn) error {
+func (m *Migration) replayLoop(ctx context.Context, s Stream, ap *applier, sess *pinnedSession) error {
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -569,7 +575,7 @@ func (m *Migration) replayLoop(ctx context.Context, s Stream, ap *applier, conn 
 			m.replayMu.Unlock()
 			return nil
 		}
-		err := m.replayBatch(ctx, s, ap, conn, 200*time.Millisecond)
+		err := m.replayBatch(ctx, s, ap, sess, 200*time.Millisecond)
 		m.replayMu.Unlock()
 		if err != nil {
 			if ctx.Err() != nil {
@@ -604,7 +610,7 @@ const (
 //
 // 事件先收齐再开事务:重放事务和拷贝块会在影子表上撞成死锁(InnoDB 回滚其中一方),
 // 这时整批回滚、用同一批事件重来 —— 流已经读过去了,手里留着这批事件才重做得了。
-func (m *Migration) replayBatch(ctx context.Context, s Stream, ap *applier, conn *sql.Conn, wait time.Duration) error {
+func (m *Migration) replayBatch(ctx context.Context, s Stream, ap *applier, sess *pinnedSession, wait time.Duration) error {
 	nctx, cancel := context.WithTimeout(ctx, wait)
 	ev, err := s.Next(nctx)
 	cancel()
@@ -645,42 +651,47 @@ func (m *Migration) replayBatch(ctx context.Context, s Stream, ap *applier, conn
 	if len(batch) > 0 {
 		// 先用批量写法(按键收拢、批量删、多行插,每批两三次往返);它不适用于这张表,或者撞了
 		// 重复键,就整批回滚,用逐行写法重放同一批 —— 冲突怎么判、报什么错都和逐行一样。
-		batched := ap.batchable
-		err := retryLockConflict(ctx, func() error {
-			tx, err := conn.BeginTx(ctx, nil)
-			if err != nil {
-				return err
-			}
-			if batched {
-				var rcs []RowChange
-				for _, e := range batch {
-					rcs = append(rcs, e.Rows...)
-				}
-				err := ap.applyBatch(ctx, tx, rcs)
-				if err == nil {
-					return tx.Commit()
-				}
-				tx.Rollback()
-				if !errors.Is(err, errBatchFallback) {
-					if isLockConflict(err) {
-						return err
-					}
-					return apimsg.Errorf("重放位点 %s 至 %s 的行变更: %w", batch[0].Pos, batch[len(batch)-1].Pos, err)
-				}
-				batched = false // 这一批改走逐行;下一批照旧先试批量
-				if tx, err = conn.BeginTx(ctx, nil); err != nil {
+		//
+		// 连接断了就换一条,用手里这批事件重做(流已经读过去了):重放写的是每行的最终样子,
+		// 即便断在 COMMIT 途中、其实已经提交,再做一遍结果也一样(#196)。
+		err := sess.run(ctx, func(conn *sql.Conn) error {
+			batched := ap.batchable
+			return retryLockConflict(ctx, func() error {
+				tx, err := conn.BeginTx(ctx, nil)
+				if err != nil {
 					return err
 				}
-			}
-			for _, e := range batch {
-				for _, rc := range e.Rows {
-					if err := ap.apply(ctx, tx, rc); err != nil {
-						tx.Rollback()
-						return apimsg.Errorf("重放位点 %s 的行变更: %w", e.Pos, err)
+				if batched {
+					var rcs []RowChange
+					for _, e := range batch {
+						rcs = append(rcs, e.Rows...)
+					}
+					err := ap.applyBatch(ctx, tx, rcs)
+					if err == nil {
+						return tx.Commit()
+					}
+					tx.Rollback()
+					if !errors.Is(err, errBatchFallback) {
+						if isLockConflict(err) {
+							return err
+						}
+						return apimsg.Errorf("重放位点 %s 至 %s 的行变更: %w", batch[0].Pos, batch[len(batch)-1].Pos, err)
+					}
+					batched = false // 这一批改走逐行;下一批照旧先试批量
+					if tx, err = conn.BeginTx(ctx, nil); err != nil {
+						return err
 					}
 				}
-			}
-			return tx.Commit()
+				for _, e := range batch {
+					for _, rc := range e.Rows {
+						if err := ap.apply(ctx, tx, rc); err != nil {
+							tx.Rollback()
+							return apimsg.Errorf("重放位点 %s 的行变更: %w", e.Pos, err)
+						}
+					}
+				}
+				return tx.Commit()
+			})
 		})
 		if err != nil {
 			return err

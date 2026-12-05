@@ -118,14 +118,25 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 	}
 	// 拷贝块与重放在影子表上可能互相死锁(InnoDB 挑一方回滚):同一块重来即可,
 	// INSERT IGNORE 让已经被重放写进去的行不受影响。
+	//
+	// INSERT 与查警告放在同一个事务里:连接若在两者之间断了,这一块整体回滚,换条连接重做时
+	// 警告还会原样出现(#196)。自动提交时,断在中间的那一块已经写进去了,警告却没人看过 ——
+	// 被截断的值重做时只会变成"已存在",就此漏过。
 	var res sql.Result
 	err = retryLockConflict(ctx, func() error {
-		var e error
-		res, e = conn.ExecContext(ctx, sqlText, append(append([]any{}, lowerArgs...), upper...)...)
+		tx, e := conn.BeginTx(ctx, nil)
 		if e != nil {
 			return e
 		}
-		return c.checkWarnings(ctx, conn)
+		res, e = tx.ExecContext(ctx, sqlText, append(append([]any{}, lowerArgs...), upper...)...)
+		if e == nil {
+			e = c.checkWarnings(ctx, tx)
+		}
+		if e != nil {
+			tx.Rollback()
+			return e
+		}
+		return tx.Commit()
 	})
 	if err != nil {
 		return 0, apimsg.Errorf("拷贝数据块: %w", err)
@@ -176,8 +187,8 @@ func (c *copier) scanKey(ctx context.Context, q queryer, query string, args ...a
 
 // checkWarnings 读刚才那条 INSERT IGNORE 的警告:撞了自己的定位键是预期的(那一行已被重放写过),
 // 其余一律算失败 —— 那是被 IGNORE 吞掉的丢行或改值。Note 级别(如 CHAR 尾部空格被去掉)不算。
-func (c *copier) checkWarnings(ctx context.Context, conn *sql.Conn) error {
-	rows, err := conn.QueryContext(ctx, "SHOW WARNINGS")
+func (c *copier) checkWarnings(ctx context.Context, q queryer) error {
+	rows, err := q.QueryContext(ctx, "SHOW WARNINGS")
 	if err != nil {
 		return err
 	}
