@@ -3224,6 +3224,45 @@ paths:
                       findings: { type: integer, description: 追加了几条 AI 意见 }
                       error: { type: string, description: AI 没跑成的原因(未开启、调用失败等),规则结果不受影响 }
                       errorRef: { type: object }
+  /open/mcp:
+    post:
+      tags: [open-api]
+      summary: '[scope mcp:read] MCP 服务:JSON-RPC 请求(initialize、tools/list、tools/call …)'
+      security:
+        - openApiKey: []
+      description: |
+        只读 MCP 服务(Model Context Protocol,Streamable HTTP,无状态,JSON 响应;ADR 0025),给 IDE 里的
+        AI 助手(Claude Code、Cursor 等)用。鉴权与开放接口相同(`Authorization: Bearer <key>.<secret>`),
+        凭据须显式勾选 `mcp:read`(不在默认范围里)。以凭据绑定的服务账号身份执行:只看得到它够得到的实例,
+        风险预判按它的能力矩阵算。
+
+        工具(全部只读):`list_instances`、`list_tables`、`describe_table`(读元数据缓存,不连目标库)、
+        `review_sql`(与 /open/sql-review 同一条路,可带 `ai`)、`check_risk`(只预判,不执行)、`get_release`。
+        每次工具调用写一条审计(`mcp.<工具名>`,来源 api,不记 SQL 原文)。
+
+        协议细节见 MCP 规范;POST 收发 JSON-RPC,GET / DELETE 按规范处理(无状态模式下不提供 SSE 流、没有会话可删)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: 'JSON-RPC 2.0 消息,见 MCP 规范' }
+      responses:
+        '200': { description: JSON-RPC 响应 }
+        '202': { description: 通知已接收 }
+    get:
+      tags: [open-api]
+      summary: '[scope mcp:read] MCP 服务:SSE 流(无状态模式不提供,按规范返回 405)'
+      security:
+        - openApiKey: []
+      responses:
+        '405': { description: 不提供 SSE 流 }
+    delete:
+      tags: [open-api]
+      summary: '[scope mcp:read] MCP 服务:结束会话(无状态模式下没有会话)'
+      security:
+        - openApiKey: []
+      responses:
+        '405': { description: 无状态模式下没有会话 }
   /open/instances:
     get:
       tags: [open-api]
