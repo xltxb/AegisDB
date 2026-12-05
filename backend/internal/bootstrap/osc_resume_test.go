@@ -22,13 +22,16 @@ func (a *testApp) oscInterruptedTicket() (admin string, ap model.Approval, raw *
 	ap = a.approvalByNoFull(admin, out.ApprovalNo)
 	approver := a.login("zhangwei@aegisdb.io", "aegisdb123")
 	eq(a.t, a.do(http.MethodPost, "/api/v1/approvals/"+itoa(ap.ID)+"/approve", approver, nil).Code, 0, "审批通过")
+	raw = oscRaw(a.t, schema)
+	gate := newOSCGate(a.t, raw) // 停在第 100 行:下面业务写入改的 150、151、299 都还没拷
 	eq(a.t, a.do(http.MethodPost, "/api/v1/approvals/"+itoa(ap.ID)+"/execute", admin, nil).Code, 0, "执行")
+	gate.stopAt(100, "idx_a")
 	a.waitOSC(ap.OSCJobID, func(j *model.OSCJob) bool { return j.Phase == "copying" && j.RowsCopied > 0 })
 	eq(a.t, a.do(http.MethodPost, "/api/v1/osc/jobs/"+itoa(ap.OSCJobID)+"/pause", admin, nil).Code, 0, "暂停")
+	gate.open()
 	a.waitOSC(ap.OSCJobID, func(j *model.OSCJob) bool { return j.Checkpoint != "" && j.Paused })
 	a.svc.InterruptRunningOSC(10 * time.Second)
 
-	raw = oscRaw(a.t, schema)
 	// 网关不在的这段时间,业务照常写
 	for _, q := range []string{
 		"INSERT INTO big VALUES (5001, 5001, 'down'), (5002, 5002, 'down')",

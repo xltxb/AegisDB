@@ -67,6 +67,80 @@ func (a *testApp) newOSCJob(connID int64, stmt string) *model.OSCJob {
 	return j
 }
 
+// oscGate 让迁移**确定地**停在拷贝中途,靠真实的锁,不靠"拷得够慢"。从前这几个测试把块设成
+// 一行,指望 300 行拷得比进度落库(每 3 秒)慢;本机 MySQL 不到一秒就拷完,测试永远等不到
+// "拷贝中"。用法:
+//
+//	g := newOSCGate(t, raw)     // 启动迁移之前
+//	... 启动迁移 ...
+//	g.stopAt(150, "idx_a")      // 迁移拷完 150 之前的行,停在第 150 行上
+//	... 暂停 / 中止 ...
+//	g.open()                    // 放行
+//
+// 原理:
+//  1. newOSCGate 在原表上开一个写事务。迁移定 binlog 起点时要拿 LOCK TABLES big READ,得等它
+//     —— 影子表建好、ALTER 做完之后,拷贝开始之前就停住了。
+//  2. stopAt 等影子表的 ALTER 做完,往影子表里先放一份第 at 行(和原表一样),用另一个事务锁住;
+//     拷贝到这一行时 INSERT IGNORE 要等这把锁。然后放掉第 1 步的事务,起点定下、拷贝开始。
+//
+// 放进影子表的那一行在起点之前,所以测试不能在迁移开始后改原表的这一行。
+type oscGate struct {
+	t    *testing.T
+	raw  *sql.DB
+	hold *sql.Tx // 第 1 步:挡住起点
+	gate *sql.Tx // 第 2 步:挡住第 at 行
+}
+
+func newOSCGate(t *testing.T, raw *sql.DB) *oscGate {
+	t.Helper()
+	g := &oscGate{t: t, raw: raw}
+	tx, err := raw.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("SELECT id FROM big WHERE id = 1 FOR UPDATE"); err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	g.hold = tx
+	t.Cleanup(g.open) // 测试中途失败也要放锁,否则清理时 DROP DATABASE 会一直等
+	return g
+}
+
+func (g *oscGate) stopAt(at int, index string) {
+	g.t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for !oscHasIndex(g.t, g.raw, "_big_gho", index) {
+		if time.Now().After(deadline) {
+			g.t.Fatal("影子表上的 ALTER 迟迟没做完")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := g.raw.Exec("INSERT INTO _big_gho (id, a, b) SELECT id, a, b FROM big WHERE id = ?", at); err != nil {
+		g.t.Fatal(err)
+	}
+	tx, err := g.raw.Begin()
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	if _, err := tx.Exec("SELECT id FROM _big_gho WHERE id = ? FOR UPDATE", at); err != nil {
+		tx.Rollback()
+		g.t.Fatal(err)
+	}
+	g.gate = tx
+	g.hold.Rollback()
+	g.hold = nil
+}
+
+func (g *oscGate) open() {
+	for _, tx := range []*sql.Tx{g.hold, g.gate} {
+		if tx != nil {
+			tx.Rollback()
+		}
+	}
+	g.hold, g.gate = nil, nil
+}
+
 func (a *testApp) waitOSC(id int64, done func(*model.OSCJob) bool) *model.OSCJob {
 	a.t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
@@ -138,15 +212,18 @@ func TestOSCJob_OneMigrationPerTable(t *testing.T) {
 
 func TestOSCJob_PauseThenAbortLeavesTheTableAlone(t *testing.T) {
 	app := newTestApp(t)
-	prod, raw := app.oscSetup(1) // 一行一块:拷贝慢到来得及暂停
+	prod, raw := app.oscSetup(1)
 	j := app.newOSCJob(prod, "ALTER TABLE big ADD INDEX idx_a (a)")
+	gate := newOSCGate(t, raw)
 	if err := app.svc.StartOSCJob(j.ID, nil); err != nil {
 		t.Fatal(err)
 	}
+	gate.stopAt(150, "idx_a")
 	app.waitOSC(j.ID, func(x *model.OSCJob) bool { return x.Phase == "copying" })
 	if err := app.svc.PauseOSCJob(j.ID); err != nil {
 		t.Fatal(err)
 	}
+	gate.open() // 手上这一块做完,下一块之前停在暂停里
 	app.waitOSC(j.ID, func(x *model.OSCJob) bool { return x.Paused })
 	if err := app.svc.AbortOSCJob(j.ID); err != nil {
 		t.Fatal(err)
