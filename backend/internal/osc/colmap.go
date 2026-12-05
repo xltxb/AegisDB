@@ -72,15 +72,18 @@ func newColMap(src, dst *tableMeta, renames map[string]string) (*colMap, []Block
 			deny("new_column_no_default", "新加的列 %s 是 NOT NULL 但没有 DEFAULT:请写明默认值。", dc.Name)
 		}
 	}
-	if !cm.pickKey(mapName) {
+	if ok, narrowed := cm.pickKey(mapName); !ok && narrowed != "" {
+		deny("key_narrowed", "定位键列 %s 的类型、精度或排序规则被改得更粗:原表里不同的两行可能落到同一个键上,在线变更会把它们静默合成一行。请走原生 DDL(遇到这样的数据它会报错)。", narrowed)
+	} else if !ok {
 		deny("no_shared_key", "变更后影子表上没有与原表相同列的唯一键:拷贝与重放无法定位行(删了 / 改了主键时,请保留一个与原来相同的唯一非空键)。")
 	}
 	return cm, bs
 }
 
-// pickKey 挑定位键:原表的主键优先,再到唯一非空键;要求影子表上有同列集合、非前缀的唯一索引。
-// 选中后改写 src 的分块键 —— 拷贝的范围也按它切。
-func (cm *colMap) pickKey(mapName func(string) string) bool {
+// pickKey 挑定位键:原表的主键优先,再到唯一非空键;要求影子表上有同列集合、非前缀的唯一索引,
+// 而且每一列在影子表上都没有被改粗(见 keyPreserved)。选中后改写 src 的分块键 —— 拷贝的范围
+// 也按它切。没挑到时,narrowed 是"本来可用、只因被改粗而落选"的那一列。
+func (cm *colMap) pickKey(mapName func(string) string) (ok bool, narrowed string) {
 	cands := cm.src.uniqueNotNull()
 	if cm.src.hasPK() && !cm.src.Indexes[0].Partial {
 		cands = append([]index{cm.src.Indexes[0]}, cands...)
@@ -97,12 +100,16 @@ func (cm *colMap) pickKey(mapName func(string) string) bool {
 		sidx, didx := make([]int, 0, len(ix.Cols)), make([]int, 0, len(ix.Cols))
 		mapped := make([]string, 0, len(ix.Cols))
 		ok := true
+		coarse := ""
 		for _, c := range ix.Cols {
 			s := cm.src.colIndex(c)
 			d := cm.dst.colIndex(mapName(c))
 			if s < 0 || d < 0 || !chunkKeyTypeOK(cm.src.Columns[s].DataType) {
 				ok = false
 				break
+			}
+			if coarse == "" && !keyPreserved(cm.src.Columns[s], cm.dst.Columns[d]) {
+				coarse = cm.src.Columns[s].Name
 			}
 			sidx, didx = append(sidx, s), append(didx, d)
 			mapped = append(mapped, cm.dst.Columns[d].Name)
@@ -112,6 +119,12 @@ func (cm *colMap) pickKey(mapName func(string) string) bool {
 		}
 		want := set(mapped)
 		for _, dx := range cm.dst.Indexes {
+			if dx.Unique && !dx.Partial && set(dx.Cols) == want && coarse != "" {
+				if narrowed == "" {
+					narrowed = coarse
+				}
+				break
+			}
 			if dx.Unique && !dx.Partial && set(dx.Cols) == want {
 				cm.src.ChunkKey, cm.src.keyIdx = ix.Name, sidx
 				cm.dkey, cm.locate = didx, dx.Name
@@ -121,9 +134,33 @@ func (cm *colMap) pickKey(mapName func(string) string) bool {
 						cm.own[strings.ToLower(ox.Name)] = true
 					}
 				}
-				return true
+				return true, ""
 			}
 		}
+	}
+	return false, narrowed
+}
+
+// keyPreserved:原表键列 s 的不同取值,写进影子表的列 d 之后仍然各不相同(#200)。
+//
+// 拷贝把"撞了自己的定位键"当作"这一行已经在了"(INSERT IGNORE 跳过它)—— 这只在"影子表上
+// 键相等 ⇔ 原表上键相等"时成立。把键列改粗(DATETIME(3) → DATETIME、小数位变少、换排序规则、
+// VARBINARY → BINARY 补零)之后,原表的两行会落到同一个键上,第二行就被静默丢掉;原生 ALTER
+// 遇到同样的数据会报重复键错误。保持不变或变宽(加长度、INT → BIGINT、加小数位)才放行。
+func keyPreserved(s, d column) bool {
+	switch {
+	case s.DataType == d.DataType && s.Unsigned == d.Unsigned && s.Precision == d.Precision &&
+		s.Scale == d.Scale && s.Charset == d.Charset && s.Collation == d.Collation:
+		return true // 只有长度可能不同:变短放不下时严格模式会报错,不会合并
+	case isInteger(s.DataType) && s.DataType != "year" && isInteger(d.DataType) && d.DataType != "year":
+		return true // 整数换宽度 / 符号:越界报错,不会把两个整数变成一个
+	case (s.DataType == "decimal" || isInteger(s.DataType) && s.DataType != "year") && d.DataType == "decimal":
+		return d.Scale >= s.Scale
+	case isTemporal(s.DataType) && s.DataType == d.DataType:
+		return d.Scale >= s.Scale
+	case isText(s.DataType) && isText(d.DataType):
+		// 同一排序规则下,CHAR 去尾部空格、VARCHAR / TEXT 不去:两者之间换也可能合并
+		return s.Collation == d.Collation && (s.DataType == "char") == (d.DataType == "char")
 	}
 	return false
 }

@@ -161,15 +161,23 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 	// INSERT 与查警告放在同一个事务里:连接若在两者之间断了,这一块整体回滚,换条连接重做时
 	// 警告还会原样出现(#196)。自动提交时,断在中间的那一块已经写进去了,警告却没人看过 ——
 	// 被截断的值重做时只会变成"已存在",就此漏过。
-	var res sql.Result
+	//
+	// 返回的是这一块覆盖的行数:新插入的,加上影子表里已经有的(被重放写过,或者上一次提交其实
+	// 成功了、只是连接断在 COMMIT 途中)。只数新插入的,重做过的块会让进度少算(#200)。
+	var n int64
 	err = retryLockConflict(ctx, func() error {
 		tx, e := conn.BeginTx(ctx, nil)
 		if e != nil {
 			return e
 		}
-		res, e = tx.ExecContext(ctx, c.copySQL[variant], append(c.keyArgs(lowerArgs), c.keyArgs(upper)...)...)
+		res, e := tx.ExecContext(ctx, c.copySQL[variant], append(c.keyArgs(lowerArgs), c.keyArgs(upper)...)...)
+		var present int64
 		if e == nil {
-			e = c.checkWarnings(ctx, tx)
+			present, e = c.checkWarnings(ctx, tx)
+		}
+		if e == nil {
+			inserted, _ := res.RowsAffected()
+			n = inserted + present
 		}
 		if e != nil {
 			tx.Rollback()
@@ -181,7 +189,6 @@ func (c *copier) next(ctx context.Context, conn *sql.Conn) (int64, error) {
 		return 0, apimsg.Errorf("拷贝数据块: %w", err)
 	}
 	c.lower, c.done = upper, last // 成功之后才推进:失败重来时还是这一块
-	n, _ := res.RowsAffected()
 	return n, nil
 }
 
@@ -224,31 +231,32 @@ func (c *copier) scanKey(ctx context.Context, q queryer, query string, args ...a
 	return out, rows.Err()
 }
 
-// checkWarnings 读刚才那条 INSERT IGNORE 的警告:撞了自己的定位键是预期的(那一行已被重放写过),
-// 其余一律算失败 —— 那是被 IGNORE 吞掉的丢行或改值。Note 级别(如 CHAR 尾部空格被去掉)不算。
-func (c *copier) checkWarnings(ctx context.Context, q queryer) error {
+// checkWarnings 读刚才那条 INSERT IGNORE 的警告,返回其中"已经在了"的行数:撞了自己的定位键
+// 是预期的(那一行已被重放写过),其余一律算失败 —— 那是被 IGNORE 吞掉的丢行或改值。Note 级别(如 CHAR 尾部空格被去掉)不算。
+func (c *copier) checkWarnings(ctx context.Context, q queryer) (present int64, err error) {
 	rows, err := q.QueryContext(ctx, "SHOW WARNINGS")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var level, msg string
 		var code int
 		if err := rows.Scan(&level, &code, &msg); err != nil {
-			return err
+			return 0, err
 		}
 		if strings.EqualFold(level, "Note") {
 			continue
 		}
 		if code == 1062 {
 			if idx := dupKeyIndex(msg); c.cm.isOwn(idx) {
+				present++
 				continue
 			} else {
-				return &ErrUniqueConflict{Index: idx, Detail: msg}
+				return 0, &ErrUniqueConflict{Index: idx, Detail: msg}
 			}
 		}
-		return apimsg.Errorf("拷贝时数据库给出警告(%d %s):值放不进变更后的表结构,迁移中止,原表未动", code, msg)
+		return 0, apimsg.Errorf("拷贝时数据库给出警告(%d %s):值放不进变更后的表结构,迁移中止,原表未动", code, msg)
 	}
-	return rows.Err()
+	return present, rows.Err()
 }

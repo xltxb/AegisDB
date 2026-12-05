@@ -317,12 +317,12 @@ func (m *Migration) Run(parent context.Context) (err error) {
 	}
 
 	// 拷贝、重放各占一条连接,断了会换新的再重做那一步(见 pinnedSession)
-	copySess, err := m.pin(ctx)
+	copySess, err := m.pin(ctx, "copy")
 	if err != nil {
 		return err
 	}
 	defer copySess.Close()
-	applySess, err := m.pin(ctx)
+	applySess, err := m.pin(ctx, "replay")
 	if err != nil {
 		return err
 	}
@@ -650,10 +650,14 @@ func (m *Migration) replayBatch(ctx context.Context, s Stream, ap *applier, sess
 	}
 	if len(batch) > 0 {
 		// 先用批量写法(按键收拢、批量删、多行插,每批两三次往返);它不适用于这张表,或者撞了
-		// 重复键,就整批回滚,用逐行写法重放同一批 —— 冲突怎么判、报什么错都和逐行一样。
+		// 重复键,就整批回滚,用逐行写法重放同一批。唯一键冲突按这一批的最终样子判定(见 applyBatch)。
 		//
 		// 连接断了就换一条,用手里这批事件重做(流已经读过去了):重放写的是每行的最终样子,
 		// 即便断在 COMMIT 途中、其实已经提交,再做一遍结果也一样(#196)。
+		//
+		// 重连的等待期间不放 replayMu:手里这批事件还没写进影子表,这时让 cut-over 接过流,它会
+		// 先写后面的事件、这一批反倒落在后面,顺序就乱了。代价只是 cut-over 晚一点开始 —— 它先拿
+		// replayMu 才锁表,等待期间业务写入不受影响。
 		err := sess.run(ctx, func(conn *sql.Conn) error {
 			batched := ap.batchable
 			return retryLockConflict(ctx, func() error {

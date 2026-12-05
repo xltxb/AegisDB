@@ -100,7 +100,7 @@ func canBatch(cm *colMap) bool {
 
 // errBatchFallback:批量写法撞了重复键。可能是数据真的冲突,也可能是只有逐行才处理得对的
 // 情形(例如变更改了键列的精度,两个原表键落到影子表同一个键上)。调用方回滚整批,改用逐行
-// 重放同一批 —— 冲突与否、报什么错,都和以前完全一样。
+// 重放同一批 —— 最终仍冲突的,报什么错和以前一样。
 var errBatchFallback = errors.New("批量重放撞了重复键,改为逐行重放")
 
 // 一条语句的上限:占位符不能超过 65535 个,整条语句(含参数)不能超过 max_allowed_packet
@@ -110,13 +110,18 @@ const (
 	batchMaxBytes = 1 << 20
 )
 
-// applyBatch 重放一批行变更,效果与逐个 apply 相同,但每批只需两三次往返,而不是每行三四次。
+// applyBatch 重放一批行变更,写出的影子表与逐个 apply 相同,但每批只需两三次往返,而不是每行三四次。
 //
 //  1. 按定位键收拢成每一行的最终样子:后来的变更覆盖前面的;DELETE、以及改键 UPDATE 的旧键,
 //     最终样子是"不存在"。
 //  2. 按键批量 DELETE 这一批碰过的全部键。
 //  3. 把最终还存在的行用多行 INSERT 写回。撞了任何唯一键都返回 errBatchFallback —— 不用
 //     REPLACE / ON DUPLICATE KEY UPDATE,它们撞了别的唯一键会去删 / 改别的行。
+//
+// 和逐行写法有一处不同:唯一键冲突按这一批的**最终样子**判定。一批之内某个中间时刻撞了、随后又
+// 不撞了的(A 先改成 u=5,B 稍后才从 5 改走),逐行写法会让迁移失败,批量写法不会。原表上没有
+// 这个约束,中间状态本来就合法;原生 ALTER 也只看得到最终数据 —— 最终仍然冲突的,照样回退逐行、
+// 报 ErrUniqueConflict。
 //
 // 必须在事务里调用:删与插要一起生效,回退逐行时也要整批回滚。
 func (a *applier) applyBatch(ctx context.Context, ex execer, rcs []RowChange) error {
@@ -395,6 +400,7 @@ func ghostKeyExpr(s, d column) string {
 //   - 无符号整数:binlog 里只有位模式,解码库按有符号返回,4000000000 会变成
 //     -294967296。按列宽补回去。MEDIUMINT 是 24 位,解码成 int32 时已做了符号扩展。
 //   - 字符串:统一成 []byte,保证是列字符集的原始字节,由 CONVERT(? USING cs) 贴标签。
+//   - BINARY(n):binlog 去掉了末尾的 0x00,按 n 补回去。
 func normalize(c column, v any) any {
 	if v == nil {
 		return nil
@@ -425,7 +431,14 @@ func normalize(c column, v any) any {
 		return uint64(x + 1<<bits)
 	}
 	if s, ok := v.(string); ok {
-		return []byte(s)
+		v = []byte(s)
+	}
+	if b, ok := v.([]byte); ok && c.DataType == "binary" && len(b) < c.OctetLen {
+		// binlog 去掉了 BINARY(n) 末尾的 0x00,表里存的却是补满 n 字节的值:不补回去,
+		// WHERE k = ? 就对不上(#200)。
+		p := make([]byte, c.OctetLen)
+		copy(p, b)
+		return p
 	}
 	return v
 }
