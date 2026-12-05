@@ -134,3 +134,37 @@ func TestMySQL_CopyWithAThreeColumnKey(t *testing.T) {
 		mustExec(t, db, "DROP TABLE _t_del")
 	}
 }
+
+// #200:同一块重做(上一次提交其实成功了)时,进度按这一块覆盖的行数算,不因为"全都已经在了"而算成 0。
+func TestMySQL_RedoneChunkStillCountsItsRows(t *testing.T) {
+	db, schema := mysqlDB(t)
+	ctx := context.Background()
+	mustExec(t, db, "CREATE TABLE t (id INT PRIMARY KEY, v INT)")
+	mustExec(t, db, "INSERT INTO t VALUES (1,1),(2,2),(3,3),(4,4),(5,5)")
+	mustExec(t, db, "CREATE TABLE _t_gho LIKE t")
+	src, _, _ := loadMeta(ctx, db, schema, "t")
+	dst, _, _ := loadMeta(ctx, db, schema, "_t_gho")
+	cm, _ := newColMap(src, dst, nil)
+	m := New(db, nil, schema, "t", Change{}, Config{})
+	conn, release, err := m.session(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	cp := newCopier(cm, "_t_gho", 3)
+	if err := cp.start(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	n1, err := cp.next(ctx, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp.lower, cp.done = nil, false // 当作没收到提交结果,重做同一块
+	n2, err := cp.next(ctx, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n1 != 3 || n2 != 3 {
+		t.Fatalf("两次都应算 3 行:第一次 %d,重做 %d", n1, n2)
+	}
+}

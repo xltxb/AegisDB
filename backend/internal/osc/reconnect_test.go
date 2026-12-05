@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
+	"io"
 	"math/rand"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -56,7 +59,7 @@ func TestMySQL_PinnedSessionSurvivesAKilledConnection(t *testing.T) {
 	fastReconnect(t)
 	ctx := context.Background()
 	m := New(db, nil, schema, "t", Change{}, Config{})
-	p, err := m.pin(ctx)
+	p, err := m.pin(ctx, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,5 +253,191 @@ func TestRealBinlog_MigrationSurvivesKilledConnections(t *testing.T) {
 	db.QueryRow("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 't' AND INDEX_NAME = 'idx_v'", schema).Scan(&idx)
 	if idx == 0 {
 		t.Fatal("新索引不在")
+	}
+}
+
+// halfCutProxy 转发 TCP;cut() 只断开网关一侧,库端那一侧留着 —— 库端的会话因此还活着,
+// 事务也还开着,就像代理重置、NAT 超时时那样。
+type halfCutProxy struct {
+	addr string
+	mu   sync.Mutex
+	down []net.Conn
+	up   []net.Conn
+}
+
+func newHalfCutProxy(t *testing.T, target string) *halfCutProxy {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &halfCutProxy{addr: ln.Addr().String()}
+	t.Cleanup(func() {
+		ln.Close()
+		p.mu.Lock()
+		for _, c := range append(p.down, p.up...) {
+			c.Close()
+		}
+		p.mu.Unlock()
+	})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			s, err := net.Dial("tcp", target)
+			if err != nil {
+				c.Close()
+				continue
+			}
+			p.mu.Lock()
+			p.down, p.up = append(p.down, c), append(p.up, s)
+			p.mu.Unlock()
+			go io.Copy(s, c) // 网关一侧断了,这里退出,但不关库端那一侧
+			go io.Copy(c, s)
+		}
+	}()
+	return p
+}
+
+func (p *halfCutProxy) cut() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range p.down {
+		c.Close()
+	}
+	p.down = nil
+}
+
+// #200:只有网关这边看到断开时,库端的旧会话还开着事务、攥着锁。重连之前要把它 KILL 掉,
+// 否则重做的那一步卡在它的锁上。
+func TestMySQL_ReconnectKillsTheOrphanedSession(t *testing.T) {
+	db, schema := mysqlDB(t)
+	fastReconnect(t)
+	ctx := context.Background()
+	mustExec(t, db, "CREATE TABLE t (id INT PRIMARY KEY, v INT)")
+	mustExec(t, db, "INSERT INTO t VALUES (1, 1)")
+	mustExec(t, db, "SET GLOBAL innodb_lock_wait_timeout = 2")
+	t.Cleanup(func() { db.Exec("SET GLOBAL innodb_lock_wait_timeout = 50") })
+
+	cfg, _ := mysql.ParseDSN(os.Getenv("AEGISDB_OSC_TEST_DSN"))
+	proxy := newHalfCutProxy(t, cfg.Addr)
+	cfg.Addr, cfg.DBName = proxy.addr, schema
+	pdb, err := sql.Open("mysql", cfg.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pdb.Close()
+
+	m := New(pdb, nil, schema, "t", Change{}, Config{})
+	p, err := m.pin(ctx, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	orphan := p.self.id
+	if orphan == 0 {
+		t.Fatal("应当认出自己的连接号")
+	}
+	// 旧会话开着事务、锁着 id=1,然后网关这一侧断掉
+	if _, err := p.conn.ExecContext(ctx, "BEGIN"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.conn.ExecContext(ctx, "SELECT * FROM t WHERE id = 1 FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	proxy.cut()
+
+	err = p.run(ctx, func(c *sql.Conn) error {
+		tx, err := c.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		_, err = tx.ExecContext(ctx, "UPDATE t SET v = 2 WHERE id = 1")
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
+	if err != nil {
+		t.Fatalf("旧会话被 KILL 之后,重做应当拿得到锁: %v", err)
+	}
+	var n int
+	db.QueryRow("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = ?", orphan).Scan(&n)
+	if n != 0 {
+		t.Fatalf("旧会话 %d 应已被 KILL", orphan)
+	}
+	if p.self.id == 0 || p.self.id == orphan {
+		t.Fatalf("新连接的身份应已更新: %+v", p.self)
+	}
+}
+
+// 库重启过(或换了一台)时不 KILL:旧会话已随重启消失,那个连接号可能是别人的。
+func TestMySQL_KillOrphanChecksItIsTheSameServerBoot(t *testing.T) {
+	db, schema := mysqlDB(t)
+	ctx := context.Background()
+	m := New(db, nil, schema, "t", Change{}, Config{})
+	victim, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer victim.Close()
+	id, err := whoAmI(ctx, victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]sessionID{
+		"另一台库":   {id: id.id, server: "00000000-0000-0000-0000-000000000000", boot: id.boot},
+		"重启之前的号": {id: id.id, server: id.server, boot: id.boot - 3600},
+	} {
+		p := &pinnedSession{m: m, name: "test", self: s}
+		p.killOrphan(ctx)
+		if err := victim.PingContext(ctx); err != nil {
+			t.Fatalf("%s:不该 KILL 掉连接 %d: %v", name, id.id, err)
+		}
+	}
+	p := &pinnedSession{m: m, name: "test", self: id}
+	p.killOrphan(ctx)
+	if err := victim.PingContext(ctx); err == nil {
+		t.Fatal("同一台库、同一次启动:应当 KILL 掉")
+	}
+}
+
+// 重试用尽时,错误里要能看出最初是哪一步、怎么断的,而不只是最后一次连不上。
+func TestPinnedSession_FinalErrorKeepsTheFirstFailure(t *testing.T) {
+	fastReconnect(t)
+	db, err := sql.Open("mysql", "u:p@tcp(127.0.0.1:1)/x?timeout=200ms")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	m := New(db, nil, "x", "t", Change{}, Config{})
+	p := &pinnedSession{m: m, name: "test", conn: nil, release: func() {}}
+	first := fmt.Errorf("读取分块边界: %w", driver.ErrBadConn)
+	calls := 0
+	err = p.run(context.Background(), func(*sql.Conn) error { calls++; return first })
+	if calls != 0 {
+		t.Fatalf("一次也没连上,f 不该被调用:%d 次", calls)
+	}
+	if err == nil || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("应带着最后一次的原因: %v", err)
+	}
+	// p.conn 为 nil 时没有"最初的错误",退回最后一次的;有最初错误时两者都在
+	p2 := &pinnedSession{m: m, name: "test"}
+	c, _ := sql.Open("mysql", os.Getenv("AEGISDB_OSC_TEST_DSN"))
+	defer c.Close()
+	if os.Getenv("AEGISDB_OSC_TEST_DSN") == "" {
+		return
+	}
+	conn, err := c.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2.conn, p2.release = conn, func() { conn.Close() }
+	err = p2.run(context.Background(), func(*sql.Conn) error { return first })
+	if !errors.Is(err, driver.ErrBadConn) || !strings.Contains(err.Error(), "读取分块边界") || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("应同时带着最初(读取分块边界)和最后一次(连不上)的错误: %v", err)
 	}
 }

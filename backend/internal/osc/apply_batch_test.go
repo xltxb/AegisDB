@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 )
 
 func batchMeta(name string, cols ...column) *tableMeta {
@@ -180,6 +181,7 @@ func TestMySQL_ApplyBatchMatchesRowByRow(t *testing.T) {
 		}
 		tx, _ := db.BeginTx(ctx, nil)
 		if err := ab.applyBatch(ctx, tx, rcs); err != nil {
+			tx.Rollback()
 			t.Fatalf("第 %d 批: %v", round, err)
 		}
 		if err := tx.Commit(); err != nil {
@@ -220,4 +222,83 @@ func TestMySQL_ApplyBatchNeverOverwritesAnotherRow(t *testing.T) {
 	if got := dumpTable(t, db, "g"); len(got) != 1 {
 		t.Fatalf("另一行不应被动过: %v", got)
 	}
+}
+
+// #200:binlog 去掉了 BINARY(n) 末尾的 0x00。按 n 补回去,逐行与批量重放都要找得到这一行。
+func TestMySQL_BinaryKeyWithTrailingZerosReplays(t *testing.T) {
+	db, schema := mysqlDB(t)
+	ctx := context.Background()
+	mustExec(t, db, "CREATE TABLE t (k BINARY(4) NOT NULL PRIMARY KEY, v INT)")
+	for _, g := range []string{"g_row", "g_batch"} {
+		mustExec(t, db, "CREATE TABLE "+g+" LIKE t")
+		mustExec(t, db, "INSERT INTO "+g+" VALUES (X'61620000', 1), (X'63000000', 1)")
+	}
+	// 真 binlog 里这一行的键是什么样
+	mustExec(t, db, "INSERT INTO t VALUES (X'61620000', 1)")
+	bl := realBinlog(t, db, schema, "t")
+	head, _ := bl.Head(ctx)
+	s, err := bl.Stream(ctx, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mustExec(t, db, "UPDATE t SET v = 2")
+	var upd RowChange
+	for upd.Kind == 0 {
+		c, cancel := context.WithTimeout(ctx, 5*time.Second)
+		ev, err := s.Next(c)
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ev.Rows) > 0 {
+			upd = ev.Rows[0]
+		}
+	}
+	if k, _ := upd.Before[0].(string); k != "ab" {
+		t.Logf("binlog 里的键是 %q(本测试假定末尾的 0x00 被去掉)", upd.Before[0])
+	}
+	del := RowChange{Kind: RowDelete, Before: []any{"c", int32(1)}}
+
+	src, _, _ := loadMeta(ctx, db, schema, "t")
+	for _, g := range []string{"g_row", "g_batch"} {
+		dst, _, _ := loadMeta(ctx, db, schema, g)
+		cm, _ := newColMap(src, dst, nil)
+		a := newApplier(cm, g)
+		if g == "g_row" {
+			for _, rc := range []RowChange{upd, del} {
+				if err := a.apply(ctx, db, rc); err != nil {
+					t.Fatal(err)
+				}
+			}
+		} else {
+			tx, _ := db.BeginTx(ctx, nil)
+			if err := a.applyBatch(ctx, tx, []RowChange{upd, del}); err != nil {
+				tx.Rollback() // 不回滚就退出,清理时 DROP DATABASE 会一直等它的锁
+				t.Fatal(err)
+			}
+			tx.Commit()
+		}
+		got := dumpBinary(t, db, g)
+		if got != "61620000=2" {
+			t.Errorf("%s: 应只剩改过的那一行,实际 %s", g, got)
+		}
+	}
+}
+
+func dumpBinary(t *testing.T, db *sql.DB, table string) string {
+	t.Helper()
+	rows, err := db.Query("SELECT HEX(k), v FROM " + table + " ORDER BY k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		var v int
+		rows.Scan(&k, &v)
+		out = append(out, fmt.Sprintf("%s=%d", strings.ToLower(k), v))
+	}
+	return strings.Join(out, ",")
 }

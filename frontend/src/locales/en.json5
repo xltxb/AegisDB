@@ -763,6 +763,7 @@
     no_shared_key: 'After the change no unique key with the same columns as before remains, so rows cannot be located',
     new_column_no_default: 'A new NOT NULL column has no default; add a DEFAULT',
     generated_to_regular: 'A generated column becomes a regular column; its values cannot be replayed from the binlog',
+    key_narrowed: 'A column of the row-locating key is made coarser (type, precision or collation); two rows could merge into one. Use native DDL',
     unique_duplicates: 'The columns of the new unique constraint already contain duplicates; clean them up first',
     replica_none: 'No replica is configured for this instance; replication lag is not checked',
     replica_not_running: 'Replication is not running on the replica; the change will stay throttled once started',
@@ -3220,6 +3221,8 @@
     m8aa99c3f: 'The connection address changed; please re-enter the password (saved passwords are never sent to a new address)',
     // 连接地址格式不对:%s(只能是域名或 IP)
     m5adb5778: 'Invalid connection address: {0} (must be a hostname or IP)',
+    // 连接断开,重连 %d 次仍未做成;最初的错误: %w;最后一次: %s
+    m92bad80f: 'Connection lost; still failing after {0} reconnects. First error: {1}; last: {2}',
     // 连接状态只能是 online / maint
     mb854b5c2: 'The connection status must be online / maint',
     // 连接目标库: %s
