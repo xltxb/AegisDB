@@ -3,6 +3,7 @@ package osc
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -25,6 +26,13 @@ type applier struct {
 	insert string // INSERT INTO ghost (...) VALUES (...)
 	update string // UPDATE ghost SET ... WHERE <定位键>
 	delete string // DELETE FROM ghost WHERE <定位键>
+
+	// 批量写法(见 applyBatch)要用的语句片段;batchable=false 时只能逐行。
+	batchable bool
+	insHead   string // INSERT INTO ghost (...) VALUES
+	insRow    string // (?, CONVERT(? USING cs), ...)
+	delHead   string // DELETE FROM ghost WHERE
+	delKey    string // 单列键:CONVERT(? USING cs) ...;多列键:(k1 = ? AND k2 = ?)
 }
 
 func newApplier(cm *colMap, ghost string) *applier {
@@ -45,7 +53,225 @@ func newApplier(cm *colMap, ghost string) *applier {
 	a.insert = fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", quoteIdent(ghost), strings.Join(cols, ", "), strings.Join(vals, ", "))
 	a.update = fmt.Sprintf("UPDATE %s SET %s WHERE %s", quoteIdent(ghost), strings.Join(sets, ", "), where)
 	a.delete = fmt.Sprintf("DELETE FROM %s WHERE %s", quoteIdent(ghost), where)
+
+	a.batchable = canBatch(cm)
+	a.insHead = fmt.Sprintf("INSERT INTO %s (%s) VALUES ", quoteIdent(ghost), strings.Join(cols, ", "))
+	a.insRow = "(" + strings.Join(vals, ", ") + ")"
+	if len(cm.dkey) == 1 {
+		d := cm.dkey[0]
+		a.delHead = fmt.Sprintf("DELETE FROM %s WHERE %s IN ", quoteIdent(ghost), quoteIdent(cm.dst.Columns[d].Name))
+		a.delKey = ghostKeyExpr(cm.src.Columns[cm.src.keyIdx[0]], cm.dst.Columns[d])
+	} else {
+		a.delHead = fmt.Sprintf("DELETE FROM %s WHERE ", quoteIdent(ghost))
+		a.delKey = "(" + where + ")"
+	}
 	return a
+}
+
+// canBatch:批量重放把一批变更收成"每个定位键的最终样子",再按键删、整行插回。只有下面两条都
+// 成立时,它和逐行重放写出来的影子表才一模一样:
+//
+//   - 定位键里没有字符串列。收拢要在 Go 里判断"两个键是不是同一行",字符串键的相等由排序规则
+//     决定('a' 与 'A'、'a' 与 'a '),按字节判断会把同一行当成两行,或者反过来。
+//   - 影子表上没有"不从原表抄、值又不是常量"的列(新加的自增列、表达式 / CURRENT_TIMESTAMP 默认值、
+//     ON UPDATE)。原地 UPDATE 保留它们在拷贝时得到的值,删了再插会重新生成一个。
+func canBatch(cm *colMap) bool {
+	for _, j := range cm.src.keyIdx {
+		if isText(cm.src.Columns[j].DataType) {
+			return false
+		}
+	}
+	for _, d := range cm.dkey {
+		if isText(cm.dst.Columns[d].DataType) {
+			return false
+		}
+	}
+	fed := make(map[int]bool, len(cm.dstIdx))
+	for _, d := range cm.dstIdx {
+		fed[d] = true
+	}
+	for d, c := range cm.dst.Columns {
+		if !fed[d] && !c.Generated && (c.AutoInc || c.VolatileDefault) {
+			return false
+		}
+	}
+	return true
+}
+
+// errBatchFallback:批量写法撞了重复键。可能是数据真的冲突,也可能是只有逐行才处理得对的
+// 情形(例如变更改了键列的精度,两个原表键落到影子表同一个键上)。调用方回滚整批,改用逐行
+// 重放同一批 —— 冲突与否、报什么错,都和以前完全一样。
+var errBatchFallback = errors.New("批量重放撞了重复键,改为逐行重放")
+
+// 一条语句的上限:占位符不能超过 65535 个,整条语句(含参数)不能超过 max_allowed_packet
+// (默认 64MB,最小可以是 1MB)。按 1MB 切块,宽表、大字段也不会碰到。
+const (
+	batchMaxArgs  = 60_000
+	batchMaxBytes = 1 << 20
+)
+
+// applyBatch 重放一批行变更,效果与逐个 apply 相同,但每批只需两三次往返,而不是每行三四次。
+//
+//  1. 按定位键收拢成每一行的最终样子:后来的变更覆盖前面的;DELETE、以及改键 UPDATE 的旧键,
+//     最终样子是"不存在"。
+//  2. 按键批量 DELETE 这一批碰过的全部键。
+//  3. 把最终还存在的行用多行 INSERT 写回。撞了任何唯一键都返回 errBatchFallback —— 不用
+//     REPLACE / ON DUPLICATE KEY UPDATE,它们撞了别的唯一键会去删 / 改别的行。
+//
+// 必须在事务里调用:删与插要一起生效,回退逐行时也要整批回滚。
+func (a *applier) applyBatch(ctx context.Context, ex execer, rcs []RowChange) error {
+	type state struct {
+		row []any // nil = 最终不存在
+	}
+	var order []string
+	final := map[string]*state{}
+	keys := map[string][]any{}
+	set := func(row []any, present bool) {
+		k, args := a.keyID(row)
+		st, ok := final[k]
+		if !ok {
+			st = &state{}
+			final[k] = st
+			keys[k] = args
+			order = append(order, k)
+		}
+		if present {
+			st.row = row
+		} else {
+			st.row = nil
+		}
+	}
+	n := len(a.cm.src.Columns)
+	for _, rc := range rcs {
+		for _, img := range [][]any{rc.Before, rc.After} {
+			if img != nil && len(img) != n {
+				return apimsg.Errorf("行镜像有 %d 列,表有 %d 列:表结构在迁移期间被改动", len(img), n)
+			}
+		}
+		switch rc.Kind {
+		case RowInsert:
+			set(rc.After, true)
+		case RowDelete:
+			set(rc.Before, false)
+		case RowUpdate:
+			if !a.sameKey(rc.Before, rc.After) {
+				set(rc.Before, false)
+			}
+			set(rc.After, true)
+		default:
+			return apimsg.Errorf("未知的行变更类型 %d", rc.Kind)
+		}
+	}
+
+	// 删:碰过的键全删,影子表里有没有都一样
+	var q strings.Builder
+	var args []any
+	size, cnt := 0, 0
+	flushDel := func() error {
+		if cnt == 0 {
+			return nil
+		}
+		if len(a.cm.dkey) == 1 {
+			q.WriteString(")")
+		}
+		_, err := ex.ExecContext(ctx, q.String(), args...)
+		q.Reset()
+		args, size, cnt = args[:0], 0, 0
+		return err
+	}
+	for _, k := range order {
+		ka := keys[k]
+		if cnt > 0 && (len(args)+len(ka) > batchMaxArgs || size+argBytes(ka) > batchMaxBytes) {
+			if err := flushDel(); err != nil {
+				return err
+			}
+		}
+		switch {
+		case cnt == 0 && len(a.cm.dkey) == 1:
+			q.WriteString(a.delHead + "(")
+		case cnt == 0:
+			q.WriteString(a.delHead)
+		case len(a.cm.dkey) == 1:
+			q.WriteString(", ")
+		default:
+			q.WriteString(" OR ")
+		}
+		q.WriteString(a.delKey)
+		args = append(args, ka...)
+		size += argBytes(ka) + len(a.delKey)
+		cnt++
+	}
+	if err := flushDel(); err != nil {
+		return err
+	}
+
+	// 插:最终还存在的行
+	flushIns := func() error {
+		if cnt == 0 {
+			return nil
+		}
+		_, err := ex.ExecContext(ctx, q.String(), args...)
+		q.Reset()
+		args, size, cnt = args[:0], 0, 0
+		if err != nil {
+			if _, dup := dupKey(err); dup {
+				return errBatchFallback
+			}
+		}
+		return err
+	}
+	for _, k := range order {
+		row := final[k].row
+		if row == nil {
+			continue
+		}
+		vals := a.values(row)
+		if cnt > 0 && (len(args)+len(vals) > batchMaxArgs || size+argBytes(vals) > batchMaxBytes) {
+			if err := flushIns(); err != nil {
+				return err
+			}
+		}
+		if cnt == 0 {
+			q.WriteString(a.insHead)
+		} else {
+			q.WriteString(", ")
+		}
+		q.WriteString(a.insRow)
+		args = append(args, vals...)
+		size += argBytes(vals) + len(a.insRow)
+		cnt++
+	}
+	return flushIns()
+}
+
+// keyID 是定位键取值在 Go 里的身份(只在 batchable 时用:键里没有字符串列),连同 DELETE 的参数。
+func (a *applier) keyID(row []any) (string, []any) {
+	args := a.keyArgs(row)
+	var b strings.Builder
+	for _, v := range args {
+		if bs, ok := v.([]byte); ok {
+			v = string(bs)
+		}
+		s := fmt.Sprintf("%T:%v", v, v)
+		fmt.Fprintf(&b, "%d:%s|", len(s), s)
+	}
+	return b.String(), args
+}
+
+// argBytes 粗估参数在协议包里占的字节数。
+func argBytes(args []any) int {
+	n := 0
+	for _, v := range args {
+		switch x := v.(type) {
+		case []byte:
+			n += len(x) + 9
+		case string:
+			n += len(x) + 9
+		default:
+			n += 9
+		}
+	}
+	return n
 }
 
 // apply writes one row change. ex 可以是事务,也可以是 cut-over 那条持着表锁的连接 ——

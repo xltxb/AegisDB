@@ -596,6 +596,10 @@ const (
 // 直到 cut-over 重试耗尽而失败。批量后积压越多、一批越大,追赶能力随落后程度上来;
 // 不积压时每批只有一个事件,延迟与逐条重放相同。
 //
+// 一批之内也不再逐行写:逐行时每行一条 UPDATE、没改到再一条 INSERT,每条又先 prepare 再执行,
+// 一行约 4 次往返,一批 500 行约 2000 次,繁忙的表照样追不上(#194)。现在按定位键收拢后批量删、
+// 多行插回,见 applier.applyBatch。
+//
 // 位点只在提交成功后推进到这一批最后一个事件,与逐条重放同样是"提交了才算重放过"。
 //
 // 事件先收齐再开事务:重放事务和拷贝块会在影子表上撞成死锁(InnoDB 回滚其中一方),
@@ -639,10 +643,34 @@ func (m *Migration) replayBatch(ctx context.Context, s Stream, ap *applier, conn
 		ev = next
 	}
 	if len(batch) > 0 {
+		// 先用批量写法(按键收拢、批量删、多行插,每批两三次往返);它不适用于这张表,或者撞了
+		// 重复键,就整批回滚,用逐行写法重放同一批 —— 冲突怎么判、报什么错都和逐行一样。
+		batched := ap.batchable
 		err := retryLockConflict(ctx, func() error {
 			tx, err := conn.BeginTx(ctx, nil)
 			if err != nil {
 				return err
+			}
+			if batched {
+				var rcs []RowChange
+				for _, e := range batch {
+					rcs = append(rcs, e.Rows...)
+				}
+				err := ap.applyBatch(ctx, tx, rcs)
+				if err == nil {
+					return tx.Commit()
+				}
+				tx.Rollback()
+				if !errors.Is(err, errBatchFallback) {
+					if isLockConflict(err) {
+						return err
+					}
+					return apimsg.Errorf("重放位点 %s 至 %s 的行变更: %w", batch[0].Pos, batch[len(batch)-1].Pos, err)
+				}
+				batched = false // 这一批改走逐行;下一批照旧先试批量
+				if tx, err = conn.BeginTx(ctx, nil); err != nil {
+					return err
+				}
 			}
 			for _, e := range batch {
 				for _, rc := range e.Rows {

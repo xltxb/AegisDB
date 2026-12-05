@@ -21,8 +21,11 @@ type column struct {
 	// HasDefault / AutoInc:新加的列在拷贝、重放时不会被写到,靠它们取值(见 newColMap)
 	HasDefault bool
 	AutoInc    bool
-	Precision  int // DECIMAL 的 M
-	Scale     int // DECIMAL 的 D;DATETIME/TIME 的小数秒位数也放这里
+	// VolatileDefault:默认值不是常量(表达式默认值、CURRENT_TIMESTAMP)或带 ON UPDATE。
+	// 影子表新加的这种列,"删了再插"会得到和"原地更新"不同的值,批量重放据此退回逐行(见 applier)。
+	VolatileDefault bool
+	Precision       int // DECIMAL 的 M
+	Scale           int // DECIMAL 的 D;DATETIME/TIME 的小数秒位数也放这里
 }
 
 type index struct {
@@ -75,7 +78,7 @@ func loadMeta(ctx context.Context, q queryer, schema, table string) (m *tableMet
 	cr, err := q.QueryContext(ctx, `SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE,
 			IFNULL(CHARACTER_SET_NAME, ''), IFNULL(COLLATION_NAME, ''),
 			IFNULL(NUMERIC_PRECISION, 0), IFNULL(NUMERIC_SCALE, 0), IFNULL(DATETIME_PRECISION, 0),
-			IFNULL(GENERATION_EXPRESSION, ''), COLUMN_DEFAULT IS NOT NULL, LOWER(EXTRA)
+			IFNULL(GENERATION_EXPRESSION, ''), COLUMN_DEFAULT IS NOT NULL, LOWER(EXTRA), LOWER(IFNULL(COLUMN_DEFAULT, ''))
 		FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`, schema, table)
 	if err != nil {
 		return nil, false, apimsg.Errorf("读取列信息: %w", err)
@@ -83,9 +86,9 @@ func loadMeta(ctx context.Context, q queryer, schema, table string) (m *tableMet
 	defer cr.Close()
 	for cr.Next() {
 		var c column
-		var colType, nullable, genExpr, extra string
+		var colType, nullable, genExpr, extra, dflt string
 		var prec, scale, dtPrec int
-		if err := cr.Scan(&c.Name, &c.DataType, &colType, &nullable, &c.Charset, &c.Collation, &prec, &scale, &dtPrec, &genExpr, &c.HasDefault, &extra); err != nil {
+		if err := cr.Scan(&c.Name, &c.DataType, &colType, &nullable, &c.Charset, &c.Collation, &prec, &scale, &dtPrec, &genExpr, &c.HasDefault, &extra, &dflt); err != nil {
 			return nil, false, err
 		}
 		c.DataType = strings.ToLower(c.DataType)
@@ -94,6 +97,9 @@ func loadMeta(ctx context.Context, q queryer, schema, table string) (m *tableMet
 		// EXTRA 里的 DEFAULT_GENERATED 是"默认值是表达式",不是生成列;只认生成表达式。
 		c.Generated = genExpr != ""
 		c.AutoInc = strings.Contains(extra, "auto_increment")
+		// 8.0 的表达式默认值在 EXTRA 里标 DEFAULT_GENERATED;5.7 / MariaDB 的 CURRENT_TIMESTAMP 不标,只能看默认值本身
+		c.VolatileDefault = strings.Contains(extra, "default_generated") || strings.Contains(extra, "on update") ||
+			strings.Contains(dflt, "current_timestamp") || strings.Contains(dflt, "now(")
 		c.Precision, c.Scale = prec, scale
 		if isTemporal(c.DataType) {
 			c.Scale = dtPrec
