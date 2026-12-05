@@ -2448,6 +2448,8 @@
     m4d89e4ee: 'The execution window was modified or deleted; this ticket is void',
     // 执行窗口已删除,申请撤回
     mccc0cc5d: 'The execution window was deleted; the request is withdrawn',
+    // 批量重放撞了重复键,改为逐行重放
+    m41f8eb12: 'Bulk replay hit a duplicate key; replaying row by row instead',
     // 报告不存在
     mf104fc0d: 'Report not found',
     // 报告不存在或文件已丢失
@@ -3246,6 +3248,8 @@
     mff3aceef: 'Replaying the binlog: {0}',
     // 重放位点 %s 的行变更: %w
     m3c9bfe30: 'Row change at replay position {0}: {1}',
+    // 重放位点 %s 至 %s 的行变更: %w
+    m232df840: 'Row changes at replay positions {0} to {1}: {2}',
     // 重放在 %s 内没有追上 binlog(目标 %s):写入太多或重放被限流
     md06996ec: 'Replay did not catch up with the binlog within {0} (target {1}): too many writes, or replay is throttled',
     // 重置失败
