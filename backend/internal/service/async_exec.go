@@ -66,7 +66,8 @@ func (s *Services) ExecAsync(u *model.User, connID int64, sql, reason, mfaCode, 
 		// 空输入或纯注释:没有语句可判,也没有什么可执行的。
 		return nil, ErrBadRequest
 	}
-	v := s.strictestVerdict(u, conn, stmts)
+	v, win := s.judge(u, conn, stmts)
+	v = s.aiEscalate(context.Background(), conn, stmts, v, win) // 只能加严(ADR 0025)
 	switch v.Action {
 	case gateway.ActionDeny:
 		s.recordAuditSrc(model.AuditSourceTerminal, u, conn, sql, model.RiskHigh, model.ResultRejected, "", "intercept")

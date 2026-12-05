@@ -797,6 +797,7 @@
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
+    aiRisk: 'AI risk judgement · approval required: {reason}',
     execWindow: 'Execution window “{window}” · allowed without approval (originally: {inner})',
     batchHit: 'Statement {pos} {command} · {inner}',
     batchHitBare: 'Statement {pos} · {inner}',

@@ -360,7 +360,10 @@ func (s *Services) submitRelease(u *model.User, req dto.ReleaseReq, origin relea
 		return nil, ErrForbidden
 	}
 
-	v := s.strictestVerdict(u, conn, stmts)
+	// 收单时问一次 AI(只能加严,ADR 0025):它认为高风险,这张单就要有审批阶段。执行前的复判(stageExecute)
+	// 只用规则 —— 模型的回答不确定,不能让走完流程的单子在执行前被它挡下。
+	v, win := s.judge(u, conn, stmts)
+	v = s.aiEscalate(context.Background(), conn, stmts, v, win)
 	if v.Action == gateway.ActionDeny {
 		s.recordAuditFrom(model.AuditSourceRelease, u, origin.operator(), conn, releaseAuditLabel(req.Title, body), model.RiskHigh, model.ResultRejected, "", "intercept")
 		return nil, ErrForbidden
