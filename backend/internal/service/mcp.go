@@ -16,6 +16,8 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
 
@@ -68,6 +70,13 @@ func (t *mcpTools) conn(name string) (*model.Connection, error) {
 		return nil, apimsg.Errorf("实例不存在或无权访问:%s", name)
 	}
 	return c, nil
+}
+
+// browsable 是读元数据缓存的工具的闸:与控制台的 /connections/:id/metadata 等接口同一道
+// (功能矩阵,ADR 0028)。不支持浏览库表的引擎不同步元数据,缓存里也许还留着它以前的行 —— 不给。
+// 在 conn 之后调用:先确认够得到,才说这台实例是什么引擎、能不能浏览。
+func (t *mcpTools) browsable(c *model.Connection) error {
+	return gateway.RequireFeature(c, engines.FeatBrowse)
 }
 
 func (t *mcpTools) audit(conn *model.Connection, format string, args ...any) {
@@ -130,6 +139,9 @@ func (t *mcpTools) listTables(_ context.Context, _ *mcp.CallToolRequest, in mcpT
 	if err != nil {
 		return nil, mcpTablesOut{}, err
 	}
+	if err := t.browsable(c); err != nil {
+		return nil, mcpTablesOut{}, err
+	}
 	db := strings.TrimSpace(in.Database)
 	if db == "" {
 		db = c.Database
@@ -180,6 +192,9 @@ type mcpDescribeOut struct {
 func (t *mcpTools) describeTable(_ context.Context, _ *mcp.CallToolRequest, in mcpDescribeIn) (*mcp.CallToolResult, mcpDescribeOut, error) {
 	c, err := t.conn(in.Instance)
 	if err != nil {
+		return nil, mcpDescribeOut{}, err
+	}
+	if err := t.browsable(c); err != nil {
 		return nil, mcpDescribeOut{}, err
 	}
 	db := strings.TrimSpace(in.Database)
