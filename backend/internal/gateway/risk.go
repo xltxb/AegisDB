@@ -1028,7 +1028,8 @@ func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verd
 	// SQL Server:传进来的可能是一个批次(语句之间不用分号),也可能是还带着方括号、嵌套注释的原文。
 	// 按 T-SQL 词法拆开,每条规范化之后单独判,取最严的(mssql_split.go)。
 	// Snowflake 同理:$$ 字符串、// 注释、匿名块,按它的词法拆开(snowflake_split.go)。
-	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) {
+	// Trino 同理:反斜杠不转义、SQL 函数体整块(trino_split.go)。
+	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) {
 		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
@@ -1113,7 +1114,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
 	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
-		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql))) {
+		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
@@ -1253,6 +1254,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := SFHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleSFHighRisk, "op", op)
+		}
+	}
+	// Trino 上越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog):至少高危审批
+	if isTrino(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := TrinoHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleTrinoHighRisk, "op", op)
 		}
 	}
 

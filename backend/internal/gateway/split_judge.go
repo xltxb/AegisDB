@@ -41,6 +41,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isSnowflake(engine) { // $$ 字符串、// 注释、匿名块(snowflake_split.go)
 		return sfJudgeUnits(sql)
 	}
+	if isTrino(engine) { // 反斜杠不转义、SQL 函数体整块(trino_split.go)
+		return trJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

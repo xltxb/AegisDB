@@ -40,10 +40,13 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// database, list the SERVER's databases (like SHOW DATABASES); with one, list
 	// that database's tables — giving the tree a database → tables shape.
 	fam := engineFamily(conn.Engine)
-	if fam == familyPostgres || fam == familyMSSQL || fam == familySnowflake { // SQL Server、Snowflake 也是 库 → schema → 表
+	if fam == familyPostgres || fam == familyMSSQL || fam == familySnowflake || fam == familyTrino { // SQL Server、Snowflake、Trino 也是 库 → schema → 表
 		if strings.TrimSpace(conn.Database) == "" {
 			if fam == familySnowflake {
 				return sfListDatabases(conn)
+			}
+			if fam == familyTrino {
+				return trListCatalogs(conn) // Trino 的"库"是 catalog
 			}
 			return pgListDatabases(conn)
 		}
@@ -195,6 +198,9 @@ func pgListTables(conn *model.Connection) ([]SchemaGroup, error) {
 	}
 	if isSnowflake(conn.Engine) {
 		q = sfTablesQuery
+	}
+	if isTrino(conn.Engine) {
+		q = trTablesQuery
 	}
 	rows, err := db.QueryContext(ctx, q)
 	if err != nil {

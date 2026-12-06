@@ -30,9 +30,13 @@ export interface TermCompletionSource extends CompletionSource {
   invalidate(): void
 }
 
-// SQL Server、Snowflake 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo / PUBLIC
-const isPg = (e: string) => ['postgres', 'mssql', 'snowflake'].includes(engineFamily(e))
-const defaultSchema = (e: string) => ({ mssql: 'dbo', snowflake: 'PUBLIC' } as Record<string, string>)[engineFamily(e)] ?? 'public'
+// SQL Server、Snowflake、Trino 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo / PUBLIC;
+// Trino 的"库"是 catalog,库字段写成 catalog.schema 时落在那个 schema
+const isPg = (e: string) => ['postgres', 'mssql', 'snowflake', 'trino'].includes(engineFamily(e))
+const defaultSchema = (e: string, db: string) =>
+  engineFamily(e) === 'trino'
+    ? db.split('.')[1] ?? 'default'
+    : ({ mssql: 'dbo', snowflake: 'PUBLIC' } as Record<string, string>)[engineFamily(e)] ?? 'public'
 const isMySQL = (e: string) => engineFamily(e) === 'mysql'
 
 const names = (xs: { name: string }[] | undefined) => (xs || []).map((t) => t.name)
@@ -59,7 +63,7 @@ export function makeCompletionSource(d: CompletionDeps): TermCompletionSource {
     if (isPg(d.engine)) {
       // 一个库里的各个 schema;不限定时是 public / dbo(没有就是第一个)
       const all = dbs.flatMap((x) => x.schemas || [])
-      const def = defaultSchema(d.engine)
+      const def = defaultSchema(d.engine, d.database())
       const sc = q ? all.find((x) => x.name.toLowerCase() === q) : all.find((x) => x.name === def) ?? all[0]
       return names(sc?.tables)
     }

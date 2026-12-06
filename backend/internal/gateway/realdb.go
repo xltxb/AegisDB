@@ -55,6 +55,7 @@ const (
 	familyMSSQL      = string(engines.FamilyMSSQL)
 	familyClickHouse = string(engines.FamilyClickHouse)
 	familySnowflake  = string(engines.FamilySnowflake)
+	familyTrino      = string(engines.FamilyTrino)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -205,6 +206,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return "snowflake", dsn, HasCredentials(conn)
+	case familyTrino:
+		dsn, ok := trDSN(conn, pw)
+		if !ok {
+			return "", "", false
+		}
+		return "trino", dsn, conn.Username != ""
 	}
 	return "", "", false
 }
@@ -680,6 +687,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	if isSnowflake(conn.Engine) {
 		return sfRun(ctx, runner, query)
 	}
+	// Trino:一次一条,去掉结尾分号再下发;DML 报影响行数(trino.go)
+	if isTrino(conn.Engine) {
+		return trRun(ctx, runner, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -987,6 +998,15 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 		if isSnowflake(conn.Engine) {
 			qctx = sfCtx(ctx) // 一次只许一条语句(snowflake.go)
 		}
+		if isTrino(conn.Engine) {
+			// 服务器一次只收一条、不收结尾的分号(trino.go)
+			if err := trRefuse(query); err != nil {
+				return err
+			}
+			if us := trExecUnits(query); len(us) == 1 {
+				query = us[0]
+			}
+		}
 		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
 			return err
@@ -1023,6 +1043,9 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 				if isSnowflake(conn.Engine) {
 					tn = sfTypeTag + tn // FIXED、VARIANT 这些类型名只有 Snowflake 有(snowflake.go)
 				}
+				if isTrino(conn.Engine) {
+					tn = trTypeTag + tn // ARRAY(…)、ROW(…)、TIME 这些要按 Trino 的类型写(trino.go)
+				}
 				typeNames = append(typeNames, tn)
 			}
 		}
@@ -1043,7 +1066,7 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 					tn = typeNames[i]
 				}
 				rec[i] = typedCellString(v, tn)
-				cells[i] = Cell{Null: v == nil, Kind: cellKind(v, tn)}
+				cells[i] = Cell{Null: v == nil, Kind: cellKind(v, tn), Lit: trCellLiteral(v, tn)}
 			}
 			maskRow(rec) // 敏感字段在写出去之前就已经是打码后的
 			for i := range cells {
@@ -1053,6 +1076,7 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 				}
 				if cells[i].Kind != KindText && rec[i] != typedCellString(vals[i], tn) {
 					cells[i].Kind = KindText // 打码改写过的格子是一段文本,不再是数字 / 时间 / 二进制
+					cells[i].Lit = ""
 				}
 				cells[i].Text = rec[i]
 			}
@@ -1101,6 +1125,14 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 	if isSnowflake(conn.Engine) {
 		if err := sfRefuse(query); err != nil {
 			return 0, err
+		}
+	}
+	if isTrino(conn.Engine) {
+		if err := trRefuse(query); err != nil {
+			return 0, err
+		}
+		if us := trExecUnits(query); len(us) == 1 {
+			query = us[0] // 服务器不收结尾的分号
 		}
 	}
 	drv, dsn, ok := engineDriver(conn)
@@ -1154,12 +1186,15 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 			return nil
 		})
 	}
+	var runner sqlRunner = sc
 	if readOnly {
-		_, restore, gerr := guardReadOnly(ctx, db, sc, conn, query)
+		// 守卫可能换掉执行的地方(Trino 在只读事务里执行)
+		gr, restore, gerr := guardReadOnly(ctx, db, sc, conn, query)
 		if gerr != nil {
 			return 0, gerr
 		}
 		defer restore()
+		runner = gr
 	}
 	ectx := ctx
 	if isClickHouse(conn.Engine) {
@@ -1170,7 +1205,7 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 	if isSnowflake(conn.Engine) {
 		ectx = sfCtx(ctx)
 	}
-	res, err := sc.ExecContext(ectx, query)
+	res, err := runner.ExecContext(ectx, query)
 	if readOnly {
 		err = explainReadOnly(err)
 	}
@@ -1204,6 +1239,9 @@ func typedCellString(v any, typeName string) string {
 	if s, ok := sfCellString(v, typeName); ok {
 		return s
 	}
+	if s, ok := trCellString(v, typeName); ok {
+		return s
+	}
 	if s, ok := chCellString(v, typeName); ok {
 		return s
 	}
@@ -1220,6 +1258,9 @@ func typedCellString(v any, typeName string) string {
 // "number" is caught later: SQLLiteral quotes anything that does not parse as one.
 func cellKind(v any, typeName string) CellKind {
 	if k, ok := sfCellKind(typeName); ok {
+		return k
+	}
+	if k, ok := trCellKind(typeName); ok {
 		return k
 	}
 	v = chDeref(v)

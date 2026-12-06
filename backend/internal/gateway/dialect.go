@@ -51,6 +51,8 @@ func DialectFor(engine string) Dialect {
 		return chDialect{}
 	case familySnowflake:
 		return sfDialect{}
+	case familyTrino:
+		return trDialect{}
 	}
 	return sqlDialect{}
 }

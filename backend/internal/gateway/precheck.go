@@ -65,6 +65,9 @@ func SyntaxCheckable(engine, sql string) bool {
 	case familySnowflake:
 		// EXPLAIN 只编译、不执行;一次一条(snowflake.go)
 		return sfSyntaxCheckable(sql)
+	case familyTrino:
+		// EXPLAIN (TYPE VALIDATE) 只做分析、不执行;一次一条(trino.go)
+		return trSyntaxCheckable(sql)
 	case familyMSSQL:
 		// SHOWPLAN 下只编译、不执行(mssql_exec.go);一个批次只认一条语句
 		units := mssqlJudgeUnits(sql)
@@ -103,6 +106,9 @@ func CheckSyntax(conn *model.Connection, sql string) error {
 	}
 	if isSnowflake(conn.Engine) {
 		return sfCheckSyntax(ctx, db, sql)
+	}
+	if isTrino(conn.Engine) {
+		return trCheckSyntax(ctx, db, sql)
 	}
 	if isMSSQL(conn.Engine) {
 		sc, err := db.Conn(ctx)
@@ -218,6 +224,8 @@ func liveTableQuery(conn *model.Connection) string {
 		return chLiveTablesQuery
 	case familySnowflake:
 		return sfLiveTablesQuery
+	case familyTrino:
+		return trLiveTablesQuery
 	case familyMSSQL:
 		return `SELECT s.name, o.name FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
 		        WHERE o.type IN ('U', 'V')`

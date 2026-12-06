@@ -56,6 +56,19 @@ func TestFeatures_Snowflake(t *testing.T) {
 	}
 }
 
+func TestFeatures_Trino(t *testing.T) {
+	e, _ := ByID(Trino)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("trino supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() || e.DefaultPort != 8080 {
+		t.Error("trino should be drivable and offered, on port 8080")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {

@@ -822,6 +822,55 @@ export const catalogue = {
       ]
     },
     {
+      "id": "trino",
+      "label": "Trino",
+      "family": "trino",
+      "defaultPort": 8080,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1164,6 +1213,18 @@ export const catalogue = {
       "id": "snowflake"
     },
     {
+      "label": "Trino 470",
+      "id": "trino"
+    },
+    {
+      "label": "Trino (PostgreSQL connector)",
+      "id": "trino"
+    },
+    {
+      "label": "Starburst Galaxy",
+      "id": "trino"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1290,6 +1351,14 @@ export const catalogue = {
     {
       "label": "Snowflake",
       "id": "snowflake"
+    },
+    {
+      "label": "trino",
+      "id": "trino"
+    },
+    {
+      "label": "Trino",
+      "id": "trino"
     },
     {
       "label": "polardb-postgres",

@@ -61,6 +61,21 @@ test('Snowflake is drivable', () => {
   expect(ENGINES.some((e) => e.id === 'snowflake')).toBe(true)
 })
 
+// Trino 接入之后可以驱动(#247);Starburst 是它的发行版
+test('Trino is drivable', () => {
+  for (const e of ['trino', 'Trino 470', 'Starburst Galaxy']) {
+    expect(engineFamily(e), e).toBe('trino')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'trino')).toBe(true)
+  for (const f of ['bizQuery', 'schemaDiff', 'execWindow', 'osc'] as const) {
+    expect(engineSupports('Trino', f), f).toBe(false)
+  }
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
+    expect(engineSupports('Trino', f), f).toBe(true)
+  }
+})
+
 // A stored connection may carry any historical label; grouping and driver choice
 // must still work for those.
 test('free-text labels are recognised, not just canonical ids', () => {

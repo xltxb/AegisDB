@@ -16,6 +16,8 @@ package gateway
 //   - ClickHouse:每条语句带 readonly = 1,服务器拒绝写、改设置与表函数;另查实例上有没有可执行的
 //     自定义函数与字典(clickhouse.go)。
 //   - Snowflake:没有会话级只读;查账号下有没有外部函数、带外部访问集成的函数(snowflake.go)。
+//   - Trino:语句在只读事务(START TRANSACTION READ ONLY)里执行,服务器拒绝任何 connector 上的写与
+//     DDL;透传到数据源执行的表函数(system.query 这类)由数据源执行,直接拒绝(trino.go)。
 //   - Oracle:普通函数在查询里本来就做不了 DML(ORA-14551);剩下的自治事务函数与 UTL_HTTP 这类
 //     库外副作用,下发前查一遍依赖(oracleHiddenEffect)。
 //
@@ -176,6 +178,9 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
 		}
 		return runner, noop, nil
+	case fam == familyTrino:
+		// 只读事务:任何 connector 上的写与 DDL 都由服务器拒绝;透传到数据源的表函数直接拒绝(trino.go)
+		return trReadOnlyTx(ctx, db, runner, query)
 	case noTxnOLAP(conn.Engine):
 		// 没有会话级只读;只要实例上没有自定义函数,读就真的只是读(olap_udf.go)
 		ref, err := olapUDFRef(ctx, runner, conn.Engine)
