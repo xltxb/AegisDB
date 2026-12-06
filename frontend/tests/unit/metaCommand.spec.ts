@@ -261,3 +261,17 @@ test('Snowflake 的 \\ 命令翻成 SHOW', () => {
   // 已经写了对象类型的 DESC 是合法语法,原样交给服务端
   expect(translateDescribe('desc table orders', 'Snowflake')).toBeNull()
 })
+
+// Trino(#247):库是 catalog;DESC / DESCRIBE 是它自己的语法,原样交给服务端
+test('Trino 的 \\ 命令', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\df', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'Trino'), cmd).not.toBeNull()
+  }
+  expect(translateMetaSql('\\l', 'Trino')!.sql).toBe('SHOW CATALOGS')
+  expect(translateMetaSql('\\df sales', 'Trino')!.sql).toBe('SHOW FUNCTIONS FROM sales')
+  expect(translateMetaSql('\\d hive.sales.orders', 'Trino')!.sql).toBe('DESCRIBE hive.sales.orders')
+  // 名字里的引号与分号去掉,拼不出第二条语句
+  expect(translateMetaSql("\\d o'rd\"ers;drop", 'Trino')!.sql).toBe('DESCRIBE ordersdrop')
+  expect(translateMetaSql('\\du', 'Trino')).toBeNull()
+  expect(translateDescribe('desc orders', 'Trino')).toBeNull()
+})

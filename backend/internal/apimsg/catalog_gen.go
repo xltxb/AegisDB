@@ -141,6 +141,8 @@ var catalog = []Entry{
 	{"TiDB 上自增主键易形成写入热点,建议 AUTO_RANDOM 或使用业务分布式 ID", true},
 	{"TiDB 不建议使用外键约束,请在应用层保证参照完整性", true},
 	{"TiDB 的分区表功能在当前版本尚不完善,建议改用普通表(TiDB 本身已按 Region 分片)", true},
+	{"Trino 一次只能执行一条语句", true},
+	{"Trino 的元数据按 catalog 探查:请在库字段里填 catalog", true},
 	{"UPDATE 行镜像不成对", false},
 	{"URL 必须使用 http/https", true},
 	{"URL 缺少主机名", true},

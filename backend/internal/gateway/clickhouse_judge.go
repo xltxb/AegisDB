@@ -286,5 +286,10 @@ func EffectfulCallFor(engine, sql string) string {
 			return fn
 		}
 	}
+	if isTrino(engine) {
+		if fn := trEffectful(sql); fn != "" {
+			return fn
+		}
+	}
 	return EffectfulCall(sql)
 }

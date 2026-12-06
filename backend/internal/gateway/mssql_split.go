@@ -542,6 +542,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := sfExecUnits(sql)
 		return u, u
 	}
+	if isTrino(engine) { // 按 Trino 的词法,SQL 函数体整块,不带结尾分号(trino_split.go)
+		u := trExecUnits(sql)
+		return u, u
+	}
 	return sqlutil.SplitStatements(sql), sqlutil.SplitStatementsExec(sql)
 }
 
@@ -549,11 +553,15 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 // 语句,展开成规范化之后的每一条;别的引擎下发单元就是一条语句,原样返回。给不经 EvaluateFor、
 // 自己逐条查动词的通道(发布的备份步骤)用。
 func JudgeUnits(engine string, stmts []string) []string {
-	if !isMSSQL(engine) && !isClickHouse(engine) && !isSnowflake(engine) {
+	if !isMSSQL(engine) && !isClickHouse(engine) && !isSnowflake(engine) && !isTrino(engine) {
 		return stmts
 	}
 	var out []string
 	for _, s := range stmts {
+		if isTrino(engine) {
+			out = append(out, trJudgeUnits(s)...)
+			continue
+		}
 		if isSnowflake(engine) {
 			out = append(out, sfJudgeUnits(s)...)
 			continue

@@ -94,6 +94,8 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 		return realMetadataCH(ctx, db)
 	case familySnowflake:
 		return realMetadataSF(ctx, db) // 只探查连接上的库(snowflake.go)
+	case familyTrino:
+		return realMetadataTrino(ctx, db, conn) // 只探查连接上的 catalog(trino.go)
 	}
 	return nil, nil, apimsg.Errorf("引擎 %q 暂不支持元数据探查", conn.Engine)
 }

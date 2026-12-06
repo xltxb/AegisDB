@@ -39,6 +39,8 @@ const (
 	FamilyClickHouse Family = "clickhouse"
 	// Snowflake 的 REST 协议(gosnowflake,ADR 0036)。
 	FamilySnowflake Family = "snowflake"
+	// Trino 的 HTTP 协议(trino-go-client,ADR 0037)。
+	FamilyTrino Family = "trino"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -91,6 +93,9 @@ const (
 	// Snowflake(gosnowflake,按 account 连接):没有会话级只读,只读靠账号下没有能带出库外副作用的
 	// 函数(ADR 0036)。
 	Snowflake = "snowflake"
+	// Trino(以及基于它的 Starburst):查询引擎,数据在各 catalog 背后的数据源里。只读靠只读事务
+	// (START TRANSACTION READ ONLY,ADR 0037)。
+	Trino = "trino"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
 	BigQuery   = "bigquery"
@@ -227,7 +232,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino:
 		return true
 	}
 	return false
@@ -261,6 +266,14 @@ var catalogue = []Engine{
 		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
 		{Key: "warehouse", Store: StoreOption, Kind: KindText},
 		{Key: "role", Store: StoreOption, Kind: KindText},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+	}},
+	// Trino:库字段写 catalog 或 catalog.schema。有密码时走 HTTPS(驱动不在明文 HTTP 上发密码)。
+	{ID: Trino, Label: "Trino", Family: FamilyTrino, Review: ReviewGeneric, DefaultPort: 8080, Features: trinoFeatures, Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+		{Key: FieldUsername, Store: StoreColumn, Kind: KindText, Required: true},
+		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
 	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
@@ -348,6 +361,9 @@ func Resolve(label string) Engine {
 		return pick(ClickHouse)
 	case has("snowflake"):
 		return pick(Snowflake)
+	case has("trino", "starburst"):
+		// 标签里可能带着它背后数据源的名字(Trino (PostgreSQL)):先认 Trino
+		return pick(Trino)
 	case has("bigquery"):
 		return pick(BigQuery)
 	case has("dynamo"):

@@ -88,6 +88,11 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 	case familySnowflake:
 		q = sfColumnsQuery
 		args = []any{qual, table, table}
+	case familyTrino:
+		var err error
+		if q, args, err = trColumnsQuery(qual, table); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, apimsg.Errorf("引擎 %q 暂不支持取列", conn.Engine)
 	}

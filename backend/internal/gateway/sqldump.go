@@ -40,6 +40,9 @@ type Cell struct {
 	Text string
 	Null bool
 	Kind CellKind
+	// Lit:扫描时按列类型写好的字面量(Trino 的 ARRAY[…]、TIMESTAMP '…' 这类,只看文本写不出来)。
+	// 打码改写过的格子要清掉它。
+	Lit string
 }
 
 // sqlInsertBatch 是一条 INSERT 带的行数(支持多行 VALUES 的库)。
@@ -70,6 +73,9 @@ func SQLLiteral(engine string, c Cell) string {
 	}
 	if fam == familySnowflake {
 		return sfLiteral(c)
+	}
+	if fam == familyTrino {
+		return trLiteral(c)
 	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
@@ -182,7 +188,7 @@ func QuoteTableName(engine, name string) string {
 	switch engineFamily(engine) {
 	case familyOracle, familySnowflake:
 		name = strings.ToUpper(name)
-	case familyPostgres:
+	case familyPostgres, familyTrino:
 		name = strings.ToLower(name)
 	}
 	return QuoteIdent(engine, name)

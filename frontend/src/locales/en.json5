@@ -793,10 +793,11 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET) · forbidden",
+    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET, file: / local: locations) · forbidden",
     tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
     chHighRisk: 'ClickHouse high-risk operation {op} (reaches outside the database: external URLs, server files, other databases, server scripts, server shutdown) · needs approval',
     sfHighRisk: 'Snowflake high-risk operation {op} (reaches outside the database: external storage URLs, external functions, functions with network access, integrations, sharing or replicating to other accounts, account changes) · needs approval',
+    trinoHighRisk: 'Trino high-risk operation {op} (reaches outside the query: external storage locations, statements passed through to a data source, adding or removing catalogs) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1801,6 +1802,10 @@
     mc7fd8721: 'Foreign key constraints are not recommended on TiDB; enforce referential integrity in the application',
     // TiDB 的分区表功能在当前版本尚不完善,建议改用普通表(TiDB 本身已按 Region 分片)
     m88b47181: 'TiDB partitioned tables are not mature in the current version; use a regular table (TiDB already shards by Region)',
+    // Trino 一次只能执行一条语句
+    m4f440da6: 'Trino runs one statement at a time',
+    // Trino 的元数据按 catalog 探查:请在库字段里填 catalog
+    m220f8e5c: 'Trino metadata is read per catalog: enter a catalog in the database field',
     // UPDATE 行镜像不成对
     m02b7b2b3: 'UPDATE row images are not paired',
     // URL 必须使用 http/https

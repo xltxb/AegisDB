@@ -45,6 +45,17 @@ test('PostgreSQL:不限定是 public;`schema.` 是那个 schema 的表', async (
   expect(src.quote).toBe('"')
 })
 
+// Trino(#247):库字段是 catalog.schema,不限定时落在那个 schema;只填 catalog 时是 default
+test('Trino:不限定是库字段里的 schema', async () => {
+  const TR: ConnectionSchema = { connectionId: 1, databases: [
+    { name: 'hive', tables: [], schemas: [{ name: 'default', tables: [{ name: 'd1' }] }, { name: 'sales', tables: [{ name: 'orders' }] }] },
+  ] }
+  expect(await setup('Trino', TR, 'hive.sales').src.tables('')).toEqual(['orders'])
+  expect(await setup('Trino', TR, 'hive').src.tables('')).toEqual(['d1'])
+  expect(await setup('Trino', TR, 'hive').src.tables('sales')).toEqual(['orders'])
+  expect(setup('Trino', TR, 'hive').src.quote).toBe('"')
+})
+
 test('列按表缓存;DDL 之后与切库之后重新取', async () => {
   const { src, calls, use } = setup('MySQL 8.0', MYSQL, 'shop')
   expect(await src.columns('orders')).toEqual(['id', 'amount'])

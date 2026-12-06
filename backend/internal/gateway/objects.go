@@ -51,6 +51,8 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return chObjects(conn)
 	case familySnowflake:
 		return sfObjects(conn, scope)
+	case familyTrino:
+		return trObjects(conn, scope)
 	}
 	return nil, apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }
@@ -87,6 +89,8 @@ func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (stri
 		return chObjectSource(conn, scope, typ, name)
 	case familySnowflake:
 		return sfObjectSource(conn, scope, typ, name)
+	case familyTrino:
+		return trObjectSource(conn, scope, typ, name)
 	}
 	return "", apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }

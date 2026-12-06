@@ -102,6 +102,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 		return mssqlDefaultSchema(ctx, conn)
 	case familySnowflake:
 		return sfDefaultSchema(ctx, conn)
+	case familyTrino:
+		return trDefaultSchema(ctx, conn)
 	}
 	return "", nil
 }

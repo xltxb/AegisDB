@@ -50,6 +50,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isMS = engineFamily(engine) === 'mssql'
   const isCH = engineFamily(engine) === 'clickhouse'
   const isSF = engineFamily(engine) === 'snowflake'
+  const isTR = engineFamily(engine) === 'trino'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -163,6 +164,22 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
     return null
   }
 
+  if (isTR) {
+    // Trino:库是 catalog;information_schema 是当前 catalog 的。不加引号的名字折成小写。没有索引、序列
+    const notSys = `<> 'information_schema'`
+    switch (verb) {
+      case 'l': case 'list': return q('SHOW CATALOGS')
+      case 'dn': return q('SHOW SCHEMAS')
+      case 'dt': return q(`SELECT table_schema AS "Schema", table_name AS "Name" FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema ${notSys} ORDER BY 1,2`)
+      case 'dv': return q(`SELECT table_schema AS "Schema", table_name AS "Name" FROM information_schema.tables WHERE table_type = 'VIEW' AND table_schema ${notSys} ORDER BY 1,2`)
+      // 带 schema 时只列这个 schema 里建的 SQL 函数;不带时是全部(含内置)
+      case 'df': return q(arg && ident(arg) ? `SHOW FUNCTIONS FROM ${ident(arg)}` : 'SHOW FUNCTIONS')
+      case 'conninfo': return q('SELECT current_catalog AS "Catalog", current_schema AS "Schema", current_user AS "User", version() AS "Version"')
+      case 'd': return arg && ident(arg) ? q(`DESCRIBE ${ident(arg)}`) : q(`SELECT table_schema AS "Schema", table_name AS "Name", table_type AS "Type" FROM information_schema.tables WHERE table_schema ${notSys} ORDER BY 1,2`)
+    }
+    return null
+  }
+
   if (isMS) {
     // SQL Server:sys 目录视图。is_ms_shipped 排掉系统自带的对象
     const obj = (types: string) =>
@@ -201,8 +218,8 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   return null
 }
 
-/** MySQL 家族与 ClickHouse 把 DESC 当作合法 SQL,其余引擎不认。 */
-const isMySQLFamily = (engine: string) => engineFamily(engine) === 'mysql' || engineFamily(engine) === 'clickhouse'
+/** MySQL 家族、ClickHouse 与 Trino 把 DESC 当作合法 SQL,其余引擎不认。 */
+const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino'].includes(engineFamily(engine))
 
 /**
  * translateDescribe — DESC / DESCRIBE。
