@@ -2,7 +2,7 @@ package bootstrap
 
 // 连接的引擎专属参数与长凭据(#220,ADR 0026)。
 //
-// DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
+// DynamoDB 还没有驱动,不在下拉里;这里用
 // engines.MarkDrivableForTest 临时放行,钉住它们的连接形状:能建、能改,secret 加密存、
 // 永不回传、不进审计,改了决定凭据去向的参数就得重新输入凭据。
 
@@ -150,10 +150,14 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 
 			// 改一个不决定去向的参数,凭据留空:沿用。
 			if sh.option != "" {
-				r := edit(map[string]any{"opt": map[string]string{sh.option: "changed-" + sh.option}})
+				changed := "changed-" + sh.option
+				if sh.engine == "Databricks" {
+					changed = "/sql/1.0/warehouses/changed" // HTTP 路径要是路径的写法
+				}
+				r := edit(map[string]any{"opt": map[string]string{sh.option: changed}})
 				eq(t, r.Code, 0, "改普通参数:"+r.Msg)
 				c := app.storedConn(got.ID)
-				eq(t, c.EngineOptions[sh.option], "changed-"+sh.option, "参数改了")
+				eq(t, c.EngineOptions[sh.option], changed, "参数改了")
 				if sh.secret != "" {
 					eq(t, decrypt(t, c.EngineSecret), sh.secret, "secret 沿用")
 				}
@@ -234,6 +238,14 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Spanner 服务账号的 token_uri 不是 Google 的", map[string]any{"engine": "Cloud Spanner", "database": "d", "options": map[string]string{"project": "p", "instance": "i"},
 			"secret": `{"type":"service_account","client_email":"a@p.iam.gserviceaccount.com","private_key":"MIIE-k","token_uri":"https://evil.example.com/token"}`}},
 		{"Spanner 缺 instance", map[string]any{"engine": "Cloud Spanner", "database": "d", "options": map[string]string{"project": "p"}, "secret": bqKey}},
+		{"Databricks 缺 httpPath", map[string]any{"engine": "Databricks", "host": "h.example.com", "secret": "dapi1"}},
+		{"Databricks 缺令牌", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}}},
+		{"Databricks httpPath 不是路径", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "sql?x=1"}, "secret": "dapi1"}},
+		{"Databricks httpPath 往上跳", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/sql/../admin"}, "secret": "dapi1"}},
+		{"Databricks 库字段段数多了", map[string]any{"engine": "Databricks", "host": "h.example.com", "database": "a.b.c",
+			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
+		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
+			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"secret 超长", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/p"}, "secret": strings.Repeat("t", 32<<10+1)}},
 	}
 	for _, c := range cases {

@@ -319,3 +319,19 @@ test('BigQuery 的 \\ 命令', () => {
   expect(translateMetaSql("\\d o'rd`ers;drop", 'BigQuery')!.sql).toContain("FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = 'ordersdrop'")
   expect(translateDescribe('desc orders', 'BigQuery')!.sql).toContain('INFORMATION_SCHEMA.COLUMNS')
 })
+
+// Databricks(#255):SHOW / DESCRIBE;带参数时限定到那个 catalog / schema,各段加反引号;DESC 原样交给服务器
+test('Databricks 的 \\ 命令', () => {
+  const t = (cmd: string) => translateMetaSql(cmd, 'Databricks')?.sql
+  expect(t('\\l')).toBe('SHOW CATALOGS')
+  expect(t('\\dn')).toBe('SHOW SCHEMAS')
+  expect(t('\\dn main')).toBe('SHOW SCHEMAS IN `main`')
+  expect(t('\\dt main.sales')).toBe('SHOW TABLES IN `main`.`sales`')
+  expect(t('\\dv')).toBe('SHOW VIEWS')
+  expect(t('\\df sales')).toBe('SHOW USER FUNCTIONS IN `sales`')
+  expect(t('\\d main.sales.orders')).toBe('DESCRIBE TABLE `main`.`sales`.`orders`')
+  expect(t('\\d x`; DROP TABLE t')).toBe('DESCRIBE TABLE `xDROPTABLEt`')
+  expect(t('\\conninfo')).toContain('current_catalog()')
+  for (const cmd of ['\\du', '\\ds', '\\di']) expect(translateMetaSql(cmd, 'Databricks'), cmd).toBeNull()
+  expect(translateDescribe('desc orders', 'Databricks')).toBeNull()
+})

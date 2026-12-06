@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -569,7 +570,7 @@ func dbxCheckSyntax(ctx context.Context, db *sql.DB, stmt string) error {
 	}
 	// EXPLAIN 把分析、解析错误写进计划文本,不报错
 	if loc := dbxPlanErrRe.FindStringIndex(strings.Join(plan, "\n")); loc != nil {
-		return apimsg.Errorf("%s", strings.TrimSpace(strings.Join(plan, "\n")[loc[0]:]))
+		return errors.New(strings.TrimSpace(strings.Join(plan, "\n")[loc[0]:])) // 服务器的原文
 	}
 	return nil
 }

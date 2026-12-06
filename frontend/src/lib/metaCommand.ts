@@ -54,6 +54,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isHive = engineFamily(engine) === 'hive'
   const isSP = engineFamily(engine) === 'spanner'
   const isBQ = engineFamily(engine) === 'bigquery'
+  const isDBX = engineFamily(engine) === 'databricks'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -180,6 +181,23 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
     return null
   }
 
+  if (isDBX) {
+    // Databricks:库是 catalog,下面是 schema;SHOW / DESCRIBE 本身就是只读的目录命令(Unity Catalog 与
+    // Spark 都认)。名字里只留字母数字下划线连字符与点,各段加反引号
+    const bt = (s: string) => s.replace(/[^\w.\-]/g, '').split('.').filter(Boolean).map((p) => '`' + p + '`').join('.')
+    const inScope = arg && bt(arg) ? ` IN ${bt(arg)}` : ''
+    switch (verb) {
+      case 'l': case 'list': return q('SHOW CATALOGS')
+      case 'dn': return q(`SHOW SCHEMAS${inScope}`)
+      case 'dt': return q(`SHOW TABLES${inScope}`)
+      case 'dv': return q(`SHOW VIEWS${inScope}`)
+      case 'df': return q(`SHOW USER FUNCTIONS${inScope}`)
+      case 'conninfo': return q('SELECT current_catalog() AS `Catalog`, current_database() AS `Schema`, current_user() AS `User`')
+      case 'd': return arg && bt(arg) ? q(`DESCRIBE TABLE ${bt(arg)}`) : q('SHOW TABLES')
+    }
+    return null
+  }
+
   if (isSP) {
     // Spanner:一条连接就是一个库,没有列库的 SQL;\l 与 \dn 都列这个库里的 schema(默认 schema 的名字是空串)。
     // 名字不区分大小写,比较时折成小写
@@ -277,8 +295,8 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   return null
 }
 
-/** MySQL 家族、ClickHouse、Trino 与 Hive 把 DESC 当作合法 SQL,其余引擎不认。 */
-const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive'].includes(engineFamily(engine))
+/** MySQL 家族、ClickHouse、Trino、Hive 与 Databricks 把 DESC 当作合法 SQL,其余引擎不认。 */
+const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive', 'databricks'].includes(engineFamily(engine))
 
 /**
  * translateDescribe — DESC / DESCRIBE。

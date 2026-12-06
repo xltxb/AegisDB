@@ -128,7 +128,7 @@ test('resolveEngine resolves every backend sample the way the backend does', () 
 
 // 目录里有、但还没有驱动的引擎(ADR 0026):字段定义在,下拉里没有。
 test('catalogued engines without a driver are not offered', () => {
-  for (const id of ['dynamodb', 'databricks', 'mongodb']) {
+  for (const id of ['dynamodb', 'mongodb']) {
     expect(CATALOGUE.some((e) => e.id === id), id).toBe(true)
     expect(ENGINES.some((e) => e.id === id), id).toBe(false)
     expect(isDrivable(id), id).toBe(false)
@@ -204,5 +204,20 @@ test('BigQuery is drivable', () => {
   }
   for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
     expect(engineSupports('BigQuery', f), f).toBe(true)
+  }
+})
+
+// Databricks 接入之后可以驱动(#255)
+test('Databricks is drivable', () => {
+  for (const e of ['databricks', 'Databricks', 'Databricks SQL']) {
+    expect(engineFamily(e), e).toBe('databricks')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'databricks')).toBe(true)
+  for (const f of ['bizQuery', 'schemaDiff', 'execWindow', 'osc'] as const) {
+    expect(engineSupports('Databricks', f), f).toBe(false)
+  }
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
+    expect(engineSupports('Databricks', f), f).toBe(true)
   }
 })
