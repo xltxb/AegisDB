@@ -30,7 +30,7 @@ const (
 	RuleDictDeny      = "dictDeny"      // 高危命令字典判该分层禁止直接执行(args: tier)
 	RuleDictApprove   = "dictApprove"   // 高危命令字典判需审批
 	RuleStrictNoWhere = "strictNoWhere" // 严格模式:无 WHERE 的 DELETE / UPDATE
-	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT TABLE、INSERT INTO 文件表函数:写出文件
+	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT TABLE / INTO、CHANGEFEED INTO、INSERT INTO 文件表函数:写出文件
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
 	RuleSQLiteFileOp  = "sqliteFileOp"  // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
@@ -269,7 +269,7 @@ func RenderRule(r *RuleRef) string {
 	case RuleSQLiteFileOp:
 		return "SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止"
 	case RuleWritesFile:
-		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE、INSERT INTO 文件表函数)· 禁止"
+		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE / INTO、CHANGEFEED INTO、INSERT INTO 文件表函数)· 禁止"
 	case RuleSQLPlusRefused:
 		return "SQL*Plus 命令 " + r.Args["cmd"] + " · 网关不支持"
 	case RuleUnavailable:

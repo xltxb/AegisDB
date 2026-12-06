@@ -43,7 +43,7 @@ package gateway
 // 已经存在的对象,由建它的人负责,和"不加窗口时它照样会写别库"是同一回事。这里拦的是
 // **语句本身写出来**的越库。
 //
-// PostgreSQL 系只查 dblink:schema 在库里面,限定名到不了别的库。
+// PostgreSQL 系只查 dblink:schema 在库里面,限定名到不了别的库。CockroachDB 例外,按上面的规则判。
 
 import (
 	"regexp"
@@ -63,6 +63,17 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 	fam := engineFamily(engine)
 	switch fam {
 	case familyPostgres:
+		if engines.Is(engine, engines.CockroachDB) {
+			// CockroachDB:一条连接能写同集群的别的库(other_db.public.t、other_db.t、USE / SET database),
+			// 按 MySQL 系同样的扫描判(ADR 0032)。
+			for _, st := range stmts {
+				c := &scopeCheck{db: db, crdb: true, raw: st}
+				if !c.stays(groupNames(windowLexer{}.lex(st))) {
+					return false
+				}
+			}
+			return true
+		}
 		for _, st := range stmts {
 			if pgDblinkRe.MatchString(StripComments(st)) {
 				return false
@@ -353,8 +364,12 @@ type scopeCheck struct {
 	db     string
 	oracle bool
 	tidb   bool // TiDB:库名不分大小写;BATCH / SPLIT / ADMIN CHECK 等方言语句头
+	crdb   bool // CockroachDB:不带引号的名字按小写解析;两段名 public.t 是 schema.表
 	raw    string
 }
+
+// crdbLocalSchemas 是 CockroachDB 每个库里都有的 schema:两段名 public.t 一定落在当前库。
+var crdbLocalSchemas = map[string]bool{"public": true, "pg_catalog": true, "information_schema": true}
 
 func isTiDBEngine(engine string) bool { return engines.Is(engine, engines.TiDB) }
 
@@ -436,6 +451,9 @@ func (c *scopeCheck) isDB(p wpart) bool {
 	// TiDB 的库名永远不分大小写(与 lower_case_table_names 无关)。
 	if c.tidb {
 		return strings.EqualFold(name, c.db)
+	}
+	if c.crdb && !p.quoted {
+		name = strings.ToLower(name)
 	}
 	// 其余引擎按原样比:Linux 上的 MySQL 库名区分大小写,orders_db 与 ORDERS_DB 是两个库。
 	return name == c.db
@@ -676,6 +694,9 @@ func (c *scopeCheck) headAllowed(nodes []wnode) (string, bool) {
 	if c.oracle && (head == "EXEC" || head == "EXECUTE") {
 		return "", len(nodes) > 1 && nodes[1].word() != "IMMEDIATE"
 	}
+	if c.crdb && head == "UPSERT" {
+		return "", true
+	}
 	if !windowHeads[head] {
 		return "", false
 	}
@@ -687,7 +708,9 @@ func (c *scopeCheck) headAllowed(nodes []wnode) (string, bool) {
 	case "SET":
 		// 只放会话级的设置;SET GLOBAL / PASSWORD / ROLE 越出了这个库。SET CATALOG 与 USE 一样换了
 		// 名字解析的去处(StarRocks:之后不带限定的表名落到外部 catalog 里)。
-		return "", SessionScoped(c.raw) && !alterSessionRe.MatchString(StripComments(c.raw)) && next != "CATALOG"
+		// CockroachDB 的 SET database = x 同理。
+		return "", SessionScoped(c.raw) && !alterSessionRe.MatchString(StripComments(c.raw)) && next != "CATALOG" &&
+			!(c.crdb && len(nodes) > 1 && len(nodes[1].parts) > 0 && strings.EqualFold(nodes[1].parts[0].s, "database"))
 	case "CREATE", "ALTER", "DROP":
 		kind := objectKind(nodes, 1)
 		if c.oracle && head == "ALTER" && kind == "SESSION" {
@@ -870,6 +893,9 @@ func (c *scopeCheck) qualifiedOK(nodes []wnode, i int, tablePos bool, declared m
 		// 三段名 schema.pkg.f 照旧要求第一段是窗口 schema。
 		// 认不出的一种:别的 schema 里的独立过程 hr.proc(…) —— 与"库里已有对象的函数体"同一类,判不出来。
 		return true
+	}
+	if c.crdb && len(parts) == 2 && !parts[0].quoted && crdbLocalSchemas[strings.ToLower(parts[0].s)] {
+		return true // public.t:库里的 schema。自建 schema 认不出是不是别的库,照常送审
 	}
 	if tablePos || next.isPunct("(") || len(parts) >= 3 {
 		// 表的位置、函数 / 过程调用、三段名:第一段是库

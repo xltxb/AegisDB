@@ -241,3 +241,53 @@ func maskBizResultSet(query string, cols []string, data [][]string, maskOff bool
 	MaskRows(data, targets, styleOf)
 	return names
 }
+
+// crdbStmtSourceRe 是 CockroachDB 的方括号数据源:[SHOW USERS]、[DELETE … RETURNING …] 这类语句源,
+// 以及 [53 AS t] —— 按表 ID 直接读,绕过名字(system.users 的 ID 是 4,口令哈希就在里面)。
+var crdbStmtSourceRe = regexp.MustCompile(`(?i)\[\s*(\d+\s+AS\b|show|explain|select|with|values|table|insert|update|delete|upsert)\b`)
+
+// crdbSystemNames:CockroachDB 的系统目录(crdb_internal 是 schema,system 是库)。
+var crdbSystemNames = map[string]bool{"crdb_internal": true, "system": true}
+
+// bizCockroachCheck:CockroachDB 走 PG 协议,但和 PostgreSQL 不同,一条连接能读到同一集群的别的库
+// (other_db.public.t、other_db.t),还有方括号数据源(ADR 0032)。PG 系的系统目录检查之外再查这些。
+func bizCockroachCheck(body, grantedDB string, instanceDBs []string) *model.RuleRef {
+	ids := blankStringLiterals(body)
+	if m := crdbStmtSourceRe.FindStringSubmatch(ids); m != nil {
+		shown := "[" + strings.ToUpper(m[1]) + " …]"
+		if m[1][0] >= '0' && m[1][0] <= '9' {
+			shown = "[<表 ID> AS …]"
+		}
+		return model.NewRuleRef(model.BizNotSelect, "verb", shown)
+	}
+	other := map[string]bool{}
+	for _, d := range instanceDBs {
+		if d != grantedDB {
+			other[d] = true
+		}
+	}
+	for _, loc := range bizIdentRe.FindAllStringIndex(ids, -1) {
+		raw := ids[loc[0]:loc[1]]
+		// 只看限定符(后面紧跟 `.`):system.users、other_db.t、other_db.public.t。
+		// AS OF SYSTEM TIME 里的 SYSTEM 不是库。
+		if !strings.HasPrefix(strings.TrimLeft(ids[loc[1]:], " \t\r\n"), ".") {
+			continue
+		}
+		name := crdbIdentName(raw)
+		if crdbSystemNames[name] {
+			return model.NewRuleRef(model.BizSystemDB, "name", name, "db", grantedDB)
+		}
+		if other[name] {
+			return model.NewRuleRef(model.BizOtherDB, "name", name, "db", grantedDB)
+		}
+	}
+	return nil
+}
+
+// crdbIdentName:不带引号的标识符按小写解析,带双引号的按原样。
+func crdbIdentName(raw string) string {
+	if strings.HasPrefix(raw, `"`) {
+		return strings.Trim(raw, `"`)
+	}
+	return strings.ToLower(raw)
+}

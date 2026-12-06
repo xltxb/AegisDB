@@ -833,7 +833,7 @@
     dictApprove: '高危命令字典 · 需审批',
     strictNoWhere: '严格模式 · 无 WHERE 的 DELETE / UPDATE',
     sqliteFileOp: 'SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止',
-    writesFile: '写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE、INSERT INTO 文件表函数)· 禁止',
+    writesFile: '写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE / INTO、CHANGEFEED INTO、INSERT INTO 文件表函数)· 禁止',
     sqlplusRefused: 'SQL*Plus 命令 {cmd} · 网关不支持',
     unavailable: '风险控制暂时不可用 · 已按最严处理',
     scriptHigh: '脚本含高危语句 · 需审批',

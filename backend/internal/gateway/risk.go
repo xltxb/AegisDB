@@ -226,7 +226,7 @@ func parseVerbExplain(sql string) (verb string, planOnly bool) {
 		}
 		planOnly = false
 	default:
-		return lead, false
+		return stmtSourceVerb(lead, sql), false
 	}
 	for {
 		if loc := explainFormatRe.FindStringIndex(rest); loc != nil { // FORMAT=TREE / FORMAT='brief' 不是语句
@@ -279,7 +279,25 @@ func parseVerbExplain(sql string) (verb string, planOnly bool) {
 	if inner := firstWord(rest); inner != "" {
 		verb = inner
 	}
-	return strings.ToUpper(verb), planOnly
+	return stmtSourceVerb(strings.ToUpper(verb), sql), planOnly
+}
+
+// stmtSourceRe 是 CockroachDB 的语句源:SELECT … FROM [DELETE FROM t … RETURNING …] 里,方括号中的
+// 写语句真的会执行(ADR 0032)。别的引擎里 `[` 后面紧跟这几个词 + 空白不是合法写法(SQL Server 的
+// [update] 是加了括号的标识符,后面是 `]` 而不是空白)。
+var stmtSourceRe = regexp.MustCompile(`(?i)\[\s*(insert|update|delete|upsert)\s`)
+
+// stmtSourceVerb:读语句里嵌了写语句源时,按那条写语句判。每种字面量读法都看(backslash.go)。
+func stmtSourceVerb(verb, sql string) string {
+	if verb != "SELECT" && verb != "TABLE" && verb != "VALUES" {
+		return verb
+	}
+	for _, r := range sqlReadings(sql) {
+		if m := stmtSourceRe.FindStringSubmatch(blankQuoted(StripComments(r))); m != nil {
+			return strings.ToUpper(m[1])
+		}
+	}
+	return verb
 }
 
 // parenQuery:s 以括号开头、括号里是查询((SELECT …) UNION …、((SELECT 1)))时,返回去掉开头
@@ -631,7 +649,7 @@ func IsRead(sql string) bool {
 
 // mutatingRe finds a data-modifying verb anywhere in a statement's structure
 // (quoted text is blanked first so a value can't trigger it).
-var mutatingRe = regexp.MustCompile(`(?i)\b(insert|update|delete|merge|replace|truncate|drop|alter|create|grant|revoke)\b`)
+var mutatingRe = regexp.MustCompile(`(?i)\b(insert|update|delete|merge|replace|truncate|drop|alter|create|grant|revoke|upsert)\b`)
 
 // sameNameFuncs 是与写操作动词同名的函数:REPLACE(str, from, to)、INSERT(str, pos, len, new)、
 // TRUNCATE(x, d)。后面紧跟括号时它们是函数调用,不是写操作 —— 写操作本身从不这样写
@@ -1224,7 +1242,11 @@ var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b` +
 	// StarRocks / Doris 把数据卸到文件:EXPORT TABLE … TO '路径',INSERT INTO / OVERWRITE 库外表函数
 	// (StarRocks 的 FILES(…),Doris 的 local(…)、s3(…)、hdfs(…),见 effectful.go)。路径可以是 BE 本机
 	// 或对象存储,实测两种都写得出去。函数名后面紧跟引号才算:MySQL 上 INSERT INTO files (id) 是一张表。
-	`|^\s*export\s+table\b|\b(?:into|overwrite)\s+(?:table\s+)?(?:files|local|file|s3|hdfs)\s*\(\s*['"]`)
+	`|^\s*export\s+table\b|` +
+	// CockroachDB:EXPORT INTO CSV / PARQUET '路径'(nodelocal:// 是节点本机磁盘,也可以是对象存储);
+	// changefeed 带 INTO '地址' 时把整张表持续推到库外(ADR 0032)。
+	`^\s*export\s+into\b|^\s*create\s+changefeed\b.*\binto\s+'|` +
+	`\b(?:into|overwrite)\s+(?:table\s+)?(?:files|local|file|s3|hdfs)\s*\(\s*['"]`)
 
 // WritesServerFile reports whether a statement makes the database write a file on
 // the server or to external storage (SELECT … INTO OUTFILE / DUMPFILE; StarRocks'

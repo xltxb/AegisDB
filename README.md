@@ -412,7 +412,7 @@ cd frontend && npm run test:e2e
 - `AEGISDB_TEST_STORE_PG`（libpq `key=value` 串，不含 dbname）可指向一台可随意使用的 PostgreSQL，此时不再启动临时实例；
   测试只在其上创建并删除自己的 `aegis_t_*` 库。
 - 其余需要真实外部数据库的用例仍默认跳过，设置 `AEGISDB_TEST_MYSQL`、`AEGISDB_TEST_PG`、
-  `AEGISDB_TEST_ORACLE`、`AEGISDB_TEST_OCEANBASE`、`AEGISDB_TEST_STARROCKS`、`AEGISDB_TEST_DORIS`、`AEGISDB_OSC_TEST_DSN` 等变量后启用
+  `AEGISDB_TEST_ORACLE`、`AEGISDB_TEST_OCEANBASE`、`AEGISDB_TEST_STARROCKS`、`AEGISDB_TEST_DORIS`、`AEGISDB_TEST_COCKROACH`、`AEGISDB_OSC_TEST_DSN` 等变量后启用
   （OceanBase、StarRocks、Doris 的本地容器见 `backend/internal/gateway/` 下对应 `*_test.go` 的文件头）。
 
 ### 开发约定

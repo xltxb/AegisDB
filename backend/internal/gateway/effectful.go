@@ -71,6 +71,28 @@ func ExternalTableFunc(sql string) string {
 	return ""
 }
 
+// crdbInternalCallRe 是 CockroachDB 的 crdb_internal.<函数>(…)。这一族里有改集群状态的(set_vmodule、
+// reset_sql_stats、request_statement_bundle、unsafe_upsert_descriptor …)和直接让节点崩溃的
+// (force_panic、force_log_fatal);set_vmodule 在只读事务里照样生效(实测 v25.2)。名单在变,所以反过来:
+// 除了 crdbPureFuncs 里只算值的几个,crdb_internal 的函数调用一律按有副作用判(ADR 0032)。
+var crdbInternalCallRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])crdb_internal\s*\.\s*([\pL_][\pL\pN_$]*)\s*\(`)
+
+var crdbPureFuncs = map[string]bool{
+	"pretty_key": true, "node_id": true, "cluster_id": true, "cluster_name": true,
+	"approximate_timestamp": true, "is_admin": true, "get_vmodule": true, "locality_value": true,
+	"encode_key": true, "range_stats": true, "num_geo_inverted_index_entries": true,
+	"num_inverted_index_entries": true, "job_payload_type": true,
+}
+
+func crdbInternalCall(text string) string {
+	for _, m := range crdbInternalCallRe.FindAllStringSubmatch(text, -1) {
+		if !crdbPureFuncs[strings.ToLower(m[1])] {
+			return "CRDB_INTERNAL." + strings.ToUpper(m[1])
+		}
+	}
+	return ""
+}
+
 // EffectfulCall returns the name of a side-effecting built-in the statement calls
 // ("" when none). String literals are blanked first — 'pg_terminate_backend(1)'
 // is data — while identifier quotes are dropped, so `"dblink_exec"(…)` still counts.
@@ -83,6 +105,9 @@ func EffectfulCall(sql string) string {
 	for _, r := range judgeReadings(sql) {
 		text := strings.NewReplacer(`"`, " ", "`", " ", "[", " ", "]", " ").
 			Replace(blankStringLiterals(StripComments(r)))
+		if name := crdbInternalCall(text); name != "" {
+			return name
+		}
 		m := effectfulFuncRe.FindStringSubmatch(text)
 		if m == nil {
 			continue

@@ -469,6 +469,57 @@ export const catalogue = {
       ]
     },
     {
+      "id": "cockroachdb",
+      "label": "CockroachDB",
+      "family": "postgres",
+      "defaultPort": 26257,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
+      ]
+    },
+    {
       "id": "dws",
       "label": "GaussDB (DWS)",
       "family": "postgres",
@@ -925,6 +976,10 @@ export const catalogue = {
       "id": "doris"
     },
     {
+      "label": "CockroachDB 25.2 (PostgreSQL 协议)",
+      "id": "cockroachdb"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -995,6 +1050,14 @@ export const catalogue = {
     {
       "label": "PostgreSQL",
       "id": "postgres"
+    },
+    {
+      "label": "cockroachdb",
+      "id": "cockroachdb"
+    },
+    {
+      "label": "CockroachDB",
+      "id": "cockroachdb"
     },
     {
       "label": "dws",
