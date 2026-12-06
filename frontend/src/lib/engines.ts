@@ -92,6 +92,8 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   const e = (label || '').toLowerCase().trim()
   const has = (...w: string[]) => w.some((x) => e.includes(x))
   if (!e) return undefined
+  // OceanBase 的 Oracle 模式是私有协议,MySQL 与 Oracle 驱动都连不上:认不出
+  if (has('oceanbase')) return has('oracle') ? undefined : byId('oceanbase')
   if (has('oracle')) return byId('oracle')
   if (has('mongo')) return byId('mongodb')
   if (has('snowflake')) return byId('snowflake')

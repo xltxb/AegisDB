@@ -265,6 +265,57 @@ export const catalogue = {
       ]
     },
     {
+      "id": "oceanbase",
+      "label": "OceanBase",
+      "family": "mysql",
+      "defaultPort": 2881,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
+      ]
+    },
+    {
       "id": "postgres",
       "label": "PostgreSQL",
       "family": "postgres",
@@ -752,6 +803,14 @@ export const catalogue = {
       "id": "databricks"
     },
     {
+      "label": "OceanBase 4.2 (MySQL 模式)",
+      "id": "oceanbase"
+    },
+    {
+      "label": "OceanBase Oracle 模式",
+      "id": ""
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -790,6 +849,14 @@ export const catalogue = {
     {
       "label": "MariaDB",
       "id": "mariadb"
+    },
+    {
+      "label": "oceanbase",
+      "id": "oceanbase"
+    },
+    {
+      "label": "OceanBase",
+      "id": "oceanbase"
     },
     {
       "label": "postgres",

@@ -63,7 +63,7 @@ var bizQualifierRe = regexp.MustCompile(bizIdent + `\s*\.\s*(?:` + "`[^`]+`|\"[^
 
 // 各引擎的系统库 / 系统 schema:业务方不该查它们(账号、权限、会话、别人的连接)。
 var bizSystemSchemas = map[string][]string{
-	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema"},
+	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema", "oceanbase", "__recyclebin"},
 	familyOracle: {"sys", "system", "audsys", "ctxsys", "mdsys", "xdb", "outln", "dbsnmp"},
 }
 
