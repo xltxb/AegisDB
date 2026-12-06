@@ -101,3 +101,20 @@ func TestExportReadOnly_OraclePurePackagesAndLiterals(t *testing.T) {
 		t.Error(`MySQL 上 \' 伪装的 SLEEP 仍应拒绝`)
 	}
 }
+
+// 读不出动词的语句不是只读:导出会把它原样发到目标库上执行。
+func TestExportSQLReadOnly_RefusesUnreadableVerb(t *testing.T) {
+	for _, c := range []struct{ sql, engine string }{
+		{"(DELETE FROM t)", "MySQL"},
+		{"(DELETE FROM t)", "PostgreSQL"},
+		{"{call p()}", "Oracle"},
+		{"{call p()}", ""},
+	} {
+		if exportSQLReadOnly(c.sql, c.engine) {
+			t.Errorf("exportSQLReadOnly(%q, %q) = true", c.sql, c.engine)
+		}
+	}
+	if !exportSQLReadOnly("(SELECT id FROM t) UNION (SELECT id FROM u)", "MySQL") {
+		t.Error("括号开头的查询照旧是只读")
+	}
+}

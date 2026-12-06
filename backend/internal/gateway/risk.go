@@ -763,9 +763,10 @@ func MapVerbToCapability(verb string) string {
 	case "GRANT", "REVOKE":
 		return "grant"
 	case "":
-		// No leading SQL keyword (blank line, bare number, comment-only): not a
-		// mutating operation, so treat it as read-level rather than gating a
-		// harmless no-op behind the write-approval path.
+		// No leading SQL keyword. For a statement with no command text at all
+		// (blank, comment-only) that is a no-op and reads as select. A statement
+		// that HAS text but no readable verb is not a no-op: callers that gate on
+		// it use StatementCapability, which files it as capUnknown instead.
 		//
 		// This is only safe because callers judge SPLIT statements: every real
 		// command starts with a keyword, so the empty verb means there is no
@@ -1067,8 +1068,8 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		}
 	}
 	d := DialectFor(engine)
-	verb := d.Verb(sql)
-	cap := d.Capability(verb)
+	sql = judgedText(engine, d, sql)
+	verb, cap := statementCapability(d, sql)
 
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
@@ -1105,7 +1106,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	//
 	// 只用 select 一道闸:能查数据的人,自然可以把自己的会话设好。放宽严格到会话
 	// 边界为止(SET GLOBAL / SET ROLE / ALTER SYSTEM 都不算,见 session_scope.go)。
-	if SessionScoped(sql) {
+	if cap != capUnknown && SessionScoped(sql) {
 		capLevel, err := e.capabilityLevelUnion(roleIDs, "select", tier)
 		if err != nil {
 			return unavailableVerdict(verb, err)
@@ -1121,7 +1122,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 
 	// SHOW / DESC 只看元数据,和会话设置同样短路:只过 select 一道闸,不过字典。字典按文本里的
 	// 单词匹配,运维为拦建表加了 CREATE,`SHOW CREATE TABLE` 就被当成了建表(2026-10-27 生产)。
-	if engineFamily(engine) != familyMongo && MetadataRead(sql) {
+	if cap != capUnknown && engineFamily(engine) != familyMongo && MetadataRead(sql) {
 		capLevel, err := e.capabilityLevelUnion(roleIDs, "select", tier)
 		if err != nil {
 			return unavailableVerdict(verb, err)
@@ -1135,7 +1136,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		return Verdict{Action: ActionAllow, Risk: model.RiskLow, Command: verb}
 	}
 
-	if PlanOnly(sql) {
+	if cap != capUnknown && PlanOnly(sql) {
 		// A plan is gated by BOTH `select` and `explain`, whichever is stricter.
 		//
 		// `explain` is its own dimension because reading a plan and reading data
@@ -1166,7 +1167,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		return Verdict{Action: ActionAllow, Risk: model.RiskLow, Command: verb}
 	}
 
-	capLevel, err := e.capabilityLevelUnion(roleIDs, cap, tier)
+	capLevel, err := e.capabilityLevelFor(roleIDs, cap, tier)
 	if err != nil {
 		return unavailableVerdict(verb, err)
 	}
@@ -1236,6 +1237,78 @@ func WritesServerFile(sql string) bool {
 		}
 	}
 	return false
+}
+
+// capUnknown is the capability of a statement that has command text but no
+// readable verb: `(DELETE …)`, an Oracle `<<label>>` block, an ODBC `{call …}`
+// escape, a client command the gateway does not translate. What it does cannot be
+// told from the text, so it must not fall into the select bucket the empty verb
+// means for a blank or comment-only statement. It is gated by the strictest of
+// write, ddl and grant: a role allowed all three may still run it (a labelled
+// PL/SQL block is legitimate), a read-only role may not.
+const capUnknown = "unknown"
+
+var unknownGates = []string{"write", "ddl", "grant"}
+
+// judgedText is the text a statement is judged by. A client command the executor
+// rewrites before sending (a psql `\d …`) is judged as what will
+// actually run, via the same rewrite the executor uses (clientCommandSQL); only
+// then does "no readable verb" mean the gateway cannot tell what it does.
+func judgedText(engine string, d Dialect, stmt string) string {
+	if d.Name() == "sql" && d.Verb(stmt) == "" {
+		if t := clientCommandSQL(engine, stmt); t != stmt {
+			return t
+		}
+	}
+	return stmt
+}
+
+// statementCapability is the verb and capability one split statement is gated by:
+// the dialect's mapping, except that SQL text with no readable verb is capUnknown.
+func statementCapability(d Dialect, stmt string) (verb, cap string) {
+	verb = d.Verb(stmt)
+	cap = d.Capability(verb)
+	if verb == "" && d.Name() == "sql" && hasCommandText(stmt) {
+		cap = capUnknown
+	}
+	return verb, cap
+}
+
+// StatementCapability is statementCapability for callers outside the package that
+// gate one statement without the full judgement (exports).
+func StatementCapability(engine, stmt string) string {
+	d := DialectFor(engine)
+	_, c := statementCapability(d, judgedText(engine, d, stmt))
+	return c
+}
+
+// hasCommandText reports whether anything that could be a command is left once
+// comments, MySQL `#` lines, whitespace and statement separators are removed —
+// the same prefix handling ParseVerb uses. A bare number (`1`, `42;`) is not a
+// command: every engine rejects it as a syntax error, and it has always been let
+// through as the no-op it is.
+func hasCommandText(stmt string) bool {
+	s := strings.Trim(skipLeadingHash(strings.TrimSpace(StripComments(stmt))), " \t\r\n;")
+	return s != "" && !bareNumber.MatchString(s)
+}
+
+var bareNumber = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
+
+// capabilityLevelFor is capabilityLevelUnion, with capUnknown resolved to the
+// strictest of its gates.
+func (e *RiskEngine) capabilityLevelFor(roleIDs []int64, cap, tier string) (string, error) {
+	if cap != capUnknown {
+		return e.capabilityLevelUnion(roleIDs, cap, tier)
+	}
+	level := model.LevelAllow
+	for _, g := range unknownGates {
+		l, err := e.capabilityLevelUnion(roleIDs, g, tier)
+		if err != nil {
+			return "", err
+		}
+		level = stricterLevel(level, l)
+	}
+	return level, nil
 }
 
 // unavailableVerdict is returned when a gate layer cannot be read at all. Both

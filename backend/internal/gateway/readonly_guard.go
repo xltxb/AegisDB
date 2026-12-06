@@ -68,7 +68,7 @@ func ReadOnlyStatements(engine, sqlText string) bool {
 		if SessionScoped(st) || PlanOnly(st) || (engineFamily(engine) != familyMongo && MetadataRead(st)) {
 			continue
 		}
-		if d.Capability(d.Verb(st)) != "select" || EffectfulCall(st) != "" {
+		if _, c := statementCapability(d, judgedText(engine, d, st)); c != "select" || EffectfulCall(st) != "" {
 			return false
 		}
 	}
