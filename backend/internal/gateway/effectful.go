@@ -36,7 +36,12 @@ var effectfulFuncs = []string{
 	"load_file", "sys_exec", "sys_eval",
 	// SQL Server
 	"openrowset", "opendatasource", "openquery", "xp_cmdshell",
+	// SQL Server:读服务器上的文件(审计文件、扩展事件文件、跟踪文件,路径由参数给)
+	"fn_get_audit_file", "fn_xe_file_target_read_file", "fn_trace_gettable",
 }
+
+// nextValueForRe:SQL Server 的 NEXT VALUE FOR seq 取序列的下一个值(序列前进,与 nextval 一样)。
+var nextValueForRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#@])next\s+value\s+for\b`)
 
 // effectfulPackages 是 Oracle 的包:`utl_http.request(…)` 这类调用按包名认。
 var effectfulPackages = []string{
@@ -107,6 +112,9 @@ func EffectfulCall(sql string) string {
 			Replace(blankStringLiterals(StripComments(r)))
 		if name := crdbInternalCall(text); name != "" {
 			return name
+		}
+		if nextValueForRe.MatchString(text) {
+			return "NEXT VALUE FOR"
 		}
 		m := effectfulFuncRe.FindStringSubmatch(text)
 		if m == nil {

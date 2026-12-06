@@ -438,13 +438,16 @@ func (s *Services) execSession(ctx context.Context, conn *model.Connection) (con
 
 func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql string, timeout time.Duration) gateway.ExecResult {
 	ctx = s.withTierMasking(ctx, conn) // 分层关掉了脱敏(默认 dev / uat):结果与报错不打码
-	stmts := sqlutil.SplitStatements(sql)
-	if len(stmts) <= 1 {
-		return s.Executor.Run(ctx, conn, sql, timeout)
-	}
 	// 下发用保留了可执行注释标记的那一份(与 stmts 一一对应):剥掉标记会改语义 ——
 	// TiDB 的 `/*T![auto_rand] AUTO_RANDOM(5) */` 整段丢了,建出的表没有 AUTO_RANDOM(2026-10)。
-	execs := sqlutil.SplitStatementsExec(sql)
+	// SQL Server 按 GO 分批次下发(gateway.SplitExec)。
+	stmts, execs := gateway.SplitExec(conn.Engine, sql)
+	if len(stmts) <= 1 {
+		if len(execs) == 1 && gateway.IsMSSQL(conn.Engine) { // 去掉了 GO 行的那一批
+			return s.Executor.Run(ctx, conn, execs[0], timeout)
+		}
+		return s.Executor.Run(ctx, conn, sql, timeout)
+	}
 	// 一批语句在同一条连接上逐条跑:SET、BEGIN … COMMIT、临时表这类依赖会话的写法才连得上。
 	// 从前逐条从池里取,相邻两条可能落在两条不同的物理连接上。
 	ctx, done := s.execSession(ctx, conn)
@@ -1347,8 +1350,8 @@ func (s *Services) ExecuteSafeScriptCtx(ctx context.Context, u *model.User, conn
 	// 每条交下去的是保留了可执行注释标记的文本(与终端里直接敲这一条完全一样):剥掉标记,
 	// TiDB 建库脚本里的 `/*T![auto_rand] AUTO_RANDOM(5) */` 就丢了(2026-10)。判定入口自己会
 	// 再分句、剥注释并保留注释体,所以判的仍是服务器会执行的内容。
-	stmts := sqlutil.SplitStatementsExec(content)
-	prog := scriptProgressFrom(ctx) // 上传脚本弹窗的执行进度(script_progress.go)
+	_, stmts := gateway.SplitExec(conn.Engine, content) // SQL Server:GO 分开的批次
+	prog := scriptProgressFrom(ctx)                     // 上传脚本弹窗的执行进度(script_progress.go)
 	prog.phase("run", len(stmts))
 	flow := gateway.NewScriptFlowCtx(ctx, conn.Engine) // WHENEVER / EXIT / VARIABLE(SQL*Plus 脚本)
 	for i, sql := range stmts {

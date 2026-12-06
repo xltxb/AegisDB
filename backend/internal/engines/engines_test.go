@@ -57,6 +57,12 @@ func TestResolve(t *testing.T) {
 		{"Doris 2.1", Doris, FamilyMySQL, ReviewGeneric},
 		{"SelectDB", Doris, FamilyMySQL, ReviewGeneric},
 		{"VeloDB Cloud", Doris, FamilyMySQL, ReviewGeneric},
+		{"SQL Server", MSSQL, FamilyMSSQL, ReviewGeneric},
+		{"Microsoft SQL Server 2022", MSSQL, FamilyMSSQL, ReviewGeneric},
+		{"Azure SQL Database", MSSQL, FamilyMSSQL, ReviewGeneric},
+		{"mssql", MSSQL, FamilyMSSQL, ReviewGeneric},
+		{"MySQL Server", MySQL, FamilyMySQL, ReviewMySQL},
+		{"PostgreSQL Server", Postgres, FamilyPostgres, ReviewGeneric},
 	}
 	for _, c := range cases {
 		got := Resolve(c.label)
@@ -82,6 +88,9 @@ func legacyFamily(engine string) Family {
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
 		strings.Contains(e, "tidb"), strings.Contains(e, "polardb"), strings.Contains(e, "aurora"):
 		return FamilyMySQL
+	case strings.Contains(e, "sqlserver"):
+		// 唯一有意的变化:SQL Server 接入前认不出(#241)
+		return FamilyMSSQL
 	}
 	return FamilyNone
 }
@@ -137,6 +146,7 @@ var resolveSamples = []string{
 	"GaussDB", "GaussDB (DWS)", "MariaDB 10.11", "TiDB 7.5", "Oracle 19c", "MongoDB 6", "Redis 7", "ClickHouse",
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
 	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)", "Redshift Serverless (PostgreSQL 8.0.2)",
+	"Microsoft SQL Server 2022", "Azure SQL Database", "MySQL Server", "PostgreSQL Server",
 }
 
 type catalogueEntry struct {

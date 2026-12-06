@@ -60,6 +60,9 @@ func SQLLiteral(engine string, c Cell) string {
 		return "NULL"
 	}
 	fam := engineFamily(engine)
+	if fam == familyMSSQL {
+		return mssqlLiteral(c)
+	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
 		switch c.Kind {
@@ -156,7 +159,7 @@ func quoteOracleString(s string) string {
 func QuoteIdent(engine, name string) string {
 	parts := strings.Split(name, ".")
 	for i, p := range parts {
-		parts[i] = quoteIdentPart(engineFamily(engine), strings.Trim(p, "`\""))
+		parts[i] = quoteIdentPart(engineFamily(engine), strings.Trim(p, "`\"[]"))
 	}
 	return strings.Join(parts, ".")
 }
@@ -178,6 +181,9 @@ func QuoteTableName(engine, name string) string {
 }
 
 func quoteIdentPart(fam, p string) string {
+	if fam == familyMSSQL {
+		return mssqlQuoteIdent(p)
+	}
 	if fam == familyMySQL {
 		return "`" + strings.ReplaceAll(p, "`", "``") + "`"
 	}

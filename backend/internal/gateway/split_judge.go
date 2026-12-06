@@ -28,7 +28,13 @@ import (
 // the one direction the splitter must never err in (see SplitStatements).
 //
 // `#` 行注释(MySQL 系)拆分器同样不认,开头的 `#` 注释由 ParseVerb 跳过(见 skipLeadingHash)。
+//
+// SQL Server 按 T-SQL 词法拆(GO 批次、方括号、嵌套注释、不带分号的语句),给出规范化之后的语句,
+// 见 mssql_split.go。
 func SplitForJudge(engine, sql string) []string {
+	if isMSSQL(engine) {
+		return mssqlJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

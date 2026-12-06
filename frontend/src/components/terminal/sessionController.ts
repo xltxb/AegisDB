@@ -148,8 +148,9 @@ export function createSession(initial: SessionProps) {
     const isPG = engineFamily(engine) === 'postgres'
     const isOra = engineFamily(engine) === 'oracle'
     const m = ['\\?', '\\conns', '\\c', '\\clear', '\\l', '\\dt', '\\dv', '\\dn', '\\di', '\\d', '\\x', '\\conninfo']
-    if (isPG || isOra) m.push('\\du', '\\ds')
-    if (isPG) m.push('\\df')
+    const isMS = engineFamily(engine) === 'mssql'
+    if (isPG || isOra || isMS) m.push('\\du', '\\ds')
+    if (isPG || isMS) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }

@@ -22,6 +22,17 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 	}
 }
 
+// SQL Server(#241):没有业务查询、执行窗口、结构对比、在线变更,别的都有。
+func TestFeatures_MSSQL(t *testing.T) {
+	e, _ := ByID(MSSQL)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("mssql supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {

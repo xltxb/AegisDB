@@ -220,3 +220,19 @@ test('列表类命令不带第二段', () => {
     expect(translateMetaSql(cmd, 'dws')!.follow).toBeUndefined()
   }
 })
+
+// SQL Server(#241):\ 命令翻成 sys 目录查询,不能掉进 MySQL 的 SHOW 分支 —— T-SQL 没有 SHOW。
+test('SQL Server 的 \\ 命令翻成 sys 目录查询', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\df', '\\ds', '\\di', '\\du', '\\conninfo', '\\d']) {
+    const r = translateMetaSql(cmd, 'SQL Server')
+    expect(r, cmd).not.toBeNull()
+    expect(r!.sql, cmd).not.toMatch(/^\s*SHOW\b|`/i)
+  }
+  const d = translateMetaSql('\\d aegis.orders', 'SQL Server')!
+  expect(d.sql).toContain("table_schema = 'aegis'")
+  expect(d.emptyNotice).toEqual({ id: 'termRelationNotFound', params: { name: 'aegis.orders' } })
+  // 不带 schema:按会话的默认 schema 找
+  expect(translateDescribe('desc orders', 'SQL Server')!.sql).toContain('table_schema = SCHEMA_NAME()')
+  // 名字里的引号去掉,拼不进字面量
+  expect(translateDescribe("desc o'rders", 'SQL Server')!.sql).toContain("table_name = 'orders'")
+})

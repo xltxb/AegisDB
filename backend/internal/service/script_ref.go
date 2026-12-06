@@ -13,7 +13,6 @@ import (
 	"aegisdb/internal/dto"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
-	"aegisdb/pkg/sqlutil"
 )
 
 // Script approvals that reference their uploaded file instead of carrying it.
@@ -256,9 +255,8 @@ func (s *Services) runApprovedScript(ctx context.Context, actor *model.User, ap 
 	}
 	roleIDs := s.Repo.EffectiveRoleIDs(actor)
 
-	stmts := splitStatements(content)
-	execs := sqlutil.SplitStatementsExec(content) // 下发用:保留可执行注释标记(与 stmts 一一对应)
-	flow := gateway.NewScriptFlow(conn.Engine)    // WHENEVER / EXIT(SQL*Plus 脚本)
+	stmts, execs := gateway.SplitExec(conn.Engine, content) // 下发用:保留可执行注释标记(与 stmts 一一对应)
+	flow := gateway.NewScriptFlow(conn.Engine)              // WHENEVER / EXIT(SQL*Plus 脚本)
 	var failed []string
 	var firstErr error
 	exitPos := 0

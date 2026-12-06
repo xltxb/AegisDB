@@ -33,6 +33,8 @@ const (
 	// family so its commands are judged as Mongo, and the gateway refuses to run
 	// them rather than treating it as unknown.
 	FamilyMongo Family = "mongo"
+	// SQL Server 的 TDS 协议(go-mssqldb,ADR 0034)。
+	FamilyMSSQL Family = "mssql"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -76,7 +78,10 @@ const (
 	PolarDBPG = "polardb-postgres"
 	DWS       = "dws"
 	Oracle    = "oracle"
-	MongoDB   = "mongodb"
+	// Microsoft SQL Server(含 Azure SQL):T-SQL 判定方言,只读靠库里没有带库外副作用的模块
+	// (ADR 0034)。
+	MSSQL   = "mssql"
+	MongoDB = "mongodb"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
 	Snowflake  = "snowflake"
@@ -214,7 +219,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL:
 		return true
 	}
 	return false
@@ -239,6 +244,7 @@ var catalogue = []Engine{
 	{ID: Redshift, Label: "Amazon Redshift", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5439, Features: sqlFeatures},
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
+	{ID: MSSQL, Label: "SQL Server", Family: FamilyMSSQL, Review: ReviewGeneric, DefaultPort: 1433, Features: mssqlFeatures},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
@@ -296,6 +302,7 @@ func ByID(id string) (Engine, bool) {
 //     MySQL driver, where it cannot even connect.
 //   - Within the MySQL family the specific products before plain "mysql":
 //     "Aurora MySQL" and "PolarDB MySQL" are Aurora and PolarDB, not MySQL.
+//   - SQL Server last: "MySQL Server" and "PostgreSQL Server" contain "sql server".
 func Resolve(label string) Engine {
 	e := strings.ToLower(strings.TrimSpace(label))
 	pick := func(id string) Engine {
@@ -358,6 +365,9 @@ func Resolve(label string) Engine {
 		return pick(PolarDB)
 	case has("mysql"):
 		return pick(MySQL)
+	case has("sql server", "sqlserver", "mssql", "azure sql", "t-sql", "tsql"):
+		// 放在最后:"MySQL Server"、"PostgreSQL Server" 里也有 "sql server"。
+		return pick(MSSQL)
 	}
 	return Engine{Review: ReviewGeneric}
 }

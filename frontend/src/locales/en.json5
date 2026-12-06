@@ -793,7 +793,8 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function) · forbidden',
+    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK) · forbidden',
+    tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1768,6 +1769,8 @@
     m80d022e0: 'A subquery appears in the SELECT list (scalar subquery); rewrite it as LEFT JOIN + aggregation',
     // SHOW TABLE 没有结果
     m6a1ed89b: 'SHOW TABLE returned nothing',
+    // SQL Server 的 EXPLAIN 要单独成批:EXPLAIN <一条语句>
+    mce3a90cb: 'On SQL Server, EXPLAIN must be a batch of its own: EXPLAIN {\'<\'}one statement{\'>\'}',
     // SQL 格式需要目标表名:无法从查询识别出唯一的源表(联表、子查询、CTE 等),请填写目标表名
     mf3834ae7: 'SQL format needs a target table name: no single source table could be identified from the query (join, subquery, CTE, etc.); please enter the target table name',
     // SQL 过长(%.1fMB,上限 15MB)——请改用脚本上传通道,或缩短语句(如用临时表替代超长 IN 列表): %w
@@ -2382,6 +2385,8 @@
     m78907ec8: 'The object name rule\'s regular expression is invalid: {0}',
     // 对象指定了 TABLESPACE,规范禁止使用自定义表空间
     m1d49efde: 'The object specifies a TABLESPACE; the standard forbids custom tablespaces',
+    // 对象的定义看不到(加密,或没有 VIEW DEFINITION 权限)
+    mbd300437: 'The object\'s definition is not visible (encrypted, or no VIEW DEFINITION permission)',
     // 对象类型 %q 不可编译(只有包 / 过程 / 函数 / 触发器 / 类型有编译单元)
     m3adbacf1: 'Object type {0} cannot be compiled (only packages / procedures / functions / triggers / types have compile units)',
     // 导出仅允许单条只读查询语句

@@ -140,7 +140,7 @@ func Sanitize(engine, sql string) string {
 				b.WriteString(string(r[i:j]))
 			}
 			i = j
-		case c == '[' && strings.Contains(e, "sqlserver"):
+		case c == '[' && engines.FamilyOf(engine) == engines.FamilyMSSQL:
 			j := i + 1
 			for j < n && r[j] != ']' {
 				j++

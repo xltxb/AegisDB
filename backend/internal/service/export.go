@@ -52,6 +52,11 @@ func exportSQLReadOnly(sql string, engine ...string) bool {
 	if gateway.ExportReadSideEffect(eng, sql) != nil {
 		return false
 	}
+	// SQL Server:拆分器按标准词法拆出的"一条"在 T-SQL 里可能是好几条(不用分号、方括号、嵌套注释)。
+	// 下发的是 stmts[0],就按 T-SQL 把它拆开逐条看(gateway.ReadOnlyStatements 与判定同一套拆法)。
+	if gateway.IsMSSQL(eng) && (!gateway.ReadOnlyStatements(eng, stmts[0]) || gateway.ExportReadSideEffect(eng, stmts[0]) != nil) {
+		return false
+	}
 	return gateway.StatementCapability(eng, stmts[0]) == "select"
 }
 

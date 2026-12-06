@@ -30,7 +30,9 @@ export interface TermCompletionSource extends CompletionSource {
   invalidate(): void
 }
 
-const isPg = (e: string) => engineFamily(e) === 'postgres'
+// SQL Server 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo
+const isPg = (e: string) => engineFamily(e) === 'postgres' || engineFamily(e) === 'mssql'
+const defaultSchema = (e: string) => (engineFamily(e) === 'mssql' ? 'dbo' : 'public')
 const isMySQL = (e: string) => engineFamily(e) === 'mysql'
 
 const names = (xs: { name: string }[] | undefined) => (xs || []).map((t) => t.name)
@@ -55,9 +57,10 @@ export function makeCompletionSource(d: CompletionDeps): TermCompletionSource {
     const dbs: SchemaDB[] = s.databases || []
     const q = qualifier.toLowerCase()
     if (isPg(d.engine)) {
-      // 一个库里的各个 schema;不限定时是 public(没有 public 就是第一个)
+      // 一个库里的各个 schema;不限定时是 public / dbo(没有就是第一个)
       const all = dbs.flatMap((x) => x.schemas || [])
-      const sc = q ? all.find((x) => x.name.toLowerCase() === q) : all.find((x) => x.name === 'public') ?? all[0]
+      const def = defaultSchema(d.engine)
+      const sc = q ? all.find((x) => x.name.toLowerCase() === q) : all.find((x) => x.name === def) ?? all[0]
       return names(sc?.tables)
     }
     if (q) return names(dbs.find((x) => x.name.toLowerCase() === q)?.tables)

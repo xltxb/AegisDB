@@ -12,6 +12,7 @@ package gateway
 //     也受它约束,函数里的写报 1792。TiDB 没有存储函数,跳过。
 //   - PostgreSQL 系:SET SESSION default_transaction_read_only = on。Redshift 没有这个设置,
 //     改查库里有没有库外函数(redshift.go)。
+//   - SQL Server:没有会话级只读;查当前库里有没有能带出副作用的函数(mssql.go)。
 //   - Oracle:普通函数在查询里本来就做不了 DML(ORA-14551);剩下的自治事务函数与 UTL_HTTP 这类
 //     库外副作用,下发前查一遍依赖(oracleHiddenEffect)。
 //
@@ -135,6 +136,16 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 	case isRedshift(conn.Engine):
 		// 没有 default_transaction_read_only;只要库里没有库外函数,读就真的只是读(redshift.go)
 		ref, err := redshiftFuncRef(ctx, runner)
+		if err != nil {
+			return runner, noop, err
+		}
+		if ref != nil {
+			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
+		}
+		return runner, noop, nil
+	case fam == familyMSSQL:
+		// 没有会话级只读;库里没有能带出副作用的函数、语句不调别的库的函数,读就真的只是读(mssql.go)
+		ref, err := mssqlHiddenEffect(ctx, runner, query)
 		if err != nil {
 			return runner, noop, err
 		}

@@ -673,6 +673,54 @@ export const catalogue = {
       ]
     },
     {
+      "id": "mssql",
+      "label": "SQL Server",
+      "family": "mssql",
+      "defaultPort": 1433,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1035,6 +1083,22 @@ export const catalogue = {
       "id": "redshift"
     },
     {
+      "label": "Microsoft SQL Server 2022",
+      "id": "mssql"
+    },
+    {
+      "label": "Azure SQL Database",
+      "id": "mssql"
+    },
+    {
+      "label": "MySQL Server",
+      "id": "mysql"
+    },
+    {
+      "label": "PostgreSQL Server",
+      "id": "postgres"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1137,6 +1201,14 @@ export const catalogue = {
     {
       "label": "Oracle",
       "id": "oracle"
+    },
+    {
+      "label": "mssql",
+      "id": "mssql"
+    },
+    {
+      "label": "SQL Server",
+      "id": "mssql"
     },
     {
       "label": "polardb-postgres",

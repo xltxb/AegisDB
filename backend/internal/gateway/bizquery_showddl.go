@@ -98,6 +98,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 			return s, nil
 		}
 		return oracleCurrentSchema(ctx, conn)
+	case familyMSSQL:
+		return mssqlDefaultSchema(ctx, conn)
 	}
 	return "", nil
 }
