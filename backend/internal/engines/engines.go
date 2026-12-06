@@ -45,6 +45,7 @@ const (
 	FamilyHive Family = "hive"
 	// Cloud Spanner 的 gRPC 接口(go-sql-spanner,外面包一层取值,ADR 0039)。只接 GoogleSQL 方言的库。
 	FamilySpanner Family = "spanner"
+	FamilyBigQuery Family = "bigquery"
 )
 
 // Review dialects (internal/review). They differ from families where a product

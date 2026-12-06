@@ -58,6 +58,7 @@ const (
 	familyTrino      = string(engines.FamilyTrino)
 	familyHive       = string(engines.FamilyHive)
 	familySpanner    = string(engines.FamilySpanner)
+	familyBigQuery   = string(engines.FamilyBigQuery)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
