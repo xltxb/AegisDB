@@ -514,7 +514,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
 
   function renderDbBody(c: Connection, d: SchemaDB) {
     if (dbLoading[dbKey(c.id, d.name)]) return <div className="tbl empty">{t('treeLoading')}</div>
-    // database → schema → tables (PostgreSQL).
+    // database → schema → tables (PostgreSQL). Spanner 的默认 schema 名字是空串,显示成「(默认)」
     if (d.schemas && d.schemas.length) {
       return d.schemas.map((sc) => {
         const open = isSchemaOpen(c.id, d.name, sc.name)
@@ -523,7 +523,9 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
           <Fragment key={sc.name}>
             <div className="sch" onClick={(e) => { e.stopPropagation(); toggleSchema(c.id, d.name, sc.name) }}>
               {chev(open, 11)}
-              <FolderOpen size={12} /><span className="nm" title={sc.name}>{sc.name}</span><span className="tcnt">{tables.length}</span>
+              <FolderOpen size={12} />{sc.name
+                ? <span className="nm" title={sc.name}>{sc.name}</span>
+                : <span className="nm" title={t('treeDefaultSchema')}><i>{t('treeDefaultSchema')}</i></span>}<span className="tcnt">{tables.length}</span>
             </div>
             {open && (
               <div className="ind4">

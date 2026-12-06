@@ -36,6 +36,7 @@ const (
 	RuleSFHighRisk    = "sfHighRisk"    // Snowflake 越出数据库的操作(库外存储地址、外部函数、集成、共享 / 复制给别的账号)(args: op)
 	RuleTrinoHighRisk = "trinoHighRisk" // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
 	RuleHiveHighRisk  = "hiveHighRisk"  // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
+	RuleSpannerHighRisk = "spannerHighRisk" // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
 	RuleSQLiteFileOp  = "sqliteFileOp"  // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
@@ -285,6 +286,8 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleSpannerHighRisk:
+		return "Spanner 高危操作 " + r.Args["op"] + "(越出这次查询:调用库外的模型、推进序列、连接外部模型端点、停掉别人的查询)· 需审批"
 	case RuleSQLPlusRefused:
 		return "SQL*Plus 命令 " + r.Args["cmd"] + " · 网关不支持"
 	case RuleUnavailable:

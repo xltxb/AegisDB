@@ -55,6 +55,8 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return trObjects(conn, scope)
 	case familyHive:
 		return hiveObjects()
+	case familySpanner:
+		return spObjects()
 	}
 	return nil, apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }
@@ -95,6 +97,8 @@ func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (stri
 		return trObjectSource(conn, scope, typ, name)
 	case familyHive:
 		return hiveObjectSource(conn, scope, typ, name)
+	case familySpanner:
+		return spObjectSource(conn, scope, typ, name) // 管理接口 GetDatabaseDdl(spanner.go)
 	}
 	return "", apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }

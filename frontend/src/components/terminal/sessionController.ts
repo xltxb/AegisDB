@@ -150,6 +150,7 @@ export function createSession(initial: SessionProps) {
     const m = ['\\?', '\\conns', '\\c', '\\clear', '\\l', '\\dt', '\\dv', '\\dn', '\\di', '\\d', '\\x', '\\conninfo']
     const isMS = engineFamily(engine) === 'mssql'
     if (isPG || isOra || isMS) m.push('\\du', '\\ds')
+    if (engineFamily(engine) === 'spanner') m.push('\\ds')
     const isCH = engineFamily(engine) === 'clickhouse'
     const isSF = engineFamily(engine) === 'snowflake'
     if (isCH || isSF) m.push('\\du', '\\dg')
@@ -902,7 +903,7 @@ export function createSession(initial: SessionProps) {
     lines.push(line('\\dn', 'metaHelpDn'))
     lines.push(line('\\di', 'metaHelpDi'))
     if (isPG || isOra) lines.push(line('\\du', 'metaHelpDu'))
-    if (isPG || isOra) lines.push(line('\\ds', 'metaHelpDs'))
+    if (isPG || isOra || engineFamily(engine) === 'spanner') lines.push(line('\\ds', 'metaHelpDs'))
     if (isPG) lines.push(line('\\df', 'metaHelpDf'))
     lines.push(line('\\d <obj>', 'metaHelpD'))
     lines.push(line('\\x', 'metaHelpX'))

@@ -47,6 +47,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isHive(engine) { // 反斜杠转义、双引号字符串、反引号标识符(hive_split.go)
 		return hiveJudgeUnits(sql)
 	}
+	if isSpanner(engine) { // GoogleSQL:三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)
+		return spJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familySpanner {
+		return spSchema(conn) // 库 → schema → 表,默认 schema 的名字是空串(spanner.go)
+	}
 	if fam == familyHive {
 		return hiveSchema(conn) // 没有 information_schema:SHOW DATABASES / SHOW TABLES(hive.go)
 	}

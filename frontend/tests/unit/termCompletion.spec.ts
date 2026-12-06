@@ -99,3 +99,14 @@ test('哪些语句会改变表结构(执行后作废缓存)', () => {
     expect(isSchemaChange(s), s).toBe(false)
   }
 })
+
+// Spanner(#251):库 → schema → 表,默认 schema 的名字是空串;反引号
+test('Spanner:不限定落在默认 schema,`schema.` 的表', async () => {
+  const SP: ConnectionSchema = { connectionId: 1, databases: [
+    { name: 'appdb', tables: [], schemas: [{ name: '', tables: [{ name: 'orders' }] }, { name: 'sch', tables: [{ name: 'items' }] }] },
+  ] }
+  const { src } = setup('Cloud Spanner', SP, 'appdb')
+  expect(await src.tables('')).toEqual(['orders'])
+  expect(await src.tables('SCH')).toEqual(['items'])
+  expect(src.quote).toBe('`')
+})

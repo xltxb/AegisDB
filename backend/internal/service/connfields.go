@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"aegisdb/internal/engines"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/crypto"
 )
@@ -147,6 +148,12 @@ func encryptConnSecret(e engines.Engine, label, in string) (string, error) {
 		var obj map[string]any
 		if json.Unmarshal([]byte(in), &obj) != nil || obj == nil {
 			return "", invalidf("%s 必须是一个 JSON 对象", f.Key)
+		}
+	}
+	if e.ID == engines.Spanner {
+		// 只认服务账号密钥:别的凭据类型会让网关读本机文件、访问任意地址(gateway.CheckGoogleServiceAccount)
+		if err := gateway.CheckGoogleServiceAccount(in); err != nil {
+			return "", asInputError(err)
 		}
 	}
 	return crypto.EncryptSecret(in)

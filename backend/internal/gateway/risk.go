@@ -1030,7 +1030,8 @@ func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verd
 	// Snowflake 同理:$$ 字符串、// 注释、匿名块,按它的词法拆开(snowflake_split.go)。
 	// Trino 同理:反斜杠不转义、SQL 函数体整块(trino_split.go)。
 	// Hive 同理:反斜杠转义、双引号字符串、反引号标识符(hive_split.go)。
-	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) {
+	// Spanner 同理:GoogleSQL 的三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)。
+	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) {
 		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
@@ -1269,6 +1270,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := HiveHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleHiveHighRisk, "op", op)
+		}
+	}
+	// Spanner 上越出这次查询的操作(库外的模型调用、推进序列、停别人的查询):至少高危审批
+	if isSpanner(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := SpannerHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleSpannerHighRisk, "op", op)
 		}
 	}
 

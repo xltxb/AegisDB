@@ -296,5 +296,10 @@ func EffectfulCallFor(engine, sql string) string {
 			return fn
 		}
 	}
+	if isSpanner(engine) {
+		if fn := spEffectful(sql); fn != "" {
+			return fn
+		}
+	}
 	return EffectfulCall(sql)
 }
