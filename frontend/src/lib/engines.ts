@@ -1,10 +1,12 @@
 // engines — the database types the console offers, and the wire protocol each
 // one speaks.
 //
-// This mirrors the backend's engine catalogue (backend/internal/engines): the
-// offered entries, their ids, labels, families and order, and the way a stored
-// label resolves to a family. The backend test TestFrontendCatalogueMatches reads
-// this file and fails when ENGINES drifts. Keeping the two in step matters: the
+// The catalogue itself is engineCatalogue.ts, generated from the backend's
+// (backend/internal/engines) by `go test ./internal/engines -run
+// TestFrontendCatalogue -update`; the backend test fails when the file drifts.
+// It carries each engine's id, label, family, default port and connection
+// fields (ADR 0026), plus label samples that resolveEngine must resolve the way
+// the backend does. Keeping the two in step matters: the
 // console must never offer an engine the gateway cannot execute against, because
 // such a connection saves without complaint and then behaves as a SIMULATED one
 // — the operator believes an instance is attached when nothing is.
@@ -22,8 +24,34 @@
 // harmless read. Supporting them needs its own judgement model, not a dropdown
 // entry.
 
+import { catalogue } from './engineCatalogue'
+
 /** Wire protocols the gateway can speak; '' means "not drivable". */
 export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | ''
+
+/** Where a connection field is kept (backend engines.Store, ADR 0026). */
+export type FieldStore = 'column' | 'option' | 'secret'
+
+/** One input of a connection form, as the backend catalogue defines it. */
+export interface EngineField {
+  key: string
+  store: FieldStore
+  kind: 'text' | 'number' | 'password' | 'json'
+  required?: boolean
+  /** Says where credentials are sent: changing it means entering them again. */
+  locates?: boolean
+}
+
+/** A catalogue entry, offered or not (engineCatalogue.ts). */
+export interface EngineEntry {
+  id: string
+  label: string
+  family: string
+  defaultPort: number
+  offered: boolean
+  credential: string
+  fields: EngineField[]
+}
 
 export interface EngineOption {
   /** Canonical id stored on the connection and accepted by the CSV importer. */
@@ -33,31 +61,63 @@ export interface EngineOption {
   family: Exclude<EngineFamily, ''>
 }
 
-/** The catalogue, in dropdown order. */
-export const ENGINES: EngineOption[] = [
-  { id: 'mysql', label: 'MySQL', family: 'mysql' },
-  { id: 'polardb', label: 'PolarDB', family: 'mysql' },
-  { id: 'aurora', label: 'Aurora MySQL', family: 'mysql' },
-  { id: 'tidb', label: 'TiDB', family: 'mysql' },
-  { id: 'mariadb', label: 'MariaDB', family: 'mysql' },
-  { id: 'postgres', label: 'PostgreSQL', family: 'postgres' },
-  { id: 'dws', label: 'GaussDB (DWS)', family: 'postgres' },
-  { id: 'oracle', label: 'Oracle', family: 'oracle' },
-]
+/** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
+export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-/** engineFamily resolves any engine label — canonical id or free text stored on
- *  an existing connection — to its wire protocol. Order matters: a label can
- *  contain more than one product word. */
-export function engineFamily(engine: string): EngineFamily {
-  const e = (engine || '').toLowerCase().trim()
-  if (!e) return ''
-  if (e.includes('oracle')) return 'oracle'
-  // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认(与后端 engineFamily 同一顺序)
-  if (e.includes('postgre') || e.includes('dws') || e.includes('gauss')) return 'postgres'
-  // PolarDB / Aurora(MySQL 版)、TiDB、MariaDB 都走 MySQL 协议
-  if (e.includes('mysql') || e.includes('mariadb') || e.includes('tidb') || e.includes('polardb') || e.includes('aurora')) return 'mysql'
-  return ''
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle'])
+
+/** The engines the console offers, in dropdown order. */
+export const ENGINES: EngineOption[] = CATALOGUE
+  .filter((e) => e.offered)
+  .map((e) => ({ id: e.id, label: e.label, family: e.family as EngineOption['family'] }))
+
+/** The shape of a connection to an unrecognised label (backend StandardFields). */
+const STANDARD = CATALOGUE.find((e) => e.id === 'mysql')!.fields
+
+const byId = (id: string) => CATALOGUE.find((e) => e.id === id)
+
+/** resolveEngine maps any engine label — canonical id or free text stored on an
+ *  existing connection — to its catalogue entry, exactly as the backend's
+ *  engines.Resolve does (a unit test checks the samples in engineCatalogue.ts).
+ *  Order matters: a label can contain more than one product word. Undefined for
+ *  a label the catalogue does not know. */
+export function resolveEngine(label: string): EngineEntry | undefined {
+  const e = (label || '').toLowerCase().trim()
+  const has = (...w: string[]) => w.some((x) => e.includes(x))
+  if (!e) return undefined
+  if (has('oracle')) return byId('oracle')
+  if (has('mongo')) return byId('mongodb')
+  if (has('snowflake')) return byId('snowflake')
+  if (has('bigquery')) return byId('bigquery')
+  if (has('dynamo')) return byId('dynamodb')
+  if (has('databricks')) return byId('databricks')
+  // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认
+  if (has('postgre', 'dws', 'gauss')) {
+    if (has('dws', 'gauss')) return byId('dws')
+    if (has('polardb')) return byId('polardb-postgres')
+    return byId('postgres')
+  }
+  if (has('tidb')) return byId('tidb')
+  if (has('mariadb')) return byId('mariadb')
+  if (has('aurora')) return byId('aurora')
+  if (has('polardb')) return byId('polardb')
+  if (has('mysql')) return byId('mysql')
+  return undefined
 }
+
+/** engineFamily resolves a label to the wire protocol the gateway speaks for
+ *  it, '' when it cannot drive it. */
+export function engineFamily(engine: string): EngineFamily {
+  const f = resolveEngine(engine)?.family ?? ''
+  return DRIVABLE.has(f) ? (f as EngineFamily) : ''
+}
+
+/** The fields of a connection to this engine (the standard five for an
+ *  unrecognised label, as on the backend). */
+export const engineFields = (engine: string): EngineField[] => resolveEngine(engine)?.fields ?? STANDARD
+
+/** The port assumed when none is written. */
+export const engineDefaultPort = (engine: string): number => resolveEngine(engine)?.defaultPort || 3306
 
 /** Whether the gateway can actually execute against this engine. */
 export const isDrivable = (engine: string) => engineFamily(engine) !== ''

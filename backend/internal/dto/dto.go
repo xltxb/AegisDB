@@ -267,8 +267,9 @@ type ScriptScanResp struct {
 type ConnectionCreateReq struct {
 	Name     string `json:"name" binding:"required"`
 	Engine   string `json:"engine" binding:"required"`
-	Host     string `json:"host" binding:"required"` // host:port
-	Env      string `json:"env" binding:"required"`  // prod|staging|dev
+	// Host 是 host 或 host:port。是否必填由引擎定(engines.Engine.Fields):BigQuery、DynamoDB 没有地址。
+	Host     string `json:"host"`
+	Env      string `json:"env" binding:"required"` // prod|staging|dev
 	// Policy 不参与判定,界面上已拿掉;可以不传(新建落 strict)。传了仍校验。
 	Policy   string `json:"policy"`
 	Username string `json:"username"` // real-execution credentials (optional)
@@ -279,6 +280,9 @@ type ConnectionCreateReq struct {
 	Port *int `json:"port,omitempty"`
 	// Tags 建库时一并打标签(逗号分隔),与 PATCH {tags} 同一套规整。
 	Tags string `json:"tags"`
+	// Options 是引擎专属的非机密参数,Secret 是引擎专属的长凭据(ADR 0026);键与必填由引擎目录定。
+	Options map[string]string `json:"options,omitempty"`
+	Secret  string            `json:"secret"`
 }
 
 // ConnectionUpdateReq edits an existing instance. Name/Engine/Host/Env are required
@@ -286,7 +290,7 @@ type ConnectionCreateReq struct {
 type ConnectionUpdateReq struct {
 	Name     string `json:"name" binding:"required"`
 	Engine   string `json:"engine" binding:"required"`
-	Host     string `json:"host" binding:"required"`
+	Host     string `json:"host"` // 是否必填由引擎定,同 ConnectionCreateReq
 	Env      string `json:"env" binding:"required"`
 	// Policy 不参与判定;不传 = 保持原值。
 	Policy   string `json:"policy"`
@@ -299,6 +303,9 @@ type ConnectionUpdateReq struct {
 	ReplicaHost     *string `json:"replicaHost,omitempty"`
 	ReplicaUsername string  `json:"replicaUsername"`
 	ReplicaPassword string  `json:"replicaPassword"`
+	// Options 不传 = 不动;传了就整份替换。Secret 留空 = 沿用已存的(地址类参数没变时)。
+	Options map[string]string `json:"options,omitempty"`
+	Secret  string            `json:"secret"`
 }
 
 type ConnectionStatusReq struct {

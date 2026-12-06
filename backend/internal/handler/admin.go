@@ -71,12 +71,33 @@ func (h *Handler) CreateConnection(c *gin.Context) {
 		resp.FailErr(c, resp.CodeBadRequest, apimsg.Errorf("创建失败:%s", err))
 		return
 	}
-	// 连接口令不进审计,只记"带了口令"。
+	// 连接口令、引擎凭据不进审计,只记"带了"。引擎参数不是机密,照记。
 	h.Svc.AuditAdminAction(middleware.CurrentUser(c), fmt.Sprintf(
-		"admin.connection.create id=%d name=%s engine=%s host=%s:%d env=%s policy=%s user=%s%s",
+		"admin.connection.create id=%d name=%s engine=%s host=%s:%d env=%s policy=%s user=%s%s%s%s",
 		conn.ID, conn.Name, conn.Engine, conn.Host, conn.Port, conn.Env, conn.Policy, conn.Username,
-		passwordNote(req.Password, "口令已设置")))
+		optionsNote(conn.EngineOptions), passwordNote(req.Password, "口令已设置"), passwordNote(req.Secret, "凭据已设置")))
 	resp.OK(c, conn)
+}
+
+// optionsNote 是审计里的引擎参数(非机密,ADR 0026),按键排序。
+func optionsNote(o model.ConnOptions) string {
+	if len(o) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(o))
+	for k := range o {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString(" options=")
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(k + ":" + o[k])
+	}
+	return b.String()
 }
 
 // passwordNote 是审计里关于口令的那半句:改了只说改了,永远不带值。
@@ -108,9 +129,10 @@ func (h *Handler) UpdateConnection(c *gin.Context) {
 		replica = " replica=" + strings.TrimSpace(*req.ReplicaHost)
 	}
 	h.Svc.AuditAdminAction(middleware.CurrentUser(c), fmt.Sprintf(
-		"admin.connection.update id=%d name=%s engine=%s host=%s:%d env=%s policy=%s user=%s db=%s%s%s%s",
+		"admin.connection.update id=%d name=%s engine=%s host=%s:%d env=%s policy=%s user=%s db=%s%s%s%s%s%s",
 		conn.ID, conn.Name, conn.Engine, conn.Host, conn.Port, conn.Env, conn.Policy, conn.Username, conn.Database,
-		replica, passwordNote(req.Password, "口令已修改"), passwordNote(req.ReplicaPassword, "从库口令已修改")))
+		optionsNote(conn.EngineOptions), replica, passwordNote(req.Password, "口令已修改"),
+		passwordNote(req.ReplicaPassword, "从库口令已修改"), passwordNote(req.Secret, "凭据已修改")))
 	resp.OK(c, conn)
 }
 

@@ -1471,6 +1471,14 @@
   ciMissingCols: 'Missing required columns: {cols}',
   ciRowMissing: 'Line {line} is missing: {cols}',
   ciBadEnv: 'Line {line}: environment {v} is not valid. Supported: {list}',
+  // Engine-specific connection parameters and credentials (ADR 0026): keys match the catalogue's field keys (ef_<key>)
+  ef_account: 'Account', ef_warehouse: 'Warehouse', ef_role: 'Role',
+  ef_project: 'Project ID', ef_region: 'Region', ef_endpoint: 'Custom endpoint (optional)',
+  ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP path', ef_credentials: 'Service account key (JSON)',
+  ef_secretAccessKey: 'Secret Access Key', ef_token: 'Access token',
+  connSecretKeep: 'Leave blank to keep (re-enter if the address or engine changes)',
+  connNeedSecretAddr: 'The address or engine changed: re-enter the {field} (a saved credential is never sent to a new address)',
+  ciUnusedField: 'Line {line}: {engine} does not use these columns: {cols}',
   // ---- roles page / secret placeholder (previously hardcoded) ----
   pmAdminOnlyTag: 'Admin only', pmAdminOnlyMenu: 'Admin menus can only be granted to the platform admin role (Admin console)',
   pmRemoveMemberConfirm: 'Remove {name} from {role}?',

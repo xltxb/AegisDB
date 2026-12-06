@@ -232,7 +232,10 @@
 .fgrid input { width: 100%; box-sizing: border-box; height: 40px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-sunken); padding: 0 12px; font: 400 13px var(--font-mono); color: var(--text-body); outline: none; }
 .fgrid input:focus { border-color: var(--accent-text); }
 .fl .req { margin-left: 3px; color: var(--danger-text); }
-.fgrid input.invalid { border-color: var(--danger-text); }
+.fgrid input.invalid, .fgrid textarea.invalid { border-color: var(--danger-text); }
+.fgrid .span-all { grid-column: span 3; }
+.fgrid textarea { width: 100%; box-sizing: border-box; resize: vertical; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-sunken); padding: 8px 12px; font: 400 12px/1.5 var(--font-mono); color: var(--text-body); outline: none; }
+.fgrid textarea:focus { border-color: var(--accent-text); }
 .reqmsg { margin-top: 12px; font: 600 12px var(--font-body); color: var(--danger-text); }
 .ce-card.imp { max-width: 720px; }
 .imp-bar { display: flex; gap: 8px; margin-bottom: 12px; }

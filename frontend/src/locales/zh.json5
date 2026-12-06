@@ -1513,6 +1513,14 @@
   ciMissingCols: '缺少必需的列: {cols}',
   ciRowMissing: '第 {line} 行缺少: {cols}',
   ciBadEnv: '第 {line} 行环境 {v} 无效,仅支持: {list}',
+  // 引擎专属的连接参数与凭据(ADR 0026):键与引擎目录里的字段键一致(ef_<key>)
+  ef_account: '账户标识(account)', ef_warehouse: '仓库(warehouse)', ef_role: '角色(role)',
+  ef_project: '项目 ID(project)', ef_region: '区域(region)', ef_endpoint: '自定义 endpoint(可选)',
+  ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP Path', ef_credentials: '服务账号密钥(JSON)',
+  ef_secretAccessKey: 'Secret Access Key', ef_token: '访问令牌(token)',
+  connSecretKeep: '留空保持不变(改了地址或引擎须重新输入)',
+  connNeedSecretAddr: '连接地址或引擎改了:请重新输入{field}(已保存的凭据不会发往新地址)',
+  ciUnusedField: '第 {line} 行:{engine} 不用这些列: {cols}',
   // ---- 权限页 / 密钥占位(此前写死) ----
   pmAdminOnlyTag: '仅管理员', pmAdminOnlyMenu: '管理类菜单只能给平台管理员角色(管理后台)',
   pmRemoveMemberConfirm: '确定把成员「{name}」从「{role}」里移除吗?',

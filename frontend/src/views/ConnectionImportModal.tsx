@@ -82,6 +82,7 @@ export default function ConnectionImportModal({ ref, reload }: { ref: Ref<Import
         const created = await api.createConnection({
           name: r.name, engine: r.engine, host: r.host, env: r.env as any,
           username: r.username, password: r.password, database: r.database,
+          options: r.options, secret: r.secret,
         })
         // 导入建成了,但连不上要记一笔 —— 一份"全部成功"的导入报告里躺着两台连不上的
         // 实例,比报告里多两行字糟得多。

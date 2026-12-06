@@ -48,12 +48,24 @@ func (s *Services) CreateConnection(req dto.ConnectionCreateReq) (*model.Connect
 	if !gateway.IsSupportedEngine(req.Engine) {
 		return nil, invalidf("不支持的数据库引擎:%s", req.Engine)
 	}
-	host, port, err := createHostPort(req.Host, req.Port)
+	// 字段按引擎目录校验(ADR 0026):哪些要填、哪些不能填、默认端口。
+	eng := engines.Resolve(req.Engine)
+	host, port, err := connHostPort(eng, req.Engine, req.Host, req.Port)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkConnHost(req.Engine, host); err != nil {
 		return nil, err
+	}
+	if err := checkConnColumns(eng, req.Engine, req.Username, req.Password, req.Database); err != nil {
+		return nil, err
+	}
+	opts, err := connOptions(eng, req.Engine, req.Options)
+	if err != nil {
+		return nil, err
+	}
+	if f, ok := eng.SecretField(); ok && f.Required && strings.TrimSpace(req.Secret) == "" {
+		return nil, invalidf("缺少必填项:%s", f.Key)
 	}
 	env := strings.ToLower(strings.TrimSpace(req.Env))
 	layer, role, err := s.connEnvMeta(env)
@@ -66,11 +78,16 @@ func (s *Services) CreateConnection(req dto.ConnectionCreateReq) (*model.Connect
 	if err != nil {
 		return nil, err
 	}
+	encSecret, err := encryptConnSecret(eng, req.Engine, req.Secret)
+	if err != nil {
+		return nil, err
+	}
 	c := &model.Connection{
 		Name: strings.TrimSpace(req.Name), Engine: req.Engine, Host: host, Port: port,
 		Env: env, Policy: req.Policy, DefaultRole: role, Layer: layer, Status: model.ConnStatusOnline,
 		Username: strings.TrimSpace(req.Username), Password: encPw, Database: strings.TrimSpace(req.Database),
-		Tags: strings.Join(repository.SplitTags(req.Tags), ","),
+		Tags:          strings.Join(repository.SplitTags(req.Tags), ","),
+		EngineOptions: opts, EngineSecret: encSecret,
 	}
 	if err := s.Repo.CreateConnection(c); err != nil {
 		return nil, err
@@ -81,8 +98,8 @@ func (s *Services) CreateConnection(req dto.ConnectionCreateReq) (*model.Connect
 // createHostPort 把新建表单的 host(可带 :port)与单独的 port 合成一份。两处都给且不一致时
 // 拒绝 —— 猜哪个是对的,猜错了就是连到另一台库上。
 //
-// 没给 port(或给的是 0,即"没填")时完全照旧走 splitHostPort("localhost:0" 之类存量写法
-// 不受影响)。
+// 没给 port(或给的是 0,即"没填")时照旧走 splitHostPort,缺端口落引擎的默认端口("localhost:0"
+// 之类存量写法不受影响)。
 // checkConnHost 校验连接地址的格式(2026-11 审计 V-07):连接串是拼出来的,地址里混进 / ? # 就能带上
 // 驱动选项。空地址不在这里管,原有的必填校验会说清楚。
 func checkConnHost(engine, host string) error {
@@ -92,9 +109,9 @@ func checkConnHost(engine, host string) error {
 	return nil
 }
 
-func createHostPort(raw string, port *int) (string, int, error) {
+func createHostPort(raw string, port *int, defaultPort int) (string, int, error) {
 	if port == nil || *port == 0 {
-		h, p := splitHostPort(raw)
+		h, p := splitHostPort(raw, defaultPort)
 		return h, p, nil
 	}
 	if *port <= 0 || *port > 65535 {
@@ -135,22 +152,59 @@ func (s *Services) UpdateConnection(id int64, req dto.ConnectionUpdateReq) (*mod
 	if err != nil {
 		return nil, err
 	}
+	eng := engines.Resolve(req.Engine)
 	// 拨号要素变了,上一次的巡检结论说的就是另一台库了 —— 清掉。不清的话,改好密码
 	// 的实例会带着旧的"认证失败"被定时巡检永久跳过。
-	host, port := splitHostPort(req.Host)
+	host, port, err := updateHostPort(eng, req.Engine, req.Host)
+	if err != nil {
+		return nil, err
+	}
 	if err := checkConnHost(req.Engine, host); err != nil {
+		return nil, err
+	}
+	if err := checkConnColumns(eng, req.Engine, req.Username, req.Password, req.Database); err != nil {
+		return nil, err
+	}
+	// 参数不传 = 沿用已存的;引擎换了也照新引擎的定义再校验一遍(旧引擎的参数会被拒)。
+	optIn := map[string]string(c.EngineOptions)
+	if req.Options != nil {
+		optIn = req.Options
+	}
+	opts, err := connOptions(eng, req.Engine, optIn)
+	if err != nil {
 		return nil, err
 	}
 	// 口令留空 = 沿用已存的口令,但只在地址没变时。地址变了还沿用,网关就会把存着的口令发往
 	// 新地址 —— 能改连接配置、却看不到口令的人把地址指向自己的机器就能收到它(2026-10 安全审计 M4)。
+	// 地址包括决定凭据去向的引擎参数(Snowflake 的 account、DynamoDB 的 region / endpoint,ADR 0026)。
+	moved := !strings.EqualFold(c.Host, host) || c.Port != port || locatingOptionsChanged(eng, c.EngineOptions, opts)
 	pwKept := strings.TrimSpace(req.Password) == ""
-	if pwKept && c.Password != "" && (!strings.EqualFold(c.Host, host) || c.Port != port) {
+	if !eng.Has(engines.FieldPassword) {
+		c.Password = "" // 新引擎没有口令字段:旧口令不留着
+	}
+	if pwKept && c.Password != "" && moved {
 		return nil, invalidf("连接地址改了,请重新输入口令(已保存的口令不会发往新地址)")
+	}
+	// secret 同一条规矩;换了引擎也算挪了地方 —— 存着的是给另一种服务的凭据。
+	encSecret, err := encryptConnSecret(eng, req.Engine, req.Secret)
+	if err != nil {
+		return nil, err
+	}
+	if f, ok := eng.SecretField(); !ok {
+		c.EngineSecret = ""
+	} else if encSecret == "" {
+		if c.EngineSecret != "" && (moved || engines.Resolve(c.Engine).ID != eng.ID) {
+			return nil, invalidf("连接地址或引擎改了,请重新输入 %s(已保存的凭据不会发往新地址)", f.Key)
+		}
+		if f.Required && c.EngineSecret == "" {
+			return nil, invalidf("缺少必填项:%s", f.Key)
+		}
 	}
 	dialChanged := c.Host != host || c.Port != port ||
 		c.Username != strings.TrimSpace(req.Username) ||
 		c.Database != strings.TrimSpace(req.Database) ||
-		strings.TrimSpace(req.Password) != ""
+		strings.TrimSpace(req.Password) != "" ||
+		!sameOptions(c.EngineOptions, opts) || encSecret != ""
 	c.Name = strings.TrimSpace(req.Name)
 	c.Engine = strings.TrimSpace(req.Engine)
 	c.Host, c.Port = host, port
@@ -159,12 +213,24 @@ func (s *Services) UpdateConnection(id int64, req dto.ConnectionUpdateReq) (*mod
 	c.Policy = req.Policy
 	c.Username = strings.TrimSpace(req.Username)
 	c.Database = strings.TrimSpace(req.Database)
+	c.EngineOptions = opts
+	if encSecret != "" {
+		c.EngineSecret = encSecret
+	}
 	if strings.TrimSpace(req.Password) != "" { // empty = keep the stored password
 		encPw, encErr := crypto.EncryptSecret(req.Password)
 		if encErr != nil {
 			return nil, encErr
 		}
 		c.Password = encPw
+	}
+	if !eng.Has(engines.FieldHost) {
+		// 没有地址的引擎没有从库可言。
+		if req.ReplicaHost != nil && strings.TrimSpace(*req.ReplicaHost) != "" {
+			return nil, invalidf("%s 不用从库", engineName(eng, req.Engine))
+		}
+		empty := ""
+		req.ReplicaHost = &empty
 	}
 	if err := applyReplicaConfig(c, req, pwKept); err != nil {
 		return nil, err
@@ -1345,16 +1411,29 @@ func (s *Services) ExportCSVTo(w io.Writer, u *model.User, f repository.AuditFil
 
 // ---------------------------------------------------------------- helpers
 
-func splitHostPort(hp string) (string, int) {
+// splitHostPort 拆 host:port;没写端口(或写成 0)落 defaultPort(引擎的默认端口,见 connDefaultPort)。
+func splitHostPort(hp string, defaultPort int) (string, int) {
 	hp = strings.TrimSpace(hp)
 	if i := strings.LastIndex(hp, ":"); i > 0 {
 		port, _ := strconv.Atoi(hp[i+1:])
 		if port == 0 {
-			port = 3306
+			port = defaultPort
 		}
 		return hp[:i], port
 	}
-	return hp, 3306
+	return hp, defaultPort
+}
+
+func sameOptions(a, b model.ConnOptions) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 func initials(name string) string {

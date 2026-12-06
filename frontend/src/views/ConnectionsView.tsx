@@ -592,8 +592,11 @@ export default function ConnectionsView() {
     if (!rows.length) return
     // 实例名、标签是人填的:以 = + - @ 开头的会被表格软件当公式执行(2026-10 安全审计 L-FE2)
     const esc = csvCell
-    const head = ['name', 'engine', 'env', 'host', 'port', 'database', 'defaultRole', 'status', 'tags']
-    const body = rows.map((c) => [c.name, c.engine, c.env, c.host, c.port, c.database, c.defaultRole, c.status, c.tags].map(esc).join(','))
+    // 引擎参数(account、region……)不是机密,按参数键各占一列,和导入用的列名相同;secret 前端本来就拿不到。
+    const optKeys = [...new Set(rows.flatMap((c) => Object.keys(c.options || {})))].sort()
+    const head = ['name', 'engine', 'env', 'host', 'port', 'database', 'defaultRole', 'status', 'tags', ...optKeys]
+    const body = rows.map((c) => [c.name, c.engine, c.env, c.host, c.port, c.database, c.defaultRole, c.status, c.tags,
+      ...optKeys.map((k) => c.options?.[k] ?? '')].map(esc).join(','))
     // BOM:这份表是要在 Excel 里打开的,不带的话中文实例名会读成乱码。
     const url = URL.createObjectURL(new Blob([UTF8_BOM + [head.join(','), ...body].join('\n')], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')

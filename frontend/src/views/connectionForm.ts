@@ -1,8 +1,11 @@
 // 数据源页的新建 / 编辑 / 导入三个弹窗共用的表单件。
 import api from '@/api'
-import { engineLabels, engineFamily } from '@/lib/engines'
+import { engineFamily, engineLabels } from '@/lib/engines'
+import type { ConnDraft } from '@/lib/connFields'
 import { useI18n } from '@/hooks/useI18n'
 import { useEnvTierStore } from '@/stores/envtier'
+
+export { connFieldsBody, extraFields, hasField, hostHint, isRequired, locatingChanged, missingFields, type ConnDraft } from '@/lib/connFields'
 
 // Straight from the shared catalogue so the console can only offer engines the
 // gateway can actually drive (see lib/engines). ClickHouse and Redis used to be
@@ -10,13 +13,8 @@ import { useEnvTierStore } from '@/stores/envtier'
 // behaves as a simulated one.
 export const engineOpts = engineLabels()
 
-export interface ConnDraft {
-  name: string; host: string; engine: string; envLabel: string
-  username: string; password: string; database: string
-}
-
 export const blankDraft = (envLabel = ''): ConnDraft =>
-  ({ name: '', host: '', engine: engineOpts[0], envLabel, username: '', password: '', database: '' })
+  ({ name: '', host: '', engine: engineOpts[0], envLabel, username: '', password: '', database: '', options: {}, secret: '' })
 
 // 保存之后探一下。回失败原因,'' = 通了。
 //

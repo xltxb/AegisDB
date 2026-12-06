@@ -1,0 +1,252 @@
+package bootstrap
+
+// 连接的引擎专属参数与长凭据(#220,ADR 0026)。
+//
+// Snowflake、BigQuery、DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
+// engines.MarkDrivableForTest 临时放行,钉住它们的连接形状:能建、能改,secret 加密存、
+// 永不回传、不进审计,改了决定凭据去向的参数就得重新输入凭据。
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"aegisdb/internal/engines"
+	"aegisdb/internal/model"
+	"aegisdb/pkg/crypto"
+)
+
+const bqKey = `{"type":"service_account","project_id":"acme-analytics","private_key":"-----BEGIN PRIVATE KEY-----\nMIIE-very-secret\n-----END PRIVATE KEY-----\n","client_email":"gw@acme-analytics.iam.gserviceaccount.com"}`
+
+type engineShape struct {
+	engine  string
+	body    map[string]any
+	secret  string // 期望存下的 secret 明文("" = 这个形状不用 secret)
+	option  string // 一个不决定去向的参数,改它不必重输凭据
+	locates string // 一个决定去向的参数(或 host)
+}
+
+func engineShapes() []engineShape {
+	return []engineShape{
+		{
+			engine: "Snowflake",
+			body: map[string]any{"username": "GW_RO", "password": "sf-pass-123", "database": "ANALYTICS",
+				"options": map[string]string{"account": "acme-xy12345", "warehouse": "COMPUTE_WH", "role": "READER"}},
+			option: "warehouse", locates: "account",
+		},
+		{
+			engine: "BigQuery",
+			body:   map[string]any{"database": "events", "options": map[string]string{"project": "acme-analytics"}, "secret": bqKey},
+			secret: bqKey, locates: "project",
+		},
+		{
+			engine: "DynamoDB",
+			body: map[string]any{"options": map[string]string{"region": "ap-southeast-1", "accessKeyId": "AKIAEXAMPLEKEY"},
+				"secret": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"},
+			secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", option: "accessKeyId", locates: "region",
+		},
+		{
+			engine: "Databricks",
+			body: map[string]any{"host": "dbc-1234.cloud.databricks.com", "database": "main.sales",
+				"options": map[string]string{"httpPath": "/sql/1.0/warehouses/abc123"}, "secret": "dapi0123456789abcdef"},
+			secret: "dapi0123456789abcdef", option: "httpPath", locates: "host",
+		},
+	}
+}
+
+func (a *testApp) storedConn(id int64) model.Connection {
+	a.t.Helper()
+	var c model.Connection
+	if err := a.repo.DB().First(&c, id).Error; err != nil {
+		a.t.Fatalf("读连接 %d: %v", id, err)
+	}
+	return c
+}
+
+func decrypt(t *testing.T, enc string) string {
+	t.Helper()
+	pt, err := crypto.DecryptSecret(enc)
+	if err != nil {
+		t.Fatalf("解密: %v", err)
+	}
+	return pt
+}
+
+func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) {
+	engines.MarkDrivableForTest(t, engines.Snowflake, engines.BigQuery, engines.DynamoDB, engines.Databricks)
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+
+	for _, sh := range engineShapes() {
+		t.Run(sh.engine, func(t *testing.T) {
+			body := map[string]any{"name": "shape-" + strings.ToLower(sh.engine), "engine": sh.engine, "env": "dev"}
+			for k, v := range sh.body {
+				body[k] = v
+			}
+			r := app.do(http.MethodPost, "/api/v1/connections", admin, body)
+			if r.Code != 0 {
+				t.Fatalf("新建: %s", r.Msg)
+			}
+			if sh.secret != "" && strings.Contains(string(r.Data), sh.secret) {
+				t.Fatal("新建的响应里带了 secret")
+			}
+			var got model.Connection
+			_ = json.Unmarshal(r.Data, &got)
+			wantOpts := sh.body["options"].(map[string]string)
+			for k, v := range wantOpts {
+				if got.EngineOptions[k] != v {
+					t.Errorf("响应里的参数 %s = %q,应为 %q", k, got.EngineOptions[k], v)
+				}
+			}
+
+			c := app.storedConn(got.ID)
+			if sh.secret != "" {
+				if c.EngineSecret == "" || c.EngineSecret == sh.secret {
+					t.Fatalf("secret 没有加密存:%q", c.EngineSecret)
+				}
+				eq(t, decrypt(t, c.EngineSecret), sh.secret, "secret 往返")
+			}
+			if !engines.Resolve(sh.engine).Has(engines.FieldHost) {
+				eq(t, c.Host, "", "没有地址的引擎存空地址")
+				eq(t, c.Port, 0, "没有端口的引擎存 0")
+			}
+
+			// 列表里也不带 secret。
+			if lst := app.do(http.MethodGet, "/api/v1/connections", admin, nil); sh.secret != "" && strings.Contains(string(lst.Data), sh.secret) {
+				t.Fatal("连接列表里带了 secret")
+			}
+			// 审计只说"凭据已设置",不带值;参数照记。
+			for _, row := range app.auditCommandsLike("admin.connection.create id=" + itoa(got.ID) + " ") {
+				if sh.secret != "" && (strings.Contains(row, sh.secret) || !strings.Contains(row, "凭据已设置")) {
+					t.Errorf("审计: %s", row)
+				}
+				for k, v := range wantOpts {
+					if !strings.Contains(row, k+":"+v) {
+						t.Errorf("审计里没有参数 %s:%s: %s", k, v, row)
+					}
+				}
+			}
+
+			edit := func(over map[string]any) apiResp {
+				b := map[string]any{"name": body["name"], "engine": sh.engine, "env": "dev",
+					"host": body["host"], "username": body["username"], "database": body["database"]}
+				opts := map[string]string{}
+				for k, v := range wantOpts {
+					opts[k] = v
+				}
+				b["options"] = opts
+				for k, v := range over {
+					if k == "opt" {
+						for ok, ov := range v.(map[string]string) {
+							opts[ok] = ov
+						}
+						continue
+					}
+					b[k] = v
+				}
+				return app.do(http.MethodPut, "/api/v1/connections/"+itoa(got.ID), admin, b)
+			}
+
+			// 改一个不决定去向的参数,凭据留空:沿用。
+			if sh.option != "" {
+				r := edit(map[string]any{"opt": map[string]string{sh.option: "changed-" + sh.option}})
+				eq(t, r.Code, 0, "改普通参数:"+r.Msg)
+				c := app.storedConn(got.ID)
+				eq(t, c.EngineOptions[sh.option], "changed-"+sh.option, "参数改了")
+				if sh.secret != "" {
+					eq(t, decrypt(t, c.EngineSecret), sh.secret, "secret 沿用")
+				}
+			}
+
+			// 改决定去向的参数,凭据留空:拒绝 —— 存着的凭据不能发往新地方。
+			moveTo := func() map[string]any {
+				if sh.locates == "host" {
+					return map[string]any{"host": "evil.example.com"}
+				}
+				return map[string]any{"opt": map[string]string{sh.locates: "attacker-" + sh.locates}}
+			}
+			r = edit(moveTo())
+			eq(t, r.Code, 40001, "挪了地方却沿用凭据")
+			if sh.secret != "" && strings.Contains(r.Msg, sh.secret) {
+				t.Error("报错里带了 secret")
+			}
+			// 带上新凭据就可以。
+			over := moveTo()
+			newSecret := ""
+			if sh.secret != "" {
+				newSecret = sh.secret + "-rotated"
+				if sh.engine == "BigQuery" {
+					newSecret = `{"type":"service_account","project_id":"other"}`
+				}
+				over["secret"] = newSecret
+			} else {
+				over["password"] = "sf-pass-456"
+			}
+			r = edit(over)
+			eq(t, r.Code, 0, "挪了地方并重新输入凭据:"+r.Msg)
+			c = app.storedConn(got.ID)
+			if newSecret != "" {
+				eq(t, decrypt(t, c.EngineSecret), newSecret, "新 secret 加密存")
+			} else {
+				eq(t, decrypt(t, c.Password), "sf-pass-456", "新口令")
+			}
+			for _, row := range app.auditCommandsLike("admin.connection.update id=" + itoa(got.ID) + " ") {
+				if newSecret != "" && strings.Contains(row, newSecret) {
+					t.Errorf("审计里有 secret: %s", row)
+				}
+			}
+		})
+	}
+}
+
+func TestConnectionEngineFields_Validation(t *testing.T) {
+	engines.MarkDrivableForTest(t, engines.Snowflake, engines.BigQuery, engines.DynamoDB, engines.Databricks)
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	mk := func(b map[string]any) apiResp {
+		b["name"], b["env"] = "v-fields", "dev"
+		return app.do(http.MethodPost, "/api/v1/connections", admin, b)
+	}
+	cases := []struct {
+		what string
+		body map[string]any
+	}{
+		{"MySQL 没有引擎参数", map[string]any{"engine": "MySQL", "host": "10.1.1.1", "options": map[string]string{"account": "x"}}},
+		{"MySQL 没有 secret", map[string]any{"engine": "MySQL", "host": "10.1.1.1", "secret": "tok"}},
+		{"MySQL 缺地址", map[string]any{"engine": "MySQL"}},
+		{"BigQuery 缺 project", map[string]any{"engine": "BigQuery", "secret": bqKey}},
+		{"BigQuery 缺服务账号", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "p"}}},
+		{"BigQuery 服务账号不是 JSON", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "p"}, "secret": "not-json-secret"}},
+		{"BigQuery 没有地址", map[string]any{"engine": "BigQuery", "host": "10.1.1.1", "options": map[string]string{"project": "p"}, "secret": bqKey}},
+		{"BigQuery 没有用户名", map[string]any{"engine": "BigQuery", "username": "u", "options": map[string]string{"project": "p"}, "secret": bqKey}},
+		{"DynamoDB 不认识的参数", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "r", "accessKeyId": "a", "bogus": "x"}, "secret": "s"}},
+		{"Snowflake 缺用户名", map[string]any{"engine": "Snowflake", "options": map[string]string{"account": "a"}}},
+		{"参数里有控制字符", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": "a\nb"}}},
+		{"参数超长", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": strings.Repeat("a", 513)}}},
+		{"secret 超长", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/p"}, "secret": strings.Repeat("t", 32<<10+1)}},
+	}
+	for _, c := range cases {
+		r := mk(c.body)
+		eq(t, r.Code, 40001, c.what)
+		if strings.Contains(r.Msg, "not-json-secret") || strings.Contains(r.Msg, "MIIE") {
+			t.Errorf("%s:报错里带了 secret: %s", c.what, r.Msg)
+		}
+	}
+}
+
+// 没写端口按引擎的默认端口落,不再一律 3306。
+func TestConnectionCreate_DefaultPortPerEngine(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	for engine, want := range map[string]int{"MySQL": 3306, "PostgreSQL": 5432, "Oracle": 1521, "TiDB": 4000, "GaussDB (DWS)": 8000} {
+		r := app.do(http.MethodPost, "/api/v1/connections", admin,
+			map[string]any{"name": "port-" + strings.ToLower(strings.Fields(engine)[0]), "engine": engine, "host": "10.1.1.9", "env": "dev"})
+		if r.Code != 0 {
+			t.Fatalf("%s: %s", engine, r.Msg)
+		}
+		var c model.Connection
+		_ = json.Unmarshal(r.Data, &c)
+		eq(t, c.Port, want, engine+" 的默认端口")
+	}
+}
