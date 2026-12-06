@@ -131,6 +131,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 		cfg.ParseTime = true
 		cfg.Loc = time.Local
 		cfg.Params = map[string]string{"charset": "utf8mb4"}
+		if engines.Is(e, engines.OceanBase) {
+			// OceanBase 的语句时限 ob_query_timeout 默认 10 秒(微秒计),比网关的执行超时短得多:
+			// 不放开的话,一条 11 秒的查询会被库端以"超时"掐掉,网关配的超时形同虚设。放开到一天,
+			// 由网关自己的时限管(ctx + KILL QUERY,与 MySQL 的 max_execution_time=0 同一个处境)。
+			cfg.Params["ob_query_timeout"] = "86400000000"
+		}
 		cfg.Timeout = 8 * time.Second
 		// NO cfg.ReadTimeout. It is a PER-SOCKET-READ deadline shared by every
 		// caller of this pooled DSN, so the 60s value it used to carry silently

@@ -51,11 +51,14 @@ const (
 // a family behaves differently from the rest (TiDB's KILL syntax, MariaDB's
 // timeout variable, Aurora's replica lag).
 const (
-	MySQL     = "mysql"
-	PolarDB   = "polardb"
-	Aurora    = "aurora"
-	TiDB      = "tidb"
-	MariaDB   = "mariadb"
+	MySQL   = "mysql"
+	PolarDB = "polardb"
+	Aurora  = "aurora"
+	TiDB    = "tidb"
+	MariaDB = "mariadb"
+	// OceanBase in MySQL mode. Its Oracle mode speaks a protocol neither the
+	// MySQL nor the Oracle driver can, so a label naming it resolves to nothing.
+	OceanBase = "oceanbase"
 	Postgres  = "postgres"
 	PolarDBPG = "polardb-postgres"
 	DWS       = "dws"
@@ -211,6 +214,7 @@ var catalogue = []Engine{
 	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
 	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlFeatures},
 	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlFeatures},
+	{ID: OceanBase, Label: "OceanBase", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 2881, Features: sqlFeatures},
 	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
@@ -264,7 +268,8 @@ func ByID(id string) (Engine, bool) {
 //
 // Labels are free text and can carry more than one product word, so the order of
 // the checks is the contract:
-//   - Oracle and MongoDB first: nothing else mentions them.
+//   - OceanBase first: its Oracle mode mentions "oracle" but is not Oracle.
+//   - Oracle and MongoDB next: nothing else mentions them.
 //   - PostgreSQL markers before MySQL ones: PolarDB and Aurora ship both a MySQL
 //     and a PostgreSQL edition, and "PolarDB for PostgreSQL" must not reach the
 //     MySQL driver, where it cannot even connect.
@@ -287,6 +292,13 @@ func Resolve(label string) Engine {
 	switch {
 	case e == "":
 		return Engine{Review: ReviewGeneric}
+	case has("oceanbase"):
+		// OceanBase 的 Oracle 模式:MySQL 驱动连不上,Oracle 驱动也不行(私有协议)。认不出,
+		// 好过落到一个连不上、却让人以为挂上了的驱动。
+		if has("oracle") {
+			return Engine{Review: ReviewGeneric}
+		}
+		return pick(OceanBase)
 	case has("oracle"):
 		return pick(Oracle)
 	case has("mongo"):
