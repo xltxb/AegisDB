@@ -52,22 +52,20 @@ func TestEngineDriver_PolarDBUsesTheMySQLProtocol(t *testing.T) {
 	}
 }
 
-// MongoDB can be JUDGED (it has a dialect) but not yet EXECUTED (no driver).
-// Those are separate properties and the gap must be explicit: reporting it as
-// executable would attach it to a SQL driver, while hiding the family would send
-// its commands back to the SQL parser that misreads them.
-func TestEngineDriver_MongoIsJudgedButNotExecutable(t *testing.T) {
+// MongoDB runs through its Runner (ADR 0042), never through a SQL driver: the
+// family stays separate so its commands are not handed to the SQL parser.
+func TestEngineDriver_MongoRunsThroughItsRunner(t *testing.T) {
 	c := &model.Connection{
 		Engine: "MongoDB", Host: "10.0.0.1", Port: 27017,
 		Username: "u", Password: "p", Database: "appdb",
 	}
 	if _, _, ok := engineDriver(c); ok {
-		t.Error("MongoDB reported as executable, but no driver can speak its protocol")
+		t.Error("MongoDB attached to a SQL driver")
 	}
-	if RealExecSupported(c) {
-		t.Error("RealExecSupported(MongoDB) = true")
+	if !RealExecSupported(c) {
+		t.Error("RealExecSupported(MongoDB) = false")
 	}
 	if DialectFor(c.Engine).Name() != "mongo" {
-		t.Error("MongoDB must still be judged by the Mongo dialect")
+		t.Error("MongoDB must be judged by the Mongo dialect")
 	}
 }

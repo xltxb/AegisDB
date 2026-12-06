@@ -54,6 +54,8 @@ const RE_PASSWORD_FN = new RegExp(`(\\bpassword\\s*\\(\\s*)${QUOTED}(\\s*\\))`, 
 const RE_SET_PASSWORD = new RegExp(`(set\\s+password\\b.*=\\s*)${QUOTED}`, 'gi')
 // \b, or `password` also matches the TAIL of `mysql_native_password` and the mask
 // lands mid-statement — output that reads as redacted with the secret beside it.
+// MongoDB: db.createUser({user: "u", pwd: "<pw>"}) — the key may be bare or quoted.
+const RE_MONGO_PWD = new RegExp(`((?:\\bpwd|["']pwd["'])\\s*:\\s*)${QUOTED}`, 'gi')
 const RE_PASSWORD_KV = new RegExp(`((?:(?:un)?encrypted\\s+)?\\bpassword\\s*=?\\s*)${QUOTED}`, 'gi')
 
 /** Words that can follow IDENTIFIED BY without being the secret. Masking them
@@ -84,6 +86,7 @@ export function redactSecrets(sql: string): string {
     .replace(RE_PASSWORD_FN, "$1'***'$2")
     .replace(RE_SET_PASSWORD, "$1'***'")
     .replace(RE_PASSWORD_KV, "$1'***'")
+    .replace(RE_MONGO_PWD, "$1'***'")
 }
 
 /**

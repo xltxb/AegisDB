@@ -10,6 +10,7 @@
 // So a translation carries a NoticeRef for that case — an i18n id, never text.
 
 import { engineFamily } from './engines'
+import { mongoMeta } from './mongoShell'
 
 /** A message to display, as an i18n id plus its parameters. This module holds no
  *  human-language text: it cannot know the active locale, and returning a literal
@@ -56,6 +57,18 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isBQ = engineFamily(engine) === 'bigquery'
   const isDBX = engineFamily(engine) === 'databricks'
   const q = (sql: string): MetaTranslation => ({ sql })
+
+  // MongoDB:翻成 mongosh 命令(lib/mongoShell)。\d 集合 先给集合信息,再给索引
+  const mg = mongoMeta(verb, arg, engine)
+  if (mg !== undefined) {
+    if (!mg) return null
+    if (!mg.coll) return q(mg.sql)
+    return {
+      sql: mg.sql,
+      emptyNotice: notFound(mg.coll),
+      follow: { titleKey: 'metaSectionIndexes', sql: `db.getCollection(${JSON.stringify(mg.coll)}).getIndexes()` },
+    }
+  }
 
   if (isPG) {
     const notSys = `NOT IN ('pg_catalog','information_schema')`
@@ -310,7 +323,7 @@ const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive
  * 认不出的写法也返回 null —— 原样交给服务端拒绝,好过在这里猜。
  */
 export function translateDescribe(stmt: string, engine: string): MetaTranslation | null {
-  if (isMySQLFamily(engine)) return null
+  if (isMySQLFamily(engine) || engineFamily(engine) === 'mongo') return null // MongoDB 没有 DESC:原样交给网关报错
   // 必须是整条语句就是 `desc <对象>`(可带结尾分号)。ORDER BY … DESC 里的 DESC
   // 不在句首,拦错了会把一条正常查询变成目录查询。
   const m = stmt.trim().match(/^desc(?:ribe)?\s+([^\s;]+)\s*;?\s*$/i)

@@ -73,6 +73,9 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 	if !RealExecSupported(conn) {
 		return nil, nil, apimsg.Errorf("实例未配置真实执行凭据,无法探查元数据")
 	}
+	if engineFamily(conn.Engine) == familyMongo {
+		return realMetadataMongo(conn) // 集合与抽样字段(mongo_browse.go)
+	}
 	db, release, err := openConn(conn)
 	if err != nil {
 		return nil, nil, err

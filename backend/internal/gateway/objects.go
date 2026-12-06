@@ -57,6 +57,8 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return hiveObjects()
 	case familySpanner:
 		return spObjects()
+	case familyMongo:
+		return &DbObjects{}, nil // 没有函数、存储过程、触发器
 	case familyBigQuery:
 		return bqObjects(conn)
 	case familyDatabricks:
@@ -73,6 +75,9 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (string, error) {
 	if !objectIdentRe.MatchString(name) || (scope != "" && !objectIdentRe.MatchString(scope)) {
 		return "", apimsg.Errorf("非法的对象名")
+	}
+	if engineFamily(conn.Engine) == familyMongo {
+		return mongoObjectSource(conn, scope, typ, name) // 集合信息与索引(mongo_browse.go)
 	}
 	if typ == "table" && scope == "" {
 		// 不带 schema 的表名(导出的单表查询):按连接执行时会落到的 schema 找(#150)。

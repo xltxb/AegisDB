@@ -121,6 +121,11 @@ func sensitiveMaskTargets(sql string, cols []string, ix *sensitiveIndex) map[int
 	// 反引号内容至多让一个不存在的表名被当真,而那个方向是多打码 —— 与本函数开头写的
 	// "宁可多打"一致。
 	tables := referencedTables(blankStringLiterals(stripped))
+	// MongoDB 的集合名常写在字符串里(getCollection('t')、$lookup 的 from):解析得了就把集合名与
+	// 参数里的字符串都算上,多算的方向是多打码。
+	for t := range mongoReferencedNames(sql) {
+		tables[t] = true
+	}
 
 	// 生效的规则字段先建成查找表,下面两步都是查表,不随规则条数变慢(见 sensitive_index.go)
 	active := ix.active(tables)
@@ -524,6 +529,22 @@ func currentSensitiveRules() []SensitiveRule {
 // 脱敏工作,这一点是这个设计的全部意义。
 func maskResultSet(sql string, cols []string, data [][]string) []string {
 	targets, styleOf, names := maskPlanFor(sql, cols)
+	// MongoDB:字段路径引用、嵌套在文档里的敏感字段(mongo_mask.go)
+	if extra := mongoMaskPlan(sql, cols, data, currentSensitiveRules()); len(extra) > 0 {
+		if styleOf == nil {
+			styleOf = map[int]string{}
+		}
+		for i, st := range extra {
+			styleOf[i] = stricterStyle(styleOf[i], st)
+		}
+		targets, names = nil, nil
+		for i := range cols {
+			if _, ok := styleOf[i]; ok {
+				targets = append(targets, i)
+				names = append(names, cols[i])
+			}
+		}
+	}
 	if len(targets) == 0 {
 		return nil
 	}

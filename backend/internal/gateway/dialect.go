@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"regexp"
 	"strings"
 
 	"aegisdb/pkg/sqlutil"
@@ -84,13 +83,6 @@ type mongoDialect struct{}
 
 func (mongoDialect) Name() string { return "mongo" }
 
-// mongoMethodRe finds every `.method(` in a command chain, plus the bare shell
-// verbs (`use`, `show`).
-var (
-	mongoMethodRe = regexp.MustCompile(`\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
-	mongoShellRe  = regexp.MustCompile(`^\s*(use|show)\b`)
-)
-
 // mongoCapability maps a method to a capability dimension. Anything absent is
 // deliberately NOT a read — see Capability.
 var mongoCapability = map[string]string{
@@ -123,6 +115,16 @@ var mongoCapability = map[string]string{
 	"GETCOLLECTION": "select", "GETSIBLINGDB": "select", "GETDB": "select",
 	"LIMIT": "select", "SKIP": "select", "SORT": "select", "PRETTY": "select",
 	"TOARRAY": "select", "HINT": "select", "PROJECT": "select",
+	"PROJECTION": "select", "BATCHSIZE": "select", "MAXTIMEMS": "select", "COMMENT": "select",
+	"ALLOWDISKUSE": "select", "COLLATION": "select", "GETNAME": "select",
+	// 数据库命令里的只读诊断(runCommand,#257)
+	"BUILDINFO": "select", "PING": "select", "HELLO": "select", "ISMASTER": "select", "SERVERSTATUS": "select",
+	"CONNECTIONSTATUS": "select", "HOSTINFO": "select", "USERSINFO": "select", "ROLESINFO": "select",
+	// 把聚合结果写进集合($out / $merge)、停别人的操作、服务器端 JavaScript 的 mapReduce
+	"AGGREGATE OUT": "write", "KILLOP": "write", "KILLCURSORS": "write", "MAPREDUCE": "write",
+	"COLLMOD":    "ddl",
+	"UPDATEROLE": "grant", "REVOKEPRIVILEGESFROMROLE": "grant", "GRANTROLESTOROLE": "grant", "REVOKEROLESFROMROLE": "grant",
+	"DROPALLUSERSFROMDATABASE": "grant", "DROPALLROLESFROMDATABASE": "grant",
 }
 
 // mongoRank orders capabilities by how much gating they demand, so a chain is
@@ -130,29 +132,13 @@ var mongoCapability = map[string]string{
 // `db.getCollection("orders").drop()` opens with a lookup helper.
 var mongoRank = map[string]int{"select": 0, "write": 1, "grant": 2, "ddl": 3}
 
+// Verb 看解析结果(mongo_parse.go):解析不了的命令读不出动词(最严)。一条调用链按最严的一环。
 func (m mongoDialect) Verb(cmd string) string {
-	if sh := mongoShellRe.FindStringSubmatch(cmd); sh != nil {
-		return strings.ToUpper(sh[1])
-	}
-	methods := mongoMethodRe.FindAllStringSubmatch(cmd, -1)
-	if len(methods) == 0 {
+	c, err := mongoParse(cmd)
+	if err != nil {
 		return ""
 	}
-	best, bestRank := "", -1
-	for _, mm := range methods {
-		v := strings.ToUpper(mm[1])
-		r, known := mongoRank[mongoCapability[v]]
-		if !known {
-			// An unrecognised method outranks everything: it cannot be shown to be
-			// safe, and this dialect exists precisely so unknown operations are not
-			// assumed harmless.
-			return v
-		}
-		if r > bestRank {
-			best, bestRank = v, r
-		}
-	}
-	return best
+	return mongoVerbOf(c)
 }
 
 func (mongoDialect) Capability(verb string) string {
@@ -172,61 +158,73 @@ func (m mongoDialect) IsRead(cmd string) bool {
 	return m.Capability(v) == "select"
 }
 
-// mongoMultiWriteRe matches the multi-document write methods together with their
-// first argument, so the filter can be inspected.
-var mongoMultiWriteRe = regexp.MustCompile(`(?i)\.\s*(deleteMany|updateMany|remove|delete)\s*\(([^,)]*)`)
-
+// UnscopedMutation:无条件的多文档写(deleteMany({})、updateMany({}, …)、runCommand 里 q 为空的多文档写),
+// 相当于不带 WHERE 的 DELETE / UPDATE(mongo_judge.go)。
 func (mongoDialect) UnscopedMutation(cmd string) bool {
-	mm := mongoMultiWriteRe.FindStringSubmatch(cmd)
-	if mm == nil {
-		return false
-	}
-	// An absent or empty filter matches every document — the Mongo equivalent of
-	// a DELETE with no WHERE clause.
-	filter := strings.TrimSpace(mm[2])
-	filter = strings.TrimSpace(strings.Trim(filter, "{}"))
-	return filter == ""
+	c, err := mongoParse(cmd)
+	return err == nil && mongoUnscoped(c)
 }
 
-// mongoDialect.Split separates pasted commands on top-level `;` and newlines,
-// ignoring separators inside strings, documents and arrays.
+// mongoDialect.Split 把粘贴的多条命令按顶层的 `;` 与换行分开;字符串、注释、括号里的不算。下一行以 `.`
+// 开头(mongosh 常见的链式换行写法)时接着上一条。
 func (mongoDialect) Split(cmd string) []string {
 	var out []string
 	var b strings.Builder
 	depth := 0
-	var quote byte
 	flush := func() {
 		if s := strings.TrimSpace(b.String()); s != "" {
 			out = append(out, s)
 		}
 		b.Reset()
 	}
+	// continues:换行之后下一个有效字符是 `.`,或这一行以 `.` / `,` 结尾
+	continues := func(i int) bool {
+		if t := strings.TrimRight(b.String(), " \t\r"); strings.HasSuffix(t, ".") || strings.HasSuffix(t, ",") {
+			return true
+		}
+		rest := strings.TrimLeft(cmd[i+1:], " \t\r\n")
+		return strings.HasPrefix(rest, ".")
+	}
 	for i := 0; i < len(cmd); i++ {
 		c := cmd[i]
-		if quote != 0 {
-			b.WriteByte(c)
-			if c == '\\' && i+1 < len(cmd) { // escaped char inside a string
-				i++
-				b.WriteByte(cmd[i])
-			} else if c == quote {
-				quote = 0
+		switch {
+		case c == '\'' || c == '"' || c == '`':
+			j := i + 1
+			for j < len(cmd) && cmd[j] != c && cmd[j] != '\n' {
+				if cmd[j] == '\\' {
+					j++
+				}
+				j++
 			}
-			continue
-		}
-		switch c {
-		case '\'', '"', '`':
-			quote = c
-			b.WriteByte(c)
-		case '{', '[', '(':
+			j = min(j+1, len(cmd))
+			b.WriteString(cmd[i:j])
+			i = j - 1
+		case c == '/' && i+1 < len(cmd) && cmd[i+1] == '/':
+			j := strings.IndexByte(cmd[i:], '\n')
+			if j < 0 {
+				j = len(cmd) - i
+			}
+			i += j - 1 // 换行留给下一轮
+		case c == '/' && i+1 < len(cmd) && cmd[i+1] == '*':
+			j := strings.Index(cmd[i+2:], "*/")
+			if j < 0 {
+				i = len(cmd)
+			} else {
+				i += j + 3
+			}
+			b.WriteByte(' ')
+		case c == '{' || c == '[' || c == '(':
 			depth++
 			b.WriteByte(c)
-		case '}', ']', ')':
+		case c == '}' || c == ']' || c == ')':
 			if depth > 0 {
 				depth--
 			}
 			b.WriteByte(c)
-		case ';', '\n':
-			if depth == 0 {
+		case c == ';' && depth == 0:
+			flush()
+		case c == '\n':
+			if depth == 0 && !continues(i) {
 				flush()
 			} else {
 				b.WriteByte(' ')

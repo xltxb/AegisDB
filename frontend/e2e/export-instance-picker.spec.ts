@@ -115,6 +115,9 @@ test.describe('export · searchable instance picker', () => {
 
   test('clicking outside closes the menu without selecting anything', async ({ page }) => {
     await openExportPage(page)
+    // The default instance is filled in once the connection list arrives; read it
+    // only after that, or "before" is the empty placeholder.
+    await expect(control(page)).not.toHaveText('')
     const before = await control(page).textContent()
 
     await control(page).click()

@@ -15,19 +15,15 @@
 // matching the label itself: hand-written regexes drifted (PolarDB for
 // PostgreSQL was "MySQL" to the terminal, a bare "aurora" was not).
 //
-// Deliberately absent: MongoDB, Redis, ClickHouse. They are not reachable over
-// the gateway's database/sql layer, and more importantly the risk engine parses
-// SQL — verb extraction, the high-risk dictionary, the no-WHERE guard and
-// statement splitting are all SQL concepts. Offering a non-SQL engine would put
-// its commands in front of a parser that cannot read them, and an unrecognised
-// verb resolves to the READ capability: `db.orders.drop()` would be judged a
-// harmless read. Supporting them needs its own judgement model, not a dropdown
-// entry.
+// Non-SQL engines need their own judgement model, not just a dropdown entry: the
+// risk engine reads SQL, and an unrecognised verb must never resolve to READ
+// (`db.orders.drop()` judged a harmless read). MongoDB has one (backend
+// gateway/mongo_*.go, ADR 0042); Redis has none and stays absent.
 
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -71,7 +67,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE

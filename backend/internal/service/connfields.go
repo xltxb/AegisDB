@@ -49,6 +49,9 @@ func connHostPort(e engines.Engine, label, raw string, port *int) (string, int, 
 	if raw == "" {
 		return "", 0, invalidf("缺少必填项:%s", engines.FieldHost)
 	}
+	if h, p, ok := mongoMembers(e, raw, port); ok {
+		return h, p, nil
+	}
 	return createHostPort(raw, port, connDefaultPort(e))
 }
 
@@ -64,8 +67,24 @@ func updateHostPort(e engines.Engine, label, raw string) (string, int, error) {
 	if raw == "" {
 		return "", 0, invalidf("缺少必填项:%s", engines.FieldHost)
 	}
+	if h, p, ok := mongoMembers(e, raw, nil); ok {
+		return h, p, nil
+	}
 	h, p := splitHostPort(raw, connDefaultPort(e))
 	return h, p, nil
+}
+
+// mongoMembers:MongoDB 的地址写多个副本集成员(a:27017,b:27017)时原样保存(去掉空白),端口字段只给
+// 没写端口的成员用;拆成 host 与 port 会把最后一个成员的端口当成整个地址的端口。
+func mongoMembers(e engines.Engine, raw string, port *int) (string, int, bool) {
+	if e.Family != engines.FamilyMongo || !strings.Contains(raw, ",") {
+		return "", 0, false
+	}
+	p := connDefaultPort(e)
+	if port != nil && *port > 0 {
+		p = *port
+	}
+	return strings.Join(strings.Fields(raw), ""), p, true
 }
 
 // checkConnColumns 校验 username / password / database:引擎不用的字段不能填,必填的不能空。
@@ -83,6 +102,11 @@ func checkConnColumns(e engines.Engine, label, username, password, database stri
 		}
 		if f.Required && c.key != engines.FieldPassword && strings.TrimSpace(c.v) == "" {
 			return invalidf("缺少必填项:%s", c.key)
+		}
+	}
+	if e.ID == engines.MongoDB {
+		if err := gateway.CheckMongoDatabase(strings.TrimSpace(database)); err != nil {
+			return asInputError(err)
 		}
 	}
 	if e.ID == engines.Databricks {
@@ -123,6 +147,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 	if e.ID == engines.Databricks {
 		// HTTP 路径的写法(gateway.CheckDatabricksOptions)
 		if err := gateway.CheckDatabricksOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
+	if e.ID == engines.MongoDB {
+		// 认证库、副本集名、tls 的写法(gateway.CheckMongoOptions)
+		if err := gateway.CheckMongoOptions(out); err != nil {
 			return nil, asInputError(err)
 		}
 	}

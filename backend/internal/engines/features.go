@@ -105,6 +105,10 @@ var databricksFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
 }
 
+// mongoFeatures:MongoDB(ADR 0042)。不声明的:执行计划与语法预检(它们按 SQL 的 EXPLAIN 走;Mongo 的
+// .explain() 是一条普通的读命令)、导出、业务查询与执行窗口、结构对比、在线变更、SQL 审核(审核规则是 SQL 的)。
+var mongoFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

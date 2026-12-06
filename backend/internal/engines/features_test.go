@@ -121,6 +121,20 @@ func TestFeatures_Databricks(t *testing.T) {
 	}
 }
 
+// MongoDB(ADR 0042):执行、取消、库表浏览、只读执行;别的都按 SQL 走,不声明。
+func TestFeatures_Mongo(t *testing.T) {
+	e, _ := ByID(MongoDB)
+	for _, f := range AllFeatures {
+		want := slices.Contains([]Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}, f)
+		if e.Supports(f) != want {
+			t.Errorf("mongodb supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() || e.DefaultPort != 27017 || e.CredentialKey() != FieldHost {
+		t.Error("mongodb should be drivable and offered, on 27017, real once it has a host")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {
@@ -133,10 +147,7 @@ func TestFeatures_Declared(t *testing.T) {
 			t.Errorf("%s declares features without exec", e.ID)
 		}
 	}
-	// MongoDB 没有驱动,也不读 SQL:什么都不声明。认不出的引擎同样。
-	if m, _ := ByID(MongoDB); len(m.Features) != 0 {
-		t.Errorf("mongodb declares %v", m.Features)
-	}
+	// 认不出的引擎什么都不声明。
 	if Supports("Redis 7", FeatExec) || Supports("", FeatExec) {
 		t.Error("an unrecognised engine supports nothing")
 	}

@@ -558,6 +558,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := bqExecUnits(sql)
 		return u, u
 	}
+	if engineFamily(engine) == familyMongo { // 一条命令一个单元;判定与下发同一份(dialect.go)
+		u := mongoDialect{}.Split(sql)
+		return u, u
+	}
 	if isDatabricks(engine) { // 复合语句整段一个单元,否则逐条(databricks_split.go)
 		u := dbxExecUnits(sql)
 		return u, u
