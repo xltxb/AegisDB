@@ -37,8 +37,8 @@ const defaultSchema = (e: string, db: string) =>
   engineFamily(e) === 'trino'
     ? db.split('.')[1] ?? 'default'
     : ({ mssql: 'dbo', snowflake: 'PUBLIC', spanner: '' } as Record<string, string>)[engineFamily(e)] ?? 'public'
-// Hive 与 MySQL 一样是"库 → 表",限定名是库;反引号标识符
-const isMySQL = (e: string) => ['mysql', 'hive'].includes(engineFamily(e))
+// Hive、BigQuery 与 MySQL 一样是"库 → 表"(BigQuery 的库是数据集),限定名是库;反引号标识符
+const isMySQL = (e: string) => ['mysql', 'hive', 'bigquery'].includes(engineFamily(e))
 
 const names = (xs: { name: string }[] | undefined) => (xs || []).map((t) => t.name)
 

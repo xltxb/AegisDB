@@ -48,6 +48,9 @@ var bqTestEndpoint string
 
 // CheckBigQueryOptions:连接参数里 location 与 maxBilledGiB 的写法(保存连接时检查)。
 func CheckBigQueryOptions(opts map[string]string) error {
+	if p := strings.TrimSpace(opts["project"]); p != "" && !bqProjectRe.MatchString(p) {
+		return apimsg.Errorf("project 不是 Google Cloud 项目 ID 的写法:%q", p)
+	}
 	if l := strings.TrimSpace(opts["location"]); l != "" && !bqLocationRe.MatchString(l) {
 		return apimsg.Errorf("location 不是 BigQuery 区域的写法:%q", l)
 	}

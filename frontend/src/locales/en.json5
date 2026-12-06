@@ -800,6 +800,7 @@
     trinoHighRisk: 'Trino high-risk operation {op} (reaches outside the query: external storage locations, statements passed through to a data source, adding or removing catalogs) · needs approval',
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
+    bigqueryHighRisk: 'BigQuery high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading storage outside it, connecting a remote function or model, buying capacity, changing project settings) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1148,6 +1149,7 @@
   metaSectionIndexes: 'Indexes:',
   metaHelpX: 'toggle expanded display', metaExpandOn: '· Expanded display is on', metaExpandOff: '· Expanded display is off',
   termUnknownCmd: '· Unknown command {bs}{cmd}, type {bs}? for help',
+  termNoDatasets: '· No datasets found',
   termCancelled: '· Cancelled, not executed',
   termTruncated: ' · truncated, first {n}',
   termMoreHint: '· Showing rows 1–{shown} of {total} · type \\more for the next batch (results kept 10 minutes)', termMoreTotalPlus: '{n}+', termMoreNone: '· Nothing more to load (run a query first)', termMoreDone: '· All {n} rows loaded', termMoreDoneBeyond: '· {n} rows loaded — the most read at once; use Data export for the rest', termMoreExpired: '· These results have expired; run the query again', gridLoadMore: 'Load more',
@@ -1483,6 +1485,7 @@
   // Engine-specific connection parameters and credentials (ADR 0026): keys match the catalogue's field keys (ef_<key>)
   ef_account: 'Account', ef_warehouse: 'Warehouse', ef_role: 'Role',
   ef_project: 'Project ID', ef_instance: 'Instance ID', ef_region: 'Region', ef_endpoint: 'Custom endpoint (optional)',
+  ef_location: 'Location (optional)', ef_maxBilledGiB: 'Max GiB scanned per query (maxBilledGiB, default 100)',
   ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP path', ef_credentials: 'Service account key (JSON)',
   ef_secretAccessKey: 'Secret Access Key', ef_token: 'Access token',
   connSecretKeep: 'Leave blank to keep (re-enter if the address or engine changes)',
@@ -1718,6 +1721,12 @@
     m5a67c2af: 'The API credential is disabled',
     // API 凭据无效
     m8c418900: 'Invalid API credential',
+    // BigQuery 一次只能执行一条语句(或一整段脚本)
+    md5cddf4d: 'BigQuery runs one statement (or one whole script) at a time',
+    // BigQuery 不支持经驱动开事务:把 BEGIN … COMMIT 写在同一段脚本里
+    mb05ef21a: 'BigQuery does not support opening a transaction through the driver: put BEGIN … COMMIT in the same script',
+    // BigQuery 连接参数不完整
+    mf0d68402: 'The BigQuery connection parameters are incomplete',
     // Bot Token 或代理地址的格式不对,请重新填写
     m2271f1c0: 'The Bot Token or the proxy URL is malformed. Enter it again',
     // CSRF 校验失败,请刷新页面后重试
@@ -1734,6 +1743,8 @@
     m9ce8330b: 'DWS does not support custom external functions (C / Java UDF)',
     // DWS 不支持触发器
     mea62503b: 'DWS does not support triggers',
+    // EXPLAIN 后面要跟一条语句
+    md0345132: 'EXPLAIN must be followed by a statement',
     // GRANT ALL 授权范围过大,应按最小权限逐项授予
     m2856344b: 'GRANT ALL is too broad; grant privileges individually following least privilege',
     // Hive 一次只能执行一条语句
@@ -1830,6 +1841,16 @@
     m1114f13f: 'WITH RECURSIVE cannot be pushed down in distributed execution and degrades to single-node computation',
     // action 只能是 approve 或 reject
     md1235765: 'action must be approve or reject',
+    // bigquery: 不支持查询参数
+    mcfd9b677: 'bigquery: query parameters are not supported',
+    // bigquery: 不支持预备语句
+    mb0284fb5: 'bigquery: prepared statements are not supported',
+    // bigquery: 只读执行只能是查询
+    m621fcce2: 'bigquery: read-only execution can only run queries',
+    // bigquery: 没有自增 ID
+    mfb6736ad: 'bigquery: there is no auto-increment ID',
+    // bigquery: 这个作业不报影响行数
+    m5d2e50d4: 'bigquery: this job does not report affected rows',
     // binlog 中积压的本表变更超过 %d 行仍未重放(迁移暂停或限流过久),为免耗尽网关内存,迁移中止
     m8696b593: 'More than {0} row changes to this table are waiting in the binlog unreplayed (the migration was paused or throttled too long); aborting the migration to avoid exhausting gateway memory',
     // binlog 位点 %s: %w
@@ -1894,8 +1915,14 @@
     m47fef3c4: 'instanceId is required',
     // level 只能是 ok / warning / critical,实际 %q
     m5b0aa464: 'level must be ok / warning / critical; got {0}',
+    // location 不是 BigQuery 区域的写法:%q
+    m13d82720: 'location is not a BigQuery location: {0}',
+    // maxBilledGiB 必须是 1 到 9999999 之间的整数
+    m9b20d40b: 'maxBilledGiB must be an integer from 1 to 9999999',
     // maxRows 不能超过全局上限 %d(0 或不填表示用默认值 %d)
     mc3457c12: 'maxRows cannot exceed the global limit {0} (0 or empty means the default {1})',
+    // project 不是 Google Cloud 项目 ID 的写法:%q
+    m3fce159c: 'project is not a Google Cloud project ID: {0}',
     // scopes 不能为空数组:凭据至少要有一个权限范围;不修改请省略该字段
     m4ce884d8: 'scopes cannot be an empty array: a credential needs at least one scope; omit the field to leave it unchanged',
     // score 须在 0-100,实际 %d
@@ -3458,6 +3485,8 @@
     m5d697118: 'The project name is too long ({0} characters, limit {1})',
     // 预判失败:%s
     me0dbbbff: 'Pre-check failed: {0}',
+    // 预计扫描 %s,超出这个连接的单次上限 %s(连接参数 maxBilledGiB)
+    mb446c899: 'Estimated scan {0} exceeds this connection\'s per-query limit {1} (connection parameter maxBilledGiB)',
     // 驳回失败
     macfb77de: 'Reject failed',
     // 验证码错误,请重试

@@ -53,6 +53,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isTR = engineFamily(engine) === 'trino'
   const isHive = engineFamily(engine) === 'hive'
   const isSP = engineFamily(engine) === 'spanner'
+  const isBQ = engineFamily(engine) === 'bigquery'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -199,6 +200,24 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
         if (!arg) return q(
           `SELECT TABLE_SCHEMA AS \`Schema\`, TABLE_NAME AS \`Name\`, TABLE_TYPE AS \`Type\` FROM INFORMATION_SCHEMA.TABLES ` +
           `WHERE TABLE_SCHEMA ${notSys} ORDER BY 1,2`)
+        return describeSql(engine, arg)
+    }
+    return null
+  }
+
+  if (isBQ) {
+    // BigQuery:库是数据集。INFORMATION_SCHEMA 不限定时是当前数据集的(作业带默认数据集);
+    // 列数据集要按区域限定,而区域连接上未必写了 —— \l 与 \dn 在终端本地列(见 sessionController)。
+    const tables = (types: string) =>
+      `SELECT table_name AS \`Name\`, table_type AS \`Type\` FROM INFORMATION_SCHEMA.TABLES WHERE table_type IN (${types}) ORDER BY 1`
+    switch (verb) {
+      case 'dt': return q(tables(`'BASE TABLE', 'EXTERNAL', 'SNAPSHOT', 'CLONE'`))
+      case 'dv': return q(tables(`'VIEW', 'MATERIALIZED VIEW'`))
+      case 'di': return q('SELECT index_name AS `Name`, table_name AS `Table`, index_status AS `Status` FROM INFORMATION_SCHEMA.SEARCH_INDEXES ORDER BY 1')
+      case 'df': return q('SELECT routine_name AS `Name`, routine_type AS `Type`, data_type AS `Result` FROM INFORMATION_SCHEMA.ROUTINES ORDER BY 1')
+      case 'conninfo': return q('SELECT @@project_id AS `Project`, @@dataset_id AS `Dataset`, SESSION_USER() AS `User`')
+      case 'd':
+        if (!arg) return q('SELECT table_name AS `Name`, table_type AS `Type` FROM INFORMATION_SCHEMA.TABLES ORDER BY 1')
         return describeSql(engine, arg)
     }
     return null
@@ -381,6 +400,17 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
         `SELECT COLUMN_NAME AS \`Column\`, SPANNER_TYPE AS \`Type\`, IS_NULLABLE AS \`Nullable\`, ` +
         `COLUMN_DEFAULT AS \`Default\` FROM INFORMATION_SCHEMA.COLUMNS ` +
         `WHERE LOWER(TABLE_NAME) = '${name.toLowerCase()}' AND LOWER(TABLE_SCHEMA) = '${owner.toLowerCase()}' ORDER BY ORDINAL_POSITION`,
+      emptyNotice: notFound(arg),
+    }
+  }
+
+  if (engineFamily(engine) === 'bigquery') {
+    // 带数据集(ds.t)时查那个数据集的 INFORMATION_SCHEMA;名字区分大小写
+    const from = owner ? `\`${owner}\`.INFORMATION_SCHEMA.COLUMNS` : 'INFORMATION_SCHEMA.COLUMNS'
+    return {
+      sql:
+        `SELECT column_name AS \`Column\`, data_type AS \`Type\`, is_nullable AS \`Nullable\`, ` +
+        `column_default AS \`Default\` FROM ${from} WHERE table_name = '${name}' ORDER BY ordinal_position`,
       emptyNotice: notFound(arg),
     }
   }
