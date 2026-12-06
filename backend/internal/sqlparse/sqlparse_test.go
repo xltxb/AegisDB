@@ -1,6 +1,7 @@
 package sqlparse
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -297,4 +298,38 @@ func BenchmarkParse(b *testing.B) {
 			}
 		})
 	}
+}
+
+// 并发时每个调用方拿到的是自己那条语句:TiDB 解析器放回池子前必须读完结果,否则会读到别的请求的语句。
+// 语句各不相同,所以不开 -race 也能看出串了。
+func TestConcurrent_ResultsDoNotCrossCallers(t *testing.T) {
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 300; j++ {
+				table, verb, sql := fmt.Sprintf("t_%d_%d", i, j), "DELETE", ""
+				if j%2 == 0 {
+					verb = "SELECT"
+					sql = "SELECT a FROM " + table + " WHERE id = 1; SELECT b FROM " + table
+				} else {
+					sql = "DELETE FROM " + table + "; DELETE FROM " + table + " WHERE id = 2"
+				}
+				for _, d := range []string{DialectMySQL, DialectTiDB, DialectOracle} {
+					st := Parse(d, sql).Statements
+					if len(st) != 2 {
+						t.Errorf("%s %q: %+v", d, sql, st)
+						continue
+					}
+					for _, s := range st {
+						if s.Verb != verb || len(s.Tables) != 1 || !strings.EqualFold(s.Tables[0].Name, table) {
+							t.Errorf("%s %q: got %+v", d, sql, s)
+						}
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
