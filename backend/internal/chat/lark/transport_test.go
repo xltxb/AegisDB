@@ -3,6 +3,9 @@ package lark
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,7 +57,12 @@ type fakeLark struct {
 	conns     chan *websocket.Conn
 }
 
-func newFake(t *testing.T) *fakeLark {
+func newFake(t *testing.T) *fakeLark { return newFakeOn(t, httptest.NewServer) }
+
+// newFakeTLS 是走 https / wss 的假飞书;用 f.transport() 建的渠道信任它的证书。
+func newFakeTLS(t *testing.T) *fakeLark { return newFakeOn(t, httptest.NewTLSServer) }
+
+func newFakeOn(t *testing.T, serve func(http.Handler) *httptest.Server) *fakeLark {
 	f := &fakeLark{t: t, ping: 120, conns: make(chan *websocket.Conn, 4)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +101,7 @@ func newFake(t *testing.T) *fakeLark {
 		}
 		f.conns <- c
 	})
-	f.Server = httptest.NewServer(mux)
+	f.Server = serve(mux)
 	t.Cleanup(f.Close)
 	return f
 }
@@ -118,7 +127,14 @@ func (f *fakeLark) calls() []apiReq {
 }
 
 func (f *fakeLark) transport(opts ...Option) *Transport {
-	return New("feishu", testApp, testSecret, append([]Option{WithBaseURL(f.URL)}, opts...)...)
+	tr := New("feishu", testApp, testSecret, append([]Option{WithBaseURL(f.URL)}, opts...)...)
+	if f.TLS != nil {
+		pool := x509.NewCertPool()
+		pool.AddCert(f.Certificate())
+		tr.rootCAs = pool
+		tr.http.Transport.(hostGuard).next.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: pool}
+	}
+	return tr
 }
 
 func code(n int, msg string) func(http.ResponseWriter, apiReq) {
@@ -793,16 +809,21 @@ func TestRun_FailuresCarryNoSecrets(t *testing.T) {
 			}
 		})
 	}
-	t.Run("断开的原因", func(t *testing.T) {
-		f := newFake(t)
-		s := start(t, f, f.transport(), &fakeHandler{})
-		_ = s.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(4000, "bye "+testSecret+" "+testTicket))
-		err := <-s.done
-		if err == nil || !strings.Contains(err.Error(), "bye") {
-			t.Errorf("err = %v", err)
-		}
-		noSecrets(t, "错误", err.Error())
-	})
+	// 对端关的连接报对端给的码与原因,不论 SDK 先收到哪个错误:心跳之类同时在写的会失败成「close sent」。
+	for name, fake := range map[string]func(*testing.T) *fakeLark{"断开的原因": newFake, "断开的原因(wss)": newFakeTLS} {
+		t.Run(name, func(t *testing.T) {
+			f := fake(t)
+			s := start(t, f, f.transport(), &fakeHandler{})
+			_ = s.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(4000, "bye "+testSecret+" "+testTicket))
+			err := <-s.done
+			if err == nil || !strings.Contains(err.Error(), "close 4000") || !strings.Contains(err.Error(), "bye") {
+				t.Errorf("err = %v", err)
+			}
+			for ; err != nil; err = errors.Unwrap(err) {
+				noSecrets(t, "错误", fmt.Sprintf("%v %+v", err, err))
+			}
+		})
+	}
 	noSecrets(t, "日志", logs.String())
 	if !strings.Contains(logs.String(), "level=WARN") || strings.Contains(logs.String(), "level=INFO") || strings.Contains(logs.String(), "level=ERROR") {
 		t.Errorf("SDK 的日志应在 Warn:%s", logs.String())
@@ -1246,4 +1267,65 @@ func TestRun_PanicDoesNotPoisonClient(t *testing.T) {
 	tr.http.Transport = good
 	s := start(t, f, tr, &fakeHandler{})
 	eventually(t, "连上", func() bool { return strings.Join(s.states(), ",") == "connecting,connected" })
+}
+
+func TestCloseSniffer(t *testing.T) {
+	const ok = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n"
+	frame := func(op byte, masked bool, payload []byte) []byte {
+		b := []byte{0x80 | op}
+		mask := byte(0)
+		if masked {
+			mask = 0x80
+		}
+		switch n := len(payload); {
+		case n < 126:
+			b = append(b, mask|byte(n))
+		case n <= 0xffff:
+			b = append(b, mask|126)
+			b = binary.BigEndian.AppendUint16(b, uint16(n))
+		default:
+			b = append(b, mask|127)
+			b = binary.BigEndian.AppendUint64(b, uint64(n))
+		}
+		if masked {
+			b = append(b, 0, 0, 0, 0) // 全零的掩码,负载不变
+		}
+		return append(b, payload...)
+	}
+	closing := frame(websocket.CloseMessage, false, websocket.FormatCloseMessage(4001, "bye"))
+	big := bytes.Repeat([]byte{0x88}, 70000) // 负载里全是像关闭帧头的字节
+	cases := []struct {
+		name string
+		in   []byte
+		want *websocket.CloseError
+	}{
+		{"关闭帧", slices.Concat([]byte(ok), closing), &websocket.CloseError{Code: 4001, Text: "bye"}},
+		{"先跳过别的帧", slices.Concat([]byte(ok), frame(websocket.BinaryMessage, false, []byte{0x88, 0x02, 0x0f, 0xa1}),
+			frame(websocket.BinaryMessage, false, bytes.Repeat([]byte{0x88}, 300)), frame(websocket.BinaryMessage, false, big), closing),
+			&websocket.CloseError{Code: 4001, Text: "bye"}},
+		{"空的关闭帧", slices.Concat([]byte(ok), frame(websocket.CloseMessage, false, nil)), &websocket.CloseError{Code: websocket.CloseNoStatusReceived}},
+		{"关闭帧在应答头里", []byte("HTTP/1.1 101 OK\r\nX: \x88\x05\x0f\xa1bye\r\n\r\n"), nil},
+		{"不是 101", slices.Concat([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"), closing), nil},
+		{"带掩码", slices.Concat([]byte(ok), frame(websocket.CloseMessage, true, websocket.FormatCloseMessage(4001, "bye"))), nil},
+		{"关闭帧过长", slices.Concat([]byte(ok), frame(websocket.CloseMessage, false, bytes.Repeat([]byte("x"), 200))), nil},
+		{"没读完", slices.Concat([]byte(ok), closing[:len(closing)-1]), nil},
+	}
+	for _, c := range cases {
+		for _, step := range []int{1, 3, 7, len(c.in)} { // 一次读到多少都一样
+			var got *websocket.CloseError
+			n := 0
+			s := closeSniffer{found: func(e *websocket.CloseError) { got = e; n++ }}
+			for in := c.in; len(in) > 0; {
+				k := min(step, len(in))
+				s.feed(in[:k])
+				in = in[k:]
+			}
+			if c.want != nil {
+				s.feed(frame(websocket.CloseMessage, false, websocket.FormatCloseMessage(4002, "again"))) // 认出一个之后就不再看
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.want) || n > 1 {
+				t.Errorf("%s(每次 %d 字节):got %v ×%d, want %v", c.name, step, got, n, c.want)
+			}
+		}
+	}
 }

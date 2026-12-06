@@ -9,6 +9,9 @@ package lark
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +59,7 @@ type Transport struct {
 	wsSuffix         string // 长连接主机必须以它结尾;空 = 测试地址,只认 base 那个主机
 	lang             func() string
 	http             *http.Client
+	rootCAs          *x509.CertPool // 长连接信任的根证书;nil = 系统的。只有测试会设
 	scrub            *scrubber
 	answerWithin     time.Duration
 
@@ -78,6 +82,8 @@ type running struct {
 	ctx context.Context
 	h   chat.Handler
 	wg  sync.WaitGroup
+
+	peerClose atomic.Pointer[websocket.CloseError] // 对端发来的关闭帧,见 closeSniffer
 }
 
 // Option 调整一个 Transport。
@@ -160,6 +166,11 @@ func (t *Transport) Run(ctx context.Context, h chat.Handler, onState func(chat.S
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if pc := run.peerClose.Load(); pc != nil {
+		// 对端关的连接就报它给的原因。SDK 只留第一个错误:收到关闭帧时 gorilla 先回一个关闭帧,同时在写的
+		// 心跳或应答就会失败成「close sent」,抢在读到的 CloseError 前面,原因就丢了。
+		err = pc
+	}
 	if err == nil {
 		err = errors.New("closed")
 	}
@@ -184,8 +195,9 @@ func (t *Transport) wsClient() *larkws.Client {
 			larkws.WithLogger(sdkLog{t.scrub}),
 			larkws.WithHttpClient(bootstrap{t}),
 			larkws.WithWebSocketDialer(&websocket.Dialer{
-				HandshakeTimeout: apiTimeout,
-				NetDialContext:   t.dialWS,
+				HandshakeTimeout:  apiTimeout,
+				NetDialContext:    t.dialWS,
+				NetDialTLSContext: t.dialWSS,
 			}),
 			larkws.WithEventHandler(t.events))
 	}
@@ -198,8 +210,35 @@ func (t *Transport) dropClient() {
 	t.client = nil
 }
 
-// dialWS 建长连接的 TCP 连接,Run 的 ctx 一取消就关掉它:gorilla 在握手途中不看 ctx,取消要干等到握手超时。
+// dialWS 建 ws:// 的连接,dialWSS 建 wss:// 的:TLS 由这里做,不交给 gorilla,好在明文上看对端的关闭帧
+// (见 closeSniffer)。没有配代理,gorilla 拿到的就是这条连接本身。
 func (t *Transport) dialWS(ctx context.Context, network, addr string) (net.Conn, error) {
+	c, err := t.dialTCP(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	return newSniffConn(c, t.cur.Load()), nil
+}
+
+func (t *Transport) dialWSS(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	c, err := t.dialTCP(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	tc := tls.Client(c, &tls.Config{ServerName: host, RootCAs: t.rootCAs})
+	if err := tc.HandshakeContext(ctx); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return newSniffConn(tc, t.cur.Load()), nil
+}
+
+// dialTCP 建 TCP 连接,Run 的 ctx 一取消就关掉它:gorilla 在握手途中不看 ctx,取消要干等到握手超时。
+func (t *Transport) dialTCP(ctx context.Context, network, addr string) (net.Conn, error) {
 	c, err := (&net.Dialer{Timeout: apiTimeout}).DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
@@ -216,6 +255,123 @@ type cancelConn struct {
 func (c *cancelConn) Close() error {
 	c.stop()
 	return c.Conn.Close()
+}
+
+// sniffConn 把读到的字节过一遍 closeSniffer,对端的关闭帧记到这次 Run 上。
+type sniffConn struct {
+	net.Conn
+	sniff closeSniffer
+}
+
+func newSniffConn(c net.Conn, run *running) *sniffConn {
+	return &sniffConn{Conn: c, sniff: closeSniffer{found: func(e *websocket.CloseError) { run.peerClose.CompareAndSwap(nil, e) }}}
+}
+
+func (c *sniffConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.sniff.feed(p[:n])
+	return n, err
+}
+
+// closeSniffer 从读到的原始字节里认出对端的关闭帧。连接归 SDK,拿不到 *websocket.Conn 去设关闭回调,只能在
+// 底下的 net.Conn 上看。只看:跳过握手应答(不是 101 就不看了),逐帧跳过负载,遇到关闭帧记下码与原因。
+// 看不懂(服务端的帧带掩码、关闭帧过长)就停下,不影响连接本身——gorilla 自己会报错。只由读的协程调用。
+type closeSniffer struct {
+	found func(*websocket.CloseError)
+
+	status  []byte // 应答的开头,用来认 101
+	crlf    int    // 已对上 "\r\n\r\n" 的几个字节;4 = 应答头读完了
+	head    []byte // 正在攒的帧头
+	left    uint64 // 当前帧还没过去的负载
+	closing []byte // 关闭帧的负载;非 nil = 当前帧是关闭帧
+	done    bool
+}
+
+const switching = "HTTP/1.1 101"
+
+func (s *closeSniffer) feed(p []byte) {
+	for len(p) > 0 && !s.done {
+		switch {
+		case s.crlf < 4:
+			b := p[0]
+			p = p[1:]
+			if len(s.status) < len(switching) {
+				if s.status = append(s.status, b); !strings.HasPrefix(switching, string(s.status)) {
+					s.done = true
+				}
+			}
+			switch {
+			case b == "\r\n\r\n"[s.crlf]:
+				s.crlf++
+			case b == '\r':
+				s.crlf = 1
+			default:
+				s.crlf = 0
+			}
+		case s.left > 0:
+			n := int(min(s.left, uint64(len(p))))
+			if s.closing != nil {
+				s.closing = append(s.closing, p[:n]...)
+			}
+			p, s.left = p[n:], s.left-uint64(n)
+			if s.left == 0 && s.closing != nil {
+				s.report()
+			}
+		default:
+			s.head = append(s.head, p[0])
+			p = p[1:]
+			s.frame()
+		}
+	}
+}
+
+// frame 在帧头攒够时读出负载长度。
+func (s *closeSniffer) frame() {
+	if len(s.head) < 2 {
+		return
+	}
+	need, size := 2, uint64(s.head[1]&0x7f)
+	switch size {
+	case 126:
+		need += 2
+	case 127:
+		need += 8
+	}
+	if s.head[1]&0x80 != 0 { // 服务端发的帧不许带掩码
+		s.done = true
+		return
+	}
+	if len(s.head) < need {
+		return
+	}
+	switch need {
+	case 4:
+		size = uint64(binary.BigEndian.Uint16(s.head[2:]))
+	case 10:
+		size = binary.BigEndian.Uint64(s.head[2:])
+	}
+	isClose := s.head[0]&0x0f == websocket.CloseMessage
+	s.head, s.left = s.head[:0], size
+	if !isClose {
+		return
+	}
+	if size > 125 {
+		s.done = true
+		return
+	}
+	s.closing = make([]byte, 0, size)
+	if size == 0 {
+		s.report()
+	}
+}
+
+func (s *closeSniffer) report() {
+	s.done = true
+	e := &websocket.CloseError{Code: websocket.CloseNoStatusReceived}
+	if len(s.closing) >= 2 {
+		e.Code, e.Text = int(binary.BigEndian.Uint16(s.closing)), string(s.closing[2:])
+	}
+	s.found(e)
 }
 
 // drain 等这次 Run 里还在处理的做完,有上限。
