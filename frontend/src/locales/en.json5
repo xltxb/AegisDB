@@ -793,7 +793,7 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT TABLE, INSERT INTO a file table function) · forbidden',
+    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT TABLE / INTO, CHANGEFEED INTO, INSERT INTO a file table function) · forbidden',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',

@@ -153,6 +153,11 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 		return r
 	}
 	if fam == familyPostgres {
+		if engines.Is(engine, engines.CockroachDB) {
+			if r := bizCockroachCheck(body, grantedDB, instanceDBs); r != nil {
+				return r
+			}
+		}
 		return bizPGCatalog(body, grantedDB)
 	}
 	if fam != familyMySQL && fam != familyOracle {
@@ -292,10 +297,10 @@ func ApplyRowLimit(engine, query string, n int) (string, *model.RuleRef) {
 	return fmt.Sprintf("%s\nLIMIT %d", st, n), nil
 }
 
-// CrossDatabaseChecked 报告 BizReadOnlyCheck 是否对这个引擎做"别的库"检查(MySQL 系、Oracle)。
+// CrossDatabaseChecked 报告 BizReadOnlyCheck 是否对这个引擎做"别的库"检查(MySQL 系、Oracle、CockroachDB)。
 func CrossDatabaseChecked(engine string) bool {
 	f := engineFamily(engine)
-	return f == familyMySQL || f == familyOracle
+	return f == familyMySQL || f == familyOracle || engines.Is(engine, engines.CockroachDB)
 }
 
 // RealDatabaseNames 现查实例上**这个账号看得到的全部库**,给 BizReadOnlyCheck 识别"别的库"用。
@@ -304,7 +309,7 @@ func CrossDatabaseChecked(engine string) bool {
 // 表多了还会被 maxSchemaRows 截断 —— 漏掉的库就不算"别的库",跨库检查对它失效。这里查的是
 // 库本身(MySQL 系 SCHEMATA、Oracle 的 ALL_USERS),账号看不到的库它本来也查不了。
 //
-// PostgreSQL 系不做跨库检查,返回 nil。断连重试的入口 RealDatabaseNames 在 brokenconn.go。
+// PostgreSQL 系不做跨库检查(CockroachDB 除外),返回 nil。断连重试的入口 RealDatabaseNames 在 brokenconn.go。
 func realDatabaseNamesOnce(conn *model.Connection) ([]string, error) {
 	var q string
 	switch engineFamily(conn.Engine) {
@@ -312,6 +317,11 @@ func realDatabaseNamesOnce(conn *model.Connection) ([]string, error) {
 		q = "SELECT schema_name FROM information_schema.schemata"
 	case familyOracle:
 		q = "SELECT username FROM all_users"
+	case familyPostgres:
+		if !engines.Is(conn.Engine, engines.CockroachDB) {
+			return nil, nil
+		}
+		q = "SELECT datname FROM pg_database" // CockroachDB:一条连接能读同集群的别的库
 	default:
 		return nil, nil
 	}

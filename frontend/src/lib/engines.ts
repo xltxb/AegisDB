@@ -101,6 +101,8 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   if (has('dynamo')) return byId('dynamodb')
   if (has('databricks')) return byId('databricks')
   // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认
+  // CockroachDB 走 PostgreSQL 协议;标签里写了 PostgreSQL 也是它
+  if (has('cockroach', 'crdb')) return byId('cockroachdb')
   if (has('postgre', 'dws', 'gauss')) {
     if (has('dws', 'gauss')) return byId('dws')
     if (has('polardb')) return byId('polardb-postgres')

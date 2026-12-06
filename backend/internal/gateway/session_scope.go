@@ -34,6 +34,7 @@ var (
 	//   GLOBAL / PERSIST / PERSIST_ONLY  MySQL:改服务器,PERSIST 还会写进配置文件
 	//   PASSWORD                         MySQL:改口令
 	//   ROLE / SESSION AUTHORIZATION     PostgreSQL:换掉当前身份,是提权动作
+	//   CLUSTER SETTING                  CockroachDB:改整个集群的设置
 	//
 	// 这条正则曾经有两个洞,都是"只看语句开头的第一个赋值"造成的:
 	//
@@ -47,7 +48,7 @@ var (
 	// 宁可多认:一条 SET @x = 'GLOBAL' 会被判成逃逸,于是走原来的判定(按写处理)。
 	// 多拦一条无害的会话设置,好过放过一条改服务器的语句。
 	setEscapesSessionRe = regexp.MustCompile(
-		`(?is)(^\s*SET\s+|[\s,(])(GLOBAL|PERSIST|PERSIST_ONLY|PASSWORD|ROLE|SESSION\s+AUTHORIZATION)\b` +
+		`(?is)(^\s*SET\s+|[\s,(])(GLOBAL|PERSIST|PERSIST_ONLY|PASSWORD|ROLE|SESSION\s+AUTHORIZATION|CLUSTER\s+SETTING)\b` +
 			`|@@\s*(GLOBAL|PERSIST|PERSIST_ONLY)\s*\.`)
 	// 一条普通的会话设置:SET [SESSION|LOCAL] …
 	setSessionRe = regexp.MustCompile(`(?is)^\s*SET\b`)
