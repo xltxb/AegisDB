@@ -90,6 +90,8 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 		args = []any{qual, table, table}
 	case familyHive:
 		return hiveColumns(conn, qual, table) // DESCRIBE(hive.go)
+	case familyMongo:
+		return mongoColumns(conn, qual, table) // 抽样文档的顶层字段(mongo_browse.go)
 	case familyBigQuery:
 		return bqColumns(conn, qual, table) // 表的元数据(bigquery.go)
 	case familyDatabricks:

@@ -29,9 +29,7 @@ const (
 	FamilyMySQL    Family = "mysql"
 	FamilyPostgres Family = "postgres"
 	FamilyOracle   Family = "oracle"
-	// MongoDB has its own judgement dialect but no driver yet: it resolves to a
-	// family so its commands are judged as Mongo, and the gateway refuses to run
-	// them rather than treating it as unknown.
+	// MongoDB 的 mongosh 常用写法,由网关解析后经 mongo-driver v2 执行(Runner,ADR 0042)。
 	FamilyMongo Family = "mongo"
 	// SQL Server 的 TDS 协议(go-mssqldb,ADR 0034)。
 	FamilyMSSQL Family = "mssql"
@@ -244,7 +242,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo:
 		return true
 	}
 	return false
@@ -312,9 +310,20 @@ var catalogue = []Engine{
 		{Key: "maxBilledGiB", Store: StoreOption, Kind: KindText},
 		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
 	}},
+	// MongoDB(ADR 0042):地址可以是逗号分隔的副本集成员;不需要认证的实例可以不填账号,所以凭据按地址算;
+	// 库字段是默认库;authSource 是认证库(默认 admin),tls 填 true 走 TLS,replicaSet 是副本集名
+	{ID: MongoDB, Label: "MongoDB", Family: FamilyMongo, Features: mongoFeatures, Review: ReviewGeneric, DefaultPort: 27017, Credential: FieldHost, Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: FieldUsername, Store: StoreColumn, Kind: KindText},
+		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
+		{Key: "authSource", Store: StoreOption, Kind: KindText},
+		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
+		{Key: "replicaSet", Store: StoreOption, Kind: KindText},
+	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
-	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
 	{ID: DynamoDB, Label: "DynamoDB", Features: runnerFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
 		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},

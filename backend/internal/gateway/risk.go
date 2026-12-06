@@ -1220,11 +1220,17 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleCapDeny))
 	}
 
-	matched, lvl, err := e.matchCommand(sql, tier)
+	// MongoDB:字典扫的是操作对应的 SQL 词(drop → DROP,deleteMany → DELETE …,mongo_judge.go),
+	// 命令本身的动词照旧记 Mongo 的方法名
+	dictText := sql
+	if engineFamily(engine) == familyMongo {
+		dictText = mongoDictText(sql)
+	}
+	matched, lvl, err := e.matchCommand(dictText, tier)
 	if err != nil {
 		return unavailableVerdict(verb, err)
 	}
-	if matched != "" {
+	if matched != "" && engineFamily(engine) != familyMongo {
 		verb = matched
 	}
 	var ref *model.RuleRef
@@ -1286,6 +1292,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := DatabricksHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleDatabricksHighRisk, "op", op)
+		}
+	}
+	// MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令):至少高危审批
+	if engineFamily(engine) == familyMongo && ref == nil && lvl != model.RiskHigh {
+		if op := MongoHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
 		}
 	}
 	// Spanner 上越出这次查询的操作(库外的模型调用、推进序列、停别人的查询):至少高危审批
