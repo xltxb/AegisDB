@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"aegisdb/internal/engines"
 	"aegisdb/internal/handler"
 	"aegisdb/internal/middleware"
 	"aegisdb/internal/model"
@@ -141,7 +142,7 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		// 两者都要平台管理员 / 审计员 + 管理后台 IP 白名单;它们本身不检查空闲。
 		a.POST("/admin/enter", middleware.AdminPortalGate(repo), middleware.AdminEnter)
 		a.POST("/admin/heartbeat", middleware.AdminPortalGate(repo), middleware.AdminHeartbeat(repo))
-		a.GET("/gateway/stats", h.GatewayStats) // live gateway latency (no menu gate)
+		a.GET("/gateway/stats", h.GatewayStats)   // live gateway latency (no menu gate)
 		a.GET("/approval-chain", h.ApprovalChain) // default chain for terminal/inspector
 
 		// MFA (TOTP) enrollment for the current user
@@ -158,8 +159,6 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		// notifications — every authenticated user has an inbox (no menu gate)
 		a.GET("/notifications", h.ListNotifications)
 		a.POST("/notifications/read", h.MarkNotificationsRead)
-
-
 
 		// terminal
 		a.POST("/risk/check", menu("terminal"), h.RiskCheck)
@@ -230,16 +229,16 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/projects", h.ListProjects)
 		a.POST("/projects", menu("project"), admin, h.CreateProject)
 		a.PATCH("/projects/:id", menu("project"), admin, h.UpdateProject)
-		a.DELETE("/projects/:id", menu("project"), admin, h.DeleteProject)               // distinct connection tags (for pickers)
+		a.DELETE("/projects/:id", menu("project"), admin, h.DeleteProject) // distinct connection tags (for pickers)
 		a.POST("/connections", menu("db"), admin, h.CreateConnection)
 		a.PUT("/connections/:id", menu("db"), admin, h.UpdateConnection)
 		a.POST("/connections/:id/test", menu("db"), admin, h.TestConnection)
 		a.PATCH("/connections/:id", menu("db"), admin, h.PatchConnection)
 		a.PUT("/connections/:id/database-project", menu("db"), admin, h.SetDatabaseProject)
-		a.GET("/connections/:id/schema", menu("terminal"), h.GetConnectionSchema)
-		a.GET("/connections/:id/columns", menu("terminal"), h.GetTableColumns) // 终端 Tab 补全
-		a.GET("/connections/:id/objects", menu("terminal"), h.GetConnectionObjects)
-		a.GET("/connections/:id/object-source", menu("terminal"), h.GetConnectionObjectSource)
+		a.GET("/connections/:id/schema", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.GetConnectionSchema)
+		a.GET("/connections/:id/columns", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.GetTableColumns) // 终端 Tab 补全
+		a.GET("/connections/:id/objects", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.GetConnectionObjects)
+		a.GET("/connections/:id/object-source", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.GetConnectionObjectSource)
 		// 业务方数据查询:只读、按库收窄、有行数上限与时限;查询权只来自查询授权(见 service/bizquery_exec.go)。
 		a.GET("/bizquery/grants", menu("query"), h.MyQueryGrants)
 		a.GET("/bizquery/tables", menu("query"), h.BizTables)
@@ -265,23 +264,23 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/inspection-reports/:id/html", menu("inspection"), inspection, h.InspectionReportHTML)
 		a.GET("/inspection-reports/:id/view", menu("inspection"), inspection, h.InspectionReportView)
 		a.GET("/schema-diff/connections", menu("schemadiff"), h.SchemaDiffConnections)
-		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.SchemaDiffDatabases)
-		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.SchemaDiffSchemas)
+		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffDatabases)
+		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffSchemas)
 		a.POST("/schema-diff", menu("schemadiff"), h.SchemaDiff)
 		// Oracle 包/存储程序重新编译 —— 一次 DDL,判定与审计同终端(service.CompileObject)。
-		a.POST("/connections/:id/objects/compile", menu("terminal"), h.CompileObject)
+		a.POST("/connections/:id/objects/compile", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.CompileObject)
 		// Oracle 程序包下载(.pck;多选打 zip)—— 只读,与查看源码同一道访问控制,另记导出审计。
-		a.POST("/connections/:id/packages/download", menu("terminal"), h.DownloadPackages)
+		a.POST("/connections/:id/packages/download", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.DownloadPackages)
 		// Oracle 无效对象:清点是只读,批量重编译是一批 DDL —— 整批一起判,判不过整批不执行。
-		a.GET("/connections/:id/objects/invalid", menu("terminal"), h.InvalidObjects)
+		a.GET("/connections/:id/objects/invalid", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.InvalidObjects)
 		// 元数据缓存:远端库的表清单与表结构,本地留一份(见 service/metadata.go)。
 		// 读走终端菜单 —— 它服务的是同一件事:找到那张表。同步是**主动去连生产库**,
 		// 所以要 admin:定时任务默认关着,而手动那一下同样不该谁都能按。
 		a.GET("/metadata/search", menu("terminal"), h.SearchMetadata)
-		a.GET("/connections/:id/metadata", menu("terminal"), h.ConnectionMetadata)
-		a.POST("/connections/:id/metadata/sync", menu("db"), admin, h.SyncConnectionMetadata)
-		a.GET("/connections/:id/metadata/sync", menu("db"), admin, h.ConnectionMetadataSyncStatus)
-		a.POST("/connections/:id/objects/recompile", menu("terminal"), h.RecompileInvalid)
+		a.GET("/connections/:id/metadata", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.ConnectionMetadata)
+		a.POST("/connections/:id/metadata/sync", menu("db"), admin, h.NeedFeature(engines.FeatBrowse), h.SyncConnectionMetadata)
+		a.GET("/connections/:id/metadata/sync", menu("db"), admin, h.NeedFeature(engines.FeatBrowse), h.ConnectionMetadataSyncStatus)
+		a.POST("/connections/:id/objects/recompile", menu("terminal"), h.NeedFeature(engines.FeatBrowse), h.RecompileInvalid)
 
 		// control tiers & environments — reads are open to any authenticated caller
 		// (the terminal tree, instance labels and the connection form all render
@@ -344,9 +343,9 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.POST("/users/:id/mfa/reset", menu("perms"), admin, h.ResetUserMFA)
 		a.POST("/users/:id/mfa/bind", menu("perms"), admin, h.BindUserMFA)
 		a.DELETE("/users/:id/chat-bindings", menu("perms"), admin, h.ChatUnbindUser)
-			// Per-user data-access scope (overrides the role scope; see model.UserTag)
-			a.GET("/users/:id/tags", menu("perms"), admin, h.UserTags)
-			a.PUT("/users/:id/tags", menu("perms"), admin, h.SetUserTags)
+		// Per-user data-access scope (overrides the role scope; see model.UserTag)
+		a.GET("/users/:id/tags", menu("perms"), admin, h.UserTags)
+		a.PUT("/users/:id/tags", menu("perms"), admin, h.SetUserTags)
 
 		// risk command dictionary — read is available to terminal operators (risk
 		// inspector needs it); edits are rules-menu + admin-only

@@ -42,7 +42,7 @@ import { highlightSqlAnsi } from '@/lib/sqlHighlight'
 import { complete } from '@/lib/sqlComplete'
 import { makeCompletionSource, isSchemaChange } from '@/lib/termCompletion'
 import type { Connection, Member, ScriptProgress, ScriptScanResp, ScriptUpload, TerminalSnippet } from '@/types'
-import { engineFamily } from '@/lib/engines'
+import { engineFamily, engineSupports } from '@/lib/engines'
 
 // One fully-isolated terminal session bound to a single connection. Each tab
 // mounts its own instance → its own xterm, readline history, websocket, and
@@ -113,9 +113,13 @@ export function createSession(initial: SessionProps) {
   // ---- target database within the instance ----
   const dbOptions = observable<string[]>([])
   const targetDb = observable('')
+  // 功能矩阵(ADR 0028):引擎没有库表可浏览时,库列表、补全的表与列都不去问 —— 网关只会拒绝
+  const browsable = engineSupports(props.conn.engine, 'browse')
   async function loadDbs() {
     let names: string[] = []
-    try { const sc = await api.connectionSchema(props.conn.id); names = sc.databases.map((d) => d.name) } catch { /* ignore */ }
+    if (browsable) {
+      try { const sc = await api.connectionSchema(props.conn.id); names = sc.databases.map((d) => d.name) } catch { /* ignore */ }
+    }
     // Oracle 的"数据库"字段是服务名 / SID,不是 schema:不把它当成一个可选的库,也不当默认值
     // (否则每条语句都会去 ALTER SESSION SET CURRENT_SCHEMA = 服务名)。不选 schema 就在登录用户
     // 自己的 schema 里执行,和 SQL*Plus 一样。
@@ -136,8 +140,8 @@ export function createSession(initial: SessionProps) {
     database: () => targetDb.value,
     databases: () => dbOptions.value,
     metas: completionMetas(props.conn.engine),
-    fetchSchema: (db) => api.connectionSchema(props.conn.id, db),
-    fetchColumns: (db, table) => api.tableColumns(props.conn.id, db, table),
+    fetchSchema: (db) => (browsable ? api.connectionSchema(props.conn.id, db) : Promise.resolve({ connectionId: props.conn.id, databases: [] })),
+    fetchColumns: (db, table) => (browsable ? api.tableColumns(props.conn.id, db, table) : Promise.resolve([])),
   })
   // 与 \? 列出的元命令一致(见 printMetaHelp),补全出来的都是能用的。
   function completionMetas(engine: string): string[] {
@@ -519,6 +523,8 @@ export function createSession(initial: SessionProps) {
       // 一条取消结果,失败(语句已经跑完)是正常结果。
       onInterrupt: () => {
         if (!editor?.isBusy()) return
+        // 功能矩阵:这个引擎叫不停,只能等它自己跑完(超时照样生效)。说清楚,不假装发了取消。
+        if (!engineSupports(props.conn.engine, 'cancel')) { out(c(ANSI.yellow, t('termCancelUnsupported'))); return }
         if (ws.send({ type: 'cancel' })) out(c(ANSI.yellow, t('termCancelSent')))
       },
       highlight: highlightSqlAnsi,
@@ -640,7 +646,7 @@ export function createSession(initial: SessionProps) {
     let canon = find()
     // 库列表是打开会话时拉的:会话开着时新建的库不在里面。拒绝之前重拉一次,
     // 否则得关掉标签页重开才能 use 到它。
-    if (dbOptions.value.length && !canon) {
+    if (browsable && dbOptions.value.length && !canon) {
       try {
         const sc = await api.connectionSchema(props.conn.id)
         const names = sc.databases.map((d) => d.name)
@@ -648,7 +654,7 @@ export function createSession(initial: SessionProps) {
       } catch { /* 拉不到就按原列表判 */ }
       canon = find()
     }
-    if (dbOptions.value.length && !canon) {
+    if (browsable && dbOptions.value.length && !canon) {
       out(c(ANSI.yellow, t('termUnknownDb', { db })))
       risk.value = 'safe'
       return

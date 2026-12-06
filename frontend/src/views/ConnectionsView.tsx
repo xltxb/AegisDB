@@ -15,7 +15,7 @@ import { useStateRef } from '@/hooks/useStateRef'
 import { confirmAction } from '@/lib/confirm'
 import { UTF8_BOM } from '@/lib/transcript'
 import { csvCell } from '@/lib/csv'
-import { engineDisplay, engineLabels } from '@/lib/engines'
+import { engineDisplay, engineLabels, engineSupports } from '@/lib/engines'
 import { copyText } from '@/lib/clipboard'
 import { relTime } from '@/lib/relTime'
 import { BUILTIN_CONN_LAYER, builtinLabel } from '@/lib/builtinNames'
@@ -644,13 +644,16 @@ export default function ConnectionsView() {
                 <span className={clsx('rbadge', c.username ? 'real' : 'sim')}>{c.username ? t('connReal') : t('connSim')}</span>
                 {/* 归属是**按库**定的,所以入口在这里展开,而不是行上一个下拉:
                     一个实例底下的几个库可以分属不同项目。与访问标签刻意分开显示。 */}
-                <span className={clsx('dbtoggle', openDbs[c.id] && 'on')} onClick={() => toggleDbs(c)}>
-                  <Database size={10} />{t('connDbProjects')}
-                </span>
+                {/* 功能矩阵(ADR 0028):没有库表可浏览的引擎,没有库可归属,也没有元数据可同步 */}
+                {engineSupports(c.engine, 'browse') && (
+                  <span className={clsx('dbtoggle', openDbs[c.id] && 'on')} data-testid={'dbs-' + c.id} onClick={() => toggleDbs(c)}>
+                    <Database size={10} />{t('connDbProjects')}
+                  </span>
+                )}
                 {projectsOn(c).map((pn) => <span key={pn} className="prchip">{pn}</span>)}
                 {tagArr(c.tags).map((tg) => <span key={tg} className="tchip">{tg}</span>)}
                 {c.replicaHost && <span className="bizchip rep" title={t('connReplicaTip', { addr: replicaAddr(c) })} data-testid={'replica-' + c.id}>{replicaIsReadonly(c) ? t('qServedReadonly') : t('connReplicaTag')}</span>}
-                {(isAdmin || c.bizQuery) && (
+                {(isAdmin || c.bizQuery) && engineSupports(c.engine, 'bizQuery') && (
                   <span
                     className={clsx('bizchip', c.bizQuery && 'on', isAdmin && 'act')}
                     title={c.bizQuery ? t('connBizOnTip') : t('connBizOffTip')} data-testid={'biz-' + c.id} onClick={() => toggleBiz(c)}
@@ -696,8 +699,8 @@ export default function ConnectionsView() {
           <div className="opscell">
             {/* 同步结果只在本次会话里存在,和巡检结论同一个理由 */}
             {sync && <span className={clsx('ck', sync.state)} title={sync.state === 'warn' ? t('connMetaIncomplete') : ''}>{sync.text}</span>}
-            {isAdmin && (
-              <button className="ghost" title={t('connMetaSync')} disabled={syncBusy[c.id]} onClick={() => syncMeta(c)}>
+            {isAdmin && engineSupports(c.engine, 'browse') && (
+              <button className="ghost" title={t('connMetaSync')} data-testid={'meta-sync-' + c.id} disabled={syncBusy[c.id]} onClick={() => syncMeta(c)}>
                 <DatabaseZap size={14} className={clsx(syncBusy[c.id] && 'spin')} />
               </button>
             )}

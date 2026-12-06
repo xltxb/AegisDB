@@ -29,6 +29,7 @@ import { nav, useRoute } from '@/hooks/useNav'
 import { useMountEffect } from '@/hooks/effects'
 import type { Connection, ReviewCatalog, ReviewCheckResp, ReviewParamSpec, ReviewResult, ReviewRule } from '@/types'
 import './SqlReviewView.scoped.css'
+import { engineSupports } from '@/lib/engines'
 
 const LEVELS = ['error', 'warn', 'info'] as const
 const SPECS = ['critical', 'mandatory', 'recommended']
@@ -123,7 +124,8 @@ export default function SqlReviewView() {
       ui.setPageSub({ key: 'srSub2', params: { n: list.length } })
     } catch (e) { ui.notifyError(e, t('loadFailed')) }
     try { setCatalog((await api.reviewCatalog()) ?? catalog) } catch { /* keep defaults */ }
-    try { setConns((await api.connections()) ?? []) } catch { /* the dialect picker still works */ }
+    // 功能矩阵(ADR 0028):不做 SQL 审核的引擎不进实例下拉
+    try { setConns(((await api.connections()) ?? []).filter((c) => engineSupports(c.engine, 'review'))) } catch { /* the dialect picker still works */ }
   }
   useMountEffect(() => { void load() })
 

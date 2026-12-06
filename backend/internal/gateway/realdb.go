@@ -404,6 +404,9 @@ func RealRun(ctx context.Context, conn *model.Connection, query string, timeout 
 	started := time.Now()
 	ph := &phaseRec{}
 	ctx = context.WithValue(ctx, phaseKey{}, ph)
+	if err := runFeatures(conn, query, readOnlyGuarded(ctx)); err != nil {
+		return ExecResult{}, err
+	}
 	if usesRunner(conn) { // 没有 database/sql 驱动的引擎(ADR 0027)
 		res, err := runViaRunner(ctx, conn, query, timeout)
 		ph.fill(&res, started)
@@ -1016,6 +1019,9 @@ func RealRunAsync(conn *model.Connection, query string, timeout time.Duration, o
 // 见 readonly_guard.go)。
 func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Duration, onNotice func(string), readOnly bool) (int64, error) {
 	if err := UnsupportedEngineErr(conn.Engine); err != nil {
+		return 0, err
+	}
+	if err := runFeatures(conn, query, readOnly); err != nil {
 		return 0, err
 	}
 	if usesRunner(conn) {

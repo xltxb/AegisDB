@@ -150,6 +150,8 @@ func TestRunner_CancelAndTimeoutReachTheRunner(t *testing.T) {
 func TestRunner_ReadOnlyGuard(t *testing.T) {
 	f := &fakeRunner{}
 	conn, _ := withFakeRunner(t, f)
+	// 矩阵声明了"只读用户可用",Runner 自己也得有只读手段(矩阵说不支持的情形见 features_test.go)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec, engines.FeatCancel, engines.FeatReadOnly)
 	ro := WithReadOnlyGuard(context.Background())
 	if _, err := RealRun(ro, conn, "rows 1", time.Second); err == nil || !strings.Contains(err.Error(), "只读") {
 		t.Fatalf("no read-only means: %v", err)

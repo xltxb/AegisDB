@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/schemadiff"
@@ -27,7 +28,7 @@ func (s *Services) SchemaDiffConnections(u *model.User) ([]dto.SchemaDiffConn, e
 	for i := range conns {
 		c := &conns[i]
 		fam := schemadiff.FamilyName(c.Engine)
-		if fam == "" || !gateway.RealExecSupported(c) || !s.canAccessConn(u, c) {
+		if fam == "" || !gateway.RealExecSupported(c) || !s.canAccessConn(u, c) || !gateway.SupportsFeature(c, engines.FeatSchemaDiff) {
 			continue
 		}
 		out = append(out, dto.SchemaDiffConn{ID: c.ID, Name: c.Name, Env: c.Env, Engine: c.Engine, Family: fam, Database: defaultDiffDB(c)})
@@ -60,6 +61,9 @@ func (s *Services) CompareSchemas(u *model.User, req dto.SchemaDiffReq) (*dto.Sc
 		// 全部实例(2026-11 审计 V-10)。下拉本来就只列够得到的,正常操作看不到这句。
 		if !s.canAccessConn(u, c) {
 			return nil, sdDeny(false, sdNoConn, "side", sideCode[i])
+		}
+		if err := gateway.RequireFeature(c, engines.FeatSchemaDiff); err != nil {
+			return nil, err
 		}
 		if !gateway.RealExecSupported(c) {
 			return nil, sdDeny(false, sdNoCreds, "side", sideCode[i], "instance", c.Name)
@@ -260,6 +264,9 @@ func (s *Services) schemaDiffConn(u *model.User, id int64) (*model.Connection, e
 	}
 	if !s.canAccessConn(u, c) {
 		return nil, sdDeny(false, sdNoConn) // 与不存在同一个回答,见 CompareSchemas
+	}
+	if err := gateway.RequireFeature(c, engines.FeatSchemaDiff); err != nil {
+		return nil, err
 	}
 	if !gateway.RealExecSupported(c) || schemadiff.FamilyName(c.Engine) == "" {
 		return nil, sdDeny(false, sdNoCreds, "instance", c.Name)

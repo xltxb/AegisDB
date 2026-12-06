@@ -994,6 +994,7 @@
     preOscBigDirect: 'Large production table (about {rows} rows / {size}); online change does not support it ({why}), so it runs directly and may lock the table for a long time',
     preOscUnread: 'The online-change pre-check could not complete: {err}',
     preNoCreds: 'This instance has no real execution credentials; syntax and objects were not checked',
+    preEngineUnsupported: '{engine} does not support pre-release syntax and object checks; nothing was checked',
     preColsUnreadable: 'Could not verify columns ({err}); column and constraint checks skipped',
     preObjsUnreadable: 'Could not verify objects ({err}); object checks skipped',
     preObjDropped: 'This object is dropped by an earlier statement in this release',
@@ -1151,6 +1152,7 @@
   termTook: ' · took {ms}ms',
   termExecOk: '✓ Executed successfully',
   termCancelSent: '· Cancel requested — waiting for the database to respond…',
+  termCancelUnsupported: '· This engine cannot cancel a running command; wait for it to finish (the execution timeout still applies)',
   termIntercepted: '⚠ Command intercepted, approval required',
   termHitRuleLine: '  matched rule  {rule}',
   termApprovalLine: '  approval  #{no}  · pending',
@@ -1166,7 +1168,7 @@
   termScriptFail: '· Script execution failed',
   wsConnecting: 'Connecting…', wsDisconnected: 'Disconnected · reconnecting',
   // database tree
-  treeLoading: 'Loading…', treeEmptySchema: '— empty schema —', treeEmptyDb: '— empty database —', treeNoMatch: '— no matching instances —',
+  treeLoading: 'Loading…', treeEmptySchema: '— empty schema —', treeEmptyDb: '— empty database —', treeNoMatch: '— no matching instances —', treeNoBrowse: 'This engine does not support browsing tables and schemas',
   resizePanel: 'Drag to resize · double-click to reset',
   treeHitsObj: 'Databases & tables', treeHitsInst: 'Instances', treeNoObjMatch: '— no matching database or table in the scanned instances —',
   treeUnscanned: '{n} instance(s) not introspected; their databases and tables are not in these results', treeScanAll: 'Scan all', treeScanning: 'Scanning {d}/{n}',
@@ -1537,6 +1539,30 @@
     m758aeeb3: '{0} … {1} more',
     // %s 不像机器人令牌(形如 123456789:AA…)
     m6c388194: '{0} does not look like a bot token (e.g. 123456789:AA…)',
+    // %s 不支持 SQL 审核
+    m06855a26: '{0} does not support SQL review',
+    // %s 不支持业务查询
+    m1777a02c: '{0} does not support business queries',
+    // %s 不支持发布前的语法与对象检查
+    m68eb9974: '{0} does not support pre-release syntax and object checks',
+    // %s 不支持取消执行
+    mcc5845d5: '{0} does not support cancelling a running command',
+    // %s 不支持只取执行计划:网关无法保证 EXPLAIN 不真实执行语句
+    m9eae5fc5: '{0} does not support plan-only EXPLAIN: the gateway cannot guarantee EXPLAIN will not actually run the statement',
+    // %s 不支持只读用户执行:网关无法在数据库层保证只读
+    mc3c5ece3: '{0} does not support read-only users: the gateway cannot enforce read-only at the database level',
+    // %s 不支持在线变更
+    m42053a26: '{0} does not support online schema change',
+    // %s 不支持执行命令
+    m84bc3925: '{0} does not support running commands',
+    // %s 不支持执行窗口
+    m0e73cfe8: '{0} does not support execution windows',
+    // %s 不支持数据导出
+    m56ac9978: '{0} does not support data export',
+    // %s 不支持浏览库表结构
+    m4a186ee6: '{0} does not support browsing tables and schemas',
+    // %s 不支持结构对比
+    m9c5ae1b4: '{0} does not support schema comparison',
     // %s 不是合法的 http(s) 地址:%s
     ma74d0dc7: '{0} is not a valid http(s) address: {1}',
     // %s 不用 %s 字段

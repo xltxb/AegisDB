@@ -7,7 +7,7 @@ import api from '@/api'
 import ObjectGroups from './ObjectGroups'
 import InvalidObjects from './InvalidObjects'
 import ObjectSourceModal, { type ObjectSourceHandle } from './ObjectSourceModal'
-import { engineDisplay, engineLabels, engineFamily } from '@/lib/engines'
+import { engineDisplay, engineLabels, engineFamily, engineSupports } from '@/lib/engines'
 import { useEnvTierStore } from '@/stores/envtier'
 import { useUIStore } from '@/stores/ui'
 import { saveBlob } from '@/lib/download'
@@ -101,12 +101,15 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
   // 搜索用的:库和表不随连接列表下发,只能按实例逐台探查,探查过的没有理由再丢掉。
   // 往某个库里补表时两份一起换(见 fetchDbInto)。
   const [schemaCache, setSchemaCache, cacheRef] = useStateRef<Record<number, ConnectionSchema>>({})
+  const browsable = (cid: number) => engineSupports(connections.find((x) => x.id === cid)?.engine || '', 'browse')
   useLayoutEffect(() => {
     const id = selectedId
     let stale = false
     setPicked(null)
     setSchemaLoading(false)
     if (!id) return
+    // 功能矩阵(ADR 0028):这个引擎没有库表可浏览 —— 不去问,网关只会拒绝
+    if (!browsable(id)) return
     const cached = cacheRef.current[id]
     if (cached) { setPicked({ cid: id, sc: cached }); return }
     setSchemaLoading(true)
@@ -122,6 +125,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
       }
     })()
     return () => { stale = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- browsable 只读 connections,id 变了才需要重跑
   }, [selectedId, setPicked, setSchemaCache, cacheRef])
 
   const [search, setSearch] = useState('')
@@ -301,7 +305,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
   }, [q, connections, schemaCache])
 
   /** 还没探查过的实例 —— 它们的库与表现在搜不到,这一点必须让人看见。 */
-  const unscanned = useMemo(() => connections.filter((c) => !schemaCache[c.id]), [connections, schemaCache])
+  const unscanned = useMemo(() => connections.filter((c) => !schemaCache[c.id] && engineSupports(c.engine, 'browse')), [connections, schemaCache])
 
   // 显式地把其余实例也探查一遍。并发限 4:这是真往每台目标库上连,不是本地过滤;
   // 连不上的跳过 —— 它搜不到,但不该拖住其余的。
@@ -556,6 +560,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
 
   // live schema (db → tables) for the selected, expanded instance
   function renderSchema(c: Connection) {
+    if (!engineSupports(c.engine, 'browse')) return <div className="shint" data-testid="tree-no-browse">{t('treeNoBrowse')}</div>
     if (schemaLoading) return <div className="shint">{t('schemaLoading')}</div>
     if (!schema) return null
     if (schema.error) return <div className="shint err">{schema.error}</div>

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 )
 
@@ -92,7 +93,7 @@ func (x *Executor) Run(ctx context.Context, conn *model.Connection, sql string, 
 
 	// 网关已不能驱动的引擎(不再支持的引擎留下的存量连接):明说不支持。它没有凭据,
 	// 往下走会落进模拟分支,回一份看似真实的假结果。
-	if err := UnsupportedEngineErr(conn.Engine); err != nil {
+	if err := firstErr(UnsupportedEngineErr(conn.Engine), RequireFeature(conn, engines.FeatExec)); err != nil {
 		ref := model.NewRuleRef(model.OutExecFailed, "err", err.Error())
 		if r := apimsg.RefOf(err); r != nil {
 			ref.Parts = []model.RuleRef{*r}

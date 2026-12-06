@@ -1,0 +1,61 @@
+package engines
+
+import (
+	"slices"
+	"testing"
+)
+
+// 功能矩阵(ADR 0028)。现有引擎的能力一项不少:矩阵是把各功能里散着的判断收拢,不是收紧。
+func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
+	for _, e := range All() {
+		if e.Family == FamilyNone || e.Family == FamilyMongo {
+			continue
+		}
+		for _, f := range AllFeatures {
+			want := f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)
+			if e.Supports(f) != want {
+				t.Errorf("%s supports %s = %v, want %v", e.ID, f, e.Supports(f), want)
+			}
+		}
+	}
+}
+
+func TestFeatures_Declared(t *testing.T) {
+	for _, e := range All() {
+		for _, f := range e.Features {
+			if !slices.Contains(AllFeatures, f) {
+				t.Errorf("%s declares unknown feature %q", e.ID, f)
+			}
+		}
+		// 能执行才谈得上别的:一个不能执行的引擎声明了导出,界面会亮一个永远失败的按钮。
+		if len(e.Features) > 0 && !e.Supports(FeatExec) {
+			t.Errorf("%s declares features without exec", e.ID)
+		}
+	}
+	// MongoDB 没有驱动,也不读 SQL:什么都不声明。认不出的引擎同样。
+	if m, _ := ByID(MongoDB); len(m.Features) != 0 {
+		t.Errorf("mongodb declares %v", m.Features)
+	}
+	if Supports("Redis 7", FeatExec) || Supports("", FeatExec) {
+		t.Error("an unrecognised engine supports nothing")
+	}
+	// 经 Runner 接入的引擎起点只有执行、取消、审核(ADR 0027 / 0028)。
+	for _, id := range []string{Snowflake, BigQuery, DynamoDB, Databricks} {
+		e, _ := ByID(id)
+		if !e.Supports(FeatExec) || !e.Supports(FeatCancel) || e.Supports(FeatBrowse) || e.Supports(FeatExport) || e.Supports(FeatReadOnly) {
+			t.Errorf("%s: %v", id, e.Features)
+		}
+	}
+}
+
+func TestSetFeaturesForTest(t *testing.T) {
+	t.Run("override", func(t *testing.T) {
+		SetFeaturesForTest(t, MySQL, FeatExec)
+		if !Supports("MySQL", FeatExec) || Supports("MySQL", FeatExport) {
+			t.Fatal("override not applied")
+		}
+	})
+	if !Supports("MySQL", FeatExport) {
+		t.Fatal("override not cleaned up")
+	}
+}

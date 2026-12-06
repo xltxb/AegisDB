@@ -69,6 +69,8 @@ func RenderApText(r *RuleRef) string {
 // 发布预检的结论(preText.)。带 err 参数的,err 是驱动 / 库的原文,不翻译。
 const (
 	PreNoCreds = "preNoCreds" // 实例没有真实执行凭据,什么都没查
+	// 功能矩阵说这个引擎不做发布前检查(args: engine),什么都没查
+	PreEngineUnsupported = "preEngineUnsupported"
 	// 在线变更(.scratch/osc-product):生产大表的索引变更由执行阶段改走在线变更
 	PreOSCOnline       = "preOscOnline"       // 将以在线变更执行(args: table, rows, size)
 	PreOSCBlocked      = "preOscBlocked"      // 在线变更前置检查的阻塞项(args: code, reason)
@@ -110,7 +112,7 @@ const (
 
 // PrecheckCodes 是全部预检 code(用途同 ApTextCodes)。
 var PrecheckCodes = []string{
-	PreNoCreds, PreColsUnreadable, PreObjsUnreadable, PreObjDropped, PreObjMissing, PreObjExists,
+	PreNoCreds, PreEngineUnsupported, PreColsUnreadable, PreObjsUnreadable, PreObjDropped, PreObjMissing, PreObjExists,
 	PreObjUnrecognised, PreSyntaxOracle, PreSyntaxNotSQL, PreSyntaxSkipped, PreSyntaxVerb, PreSyntaxAfterMiss,
 	PreSyntaxError, PreTableColsUnread, PreColMissing, PreColExists, PreRenameTarget, PreProbeNotNull,
 	PreProbeNulls, PreProbeDuplicates, PreProbeBudget, PreProbeFailed, PreNoteTruncated, PreNoteSyntaxCap,
@@ -140,6 +142,8 @@ func RenderPrecheck(r *RuleRef) string {
 		return "在线变更前置检查没能完成:" + a["err"]
 	case PreNoCreds:
 		return "该实例未配置真实执行凭据,语法与对象均未检查"
+	case PreEngineUnsupported:
+		return a["engine"] + " 不支持发布前的语法与对象检查,均未检查"
 	case PreColsUnreadable:
 		return "无法核对字段(" + a["err"] + "),字段与约束检查已跳过"
 	case PreObjsUnreadable:

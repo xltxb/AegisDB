@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/sqlutil"
@@ -127,6 +128,13 @@ func (s *Services) precheckRelease(conn *model.Connection, stmts []string) *Prec
 	if len(stmts) > maxPrecheckStmts {
 		res.addNote(model.NewRuleRef(model.PreNoteTruncated, "total", model.Itoa(len(stmts)), "n", model.Itoa(maxPrecheckStmts)))
 		stmts = stmts[:maxPrecheckStmts]
+	}
+	// 功能矩阵说这个引擎不做(ADR 0028):记成"未检查",不拦发布 —— 与没凭据同一种结论。
+	if !gateway.SupportsFeature(conn, engines.FeatPrecheck) {
+		res.ObjectSource = ObjSourceNone
+		res.add(PrecheckIssue{Level: "info", Kind: PrecheckSkipped,
+			Ref: model.NewRuleRef(model.PreEngineUnsupported, "engine", conn.Engine)})
+		return res
 	}
 	if !gateway.RealExecSupported(conn) {
 		res.ObjectSource = ObjSourceNone

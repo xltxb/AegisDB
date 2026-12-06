@@ -13,6 +13,7 @@ import { useI18n } from '@/hooks/useI18n'
 import { useMountEffect } from '@/hooks/effects'
 import type { Connection, Pipeline, ReviewResult } from '@/types'
 import './ReleasesView.scoped.css'
+import { engineSupports } from '@/lib/engines'
 
 interface Props {
   conns: Connection[]
@@ -150,7 +151,8 @@ export default function ReleaseForm({ conns, pipelines, onClose, onCreated }: Pr
           <div className="hint">{t('rlSubmitHint')}</div>
         </div>
         <div className="mfoot">
-          <VButton onClick={preflight}><ShieldCheck size={14} />{t('rlPreflight')}</VButton>
+          {/* 功能矩阵(ADR 0028):不做 SQL 审核的引擎没有预审 */}
+          {(!conn || engineSupports(conn.engine, 'review')) && <VButton onClick={preflight}><ShieldCheck size={14} />{t('rlPreflight')}</VButton>}
           <VButton variant="primary" disabled={busy} onClick={submit}><Rocket size={14} />{t('rlSubmit')}</VButton>
         </div>
       </div>

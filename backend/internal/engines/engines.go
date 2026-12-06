@@ -89,6 +89,8 @@ type Engine struct {
 	// configured: without it the gateway treats the connection as simulated.
 	// Empty means "username".
 	Credential string
+	// Features are what the gateway can do with it (features.go, ADR 0028).
+	Features []Feature
 }
 
 // Store says where a connection field is kept.
@@ -204,18 +206,18 @@ func (e Engine) Drivable() bool {
 
 // catalogue lists every known engine, offered ones in dropdown order first.
 var catalogue = []Engine{
-	{ID: MySQL, Label: "MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306},
-	{ID: PolarDB, Label: "PolarDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306},
-	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306},
-	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000},
-	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306},
-	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432},
-	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000},
-	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521},
+	{ID: MySQL, Label: "MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
+	{ID: PolarDB, Label: "PolarDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
+	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
+	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlFeatures},
+	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlFeatures},
+	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
+	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
+	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
 	// Not offered in the dropdown, but stored labels must still resolve.
-	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432},
+	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
-	{ID: Snowflake, Label: "Snowflake", Review: ReviewGeneric, Fields: []Field{
+	{ID: Snowflake, Label: "Snowflake", Features: runnerFeatures, Review: ReviewGeneric, Fields: []Field{
 		{Key: "account", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldUsername, Store: StoreColumn, Kind: KindText, Required: true},
 		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
@@ -223,18 +225,18 @@ var catalogue = []Engine{
 		{Key: "role", Store: StoreOption, Kind: KindText},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
 	}},
-	{ID: BigQuery, Label: "BigQuery", Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
+	{ID: BigQuery, Label: "BigQuery", Features: runnerFeatures, Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
 		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
 		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
 	}},
-	{ID: DynamoDB, Label: "DynamoDB", Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
+	{ID: DynamoDB, Label: "DynamoDB", Features: runnerFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
 		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},
 		{Key: "accessKeyId", Store: StoreOption, Kind: KindText, Required: true},
 		{Key: "secretAccessKey", Store: StoreSecret, Kind: KindPassword, Required: true},
 	}},
-	{ID: Databricks, Label: "Databricks", Review: ReviewGeneric, DefaultPort: 443, Credential: "token", Fields: []Field{
+	{ID: Databricks, Label: "Databricks", Features: runnerFeatures, Review: ReviewGeneric, DefaultPort: 443, Credential: "token", Fields: []Field{
 		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
 		{Key: "httpPath", Store: StoreOption, Kind: KindText, Required: true},

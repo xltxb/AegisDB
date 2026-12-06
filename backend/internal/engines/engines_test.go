@@ -124,13 +124,14 @@ var resolveSamples = []string{
 }
 
 type catalogueEntry struct {
-	ID          string  `json:"id"`
-	Label       string  `json:"label"`
-	Family      Family  `json:"family"`
-	DefaultPort int     `json:"defaultPort"`
-	Offered     bool    `json:"offered"`
-	Credential  string  `json:"credential"`
-	Fields      []Field `json:"fields"`
+	ID          string    `json:"id"`
+	Label       string    `json:"label"`
+	Family      Family    `json:"family"`
+	DefaultPort int       `json:"defaultPort"`
+	Offered     bool      `json:"offered"`
+	Credential  string    `json:"credential"`
+	Fields      []Field   `json:"fields"`
+	Features    []Feature `json:"features"`
 }
 
 type resolveSample struct {
@@ -145,7 +146,13 @@ func frontendCatalogue() []byte {
 	}
 	labels := append([]string(nil), resolveSamples...)
 	for _, e := range All() {
-		out.Engines = append(out.Engines, catalogueEntry{e.ID, e.Label, e.Family, e.DefaultPort, e.Offered(), e.CredentialKey(), e.FieldList()})
+		fs := []Feature{}
+		for _, f := range AllFeatures {
+			if e.Supports(f) {
+				fs = append(fs, f)
+			}
+		}
+		out.Engines = append(out.Engines, catalogueEntry{e.ID, e.Label, e.Family, e.DefaultPort, e.Offered(), e.CredentialKey(), e.FieldList(), fs})
 		labels = append(labels, e.ID)
 		if e.Label != "" {
 			labels = append(labels, e.Label)
@@ -160,7 +167,7 @@ func frontendCatalogue() []byte {
 	}
 	head := "// Generated from backend/internal/engines — do not edit. Regenerate with:\n" +
 		"//\n//\tgo test ./internal/engines -run TestFrontendCatalogue -update\n//\n" +
-		"// See ADR 0026 and src/lib/engines.ts.\n\n"
+		"// See ADR 0026, ADR 0028 and src/lib/engines.ts.\n\n"
 	return []byte(head + "export const catalogue = " + string(b) + "\n")
 }
 

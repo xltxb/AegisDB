@@ -8,6 +8,8 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
 
@@ -169,6 +171,9 @@ func (s *Services) CreateExecWindow(actor *model.User, req dto.ExecWindowReq) (*
 	if !s.windowConnReachable(actor, w.ConnectionID) {
 		return nil, ErrNotFound
 	}
+	if err := s.windowConnFeature(w.ConnectionID); err != nil {
+		return nil, err
+	}
 	w.CreatedBy = actor.ID
 	// 先落成 pending 再建单:单子里要写窗口 ID,而 ID 要等这一行插进去才有。
 	// 这个顺序下最坏的中间态是"有窗口、没单子",而那种窗口是 pending —— 不放行
@@ -203,6 +208,9 @@ func (s *Services) UpdateExecWindow(actor *model.User, id int64, req dto.ExecWin
 	}
 	if !s.windowConnReachable(actor, w.ConnectionID) {
 		return nil, ErrNotFound
+	}
+	if err := s.windowConnFeature(w.ConnectionID); err != nil {
+		return nil, err
 	}
 	oldTicket := w.ApprovalID
 	// 回到待审批:从这一刻起它不再放行任何东西,直到新的单子被批准。
@@ -293,6 +301,16 @@ func (s *Services) DeleteExecWindow(actor *model.User, id int64) error {
 func (s *Services) windowConnReachable(actor *model.User, connID int64) bool {
 	conn, err := s.Repo.GetConnection(connID)
 	return err == nil && s.canAccessConn(actor, conn)
+}
+
+// windowConnFeature:实例的引擎要支持执行窗口(功能矩阵,ADR 0028)。窗口按"语句不出这个库"
+// 放行,读不懂这个引擎的语句,就判不了。在 windowConnReachable 之后调用。
+func (s *Services) windowConnFeature(connID int64) error {
+	conn, err := s.Repo.GetConnection(connID)
+	if err != nil {
+		return ErrNotFound
+	}
+	return gateway.RequireFeature(conn, engines.FeatExecWindow)
 }
 
 // auditWindowChange 把窗口的变动写进审计链。

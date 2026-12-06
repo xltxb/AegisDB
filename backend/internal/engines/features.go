@@ -1,0 +1,115 @@
+package engines
+
+import "sync"
+
+// 功能矩阵(#226,ADR 0028):每个引擎能用网关的哪些功能。
+//
+// 以前"这个引擎能不能做 X"散在各功能自己的判断里(OSC 的 oscEngine、结构对比的
+// schemadiff.FamilyName、语法预检的 SyntaxCheckable …),新引擎接进来时没有一处能告诉界面
+// "别给它亮导出按钮"。矩阵是这个问题唯一的答案:服务端各入口按它拒绝(统一错误码),
+// 前端按它隐藏入口(engineCatalogue.ts 带着它)。
+
+// Feature 是网关的一项功能。值是稳定的标识,前端按它取文案。
+type Feature string
+
+const (
+	// FeatExec:执行命令(终端、审批单、脚本、后台任务)。
+	FeatExec Feature = "exec"
+	// FeatCancel:执行中的命令能被叫停(终端 Ctrl+C、超时)。不支持的引擎只能等它自己跑完,
+	// 界面不显示"停止"。取消没有单独的服务端入口(它落在请求的 ctx 上),只在界面上体现。
+	FeatCancel Feature = "cancel"
+	// FeatBrowse:浏览库表结构(库表树、列补全、对象源码、元数据同步与搜索、失效对象)。
+	FeatBrowse Feature = "browse"
+	// FeatExplain:EXPLAIN 只取执行计划(网关把会真实执行的 EXPLAIN ANALYZE 改写掉)。
+	// 不支持的引擎上,网关无法保证 EXPLAIN 不执行语句,于是拒绝 EXPLAIN。
+	FeatExplain Feature = "explain"
+	// FeatPrecheck:发布收单前在目标库上做语法与对象检查。不支持时结果里记"未检查",不拦发布。
+	FeatPrecheck Feature = "precheck"
+	// FeatExport:数据导出(终端导出、业务查询导出)。
+	FeatExport Feature = "export"
+	// FeatBizQuery:业务查询(查询授权、授权库里的查询与导出)。
+	FeatBizQuery Feature = "bizQuery"
+	// FeatSchemaDiff:结构对比。
+	FeatSchemaDiff Feature = "schemaDiff"
+	// FeatReview:SQL 审核(按引擎的审核方言检查语句)。
+	FeatReview Feature = "review"
+	// FeatExecWindow:执行窗口(窗口内免审批执行)。窗口按"语句不出这个库"放行,判断要读懂
+	// 引擎的 SQL;读不懂的引擎不能开窗口。
+	FeatExecWindow Feature = "execWindow"
+	// FeatReadOnly:只读用户可用 —— 网关能在数据库层保证只读用户的执行不写。
+	FeatReadOnly Feature = "readOnly"
+	// FeatOSC:大表 DDL 走在线变更(gh-ost)。
+	FeatOSC Feature = "osc"
+)
+
+// AllFeatures 是全部功能,顺序即前端展示的顺序。
+var AllFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport,
+	FeatBizQuery, FeatSchemaDiff, FeatReview, FeatExecWindow, FeatReadOnly, FeatOSC,
+}
+
+// sqlFeatures 是 database/sql 引擎今天都有的功能(OSC 除外,它只给部分 MySQL 产品)。
+var sqlFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport,
+	FeatBizQuery, FeatSchemaDiff, FeatReview, FeatExecWindow, FeatReadOnly,
+}
+
+// withOSC 是 sqlFeatures 加上 OSC:在线变更只用于 MySQL、PolarDB(MySQL 版)与 Aurora MySQL。
+// TiDB、MariaDB 协议相同,但 binlog / 在线 DDL 的语义不同(原 service.oscEngine 的判断)。
+var withOSC = append(append([]Feature(nil), sqlFeatures...), FeatOSC)
+
+// runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
+// (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
+var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}
+
+// Supports reports whether the engine declares the feature. An engine the gateway
+// cannot drive supports nothing that needs a connection; the matrix still says
+// what it will do once its driver lands, which is what the console shows.
+func (e Engine) Supports(f Feature) bool {
+	fs := e.Features
+	if o, ok := featureOverride.get(e.ID); ok {
+		fs = o
+	}
+	for _, g := range fs {
+		if g == f {
+			return true
+		}
+	}
+	return false
+}
+
+// Supports is Resolve(label).Supports(f).
+func Supports(label string, f Feature) bool { return Resolve(label).Supports(f) }
+
+// featureOverride 让测试临时换掉一个引擎的功能表(见 SetFeaturesForTest)。
+var featureOverride = &overrides{}
+
+type overrides struct {
+	mu sync.RWMutex
+	m  map[string][]Feature
+}
+
+func (o *overrides) get(id string) ([]Feature, bool) {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	fs, ok := o.m[id]
+	return fs, ok
+}
+
+// SetFeaturesForTest 让 id 引擎在测试结束前只声明 fs。只有测试调用;同一引擎不要在并行的测试里换。
+func SetFeaturesForTest(t Cleanuper, id string, fs ...Feature) {
+	if _, ok := ByID(id); !ok {
+		panic("SetFeaturesForTest: unknown engine " + id)
+	}
+	featureOverride.mu.Lock()
+	if featureOverride.m == nil {
+		featureOverride.m = map[string][]Feature{}
+	}
+	featureOverride.m[id] = append([]Feature{}, fs...)
+	featureOverride.mu.Unlock()
+	t.Cleanup(func() {
+		featureOverride.mu.Lock()
+		delete(featureOverride.m, id)
+		featureOverride.mu.Unlock()
+	})
+}

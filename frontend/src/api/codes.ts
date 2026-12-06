@@ -10,6 +10,8 @@ export const CODE_UNAUTHORIZED = 40100
 export const CODE_INTERCEPTED = 42200
 export const CODE_SCRIPT_PATH_UNSET = 42600
 export const CODE_EXPORT_PATH_UNSET = 42601
+// 实例的引擎不支持这项功能(功能矩阵,ADR 0028)。界面按 engineSupports 把入口藏起来,一般见不到
+export const CODE_ENGINE_UNSUPPORTED = 42700
 export const CODE_MFA_REQUIRED = 42800
 // 这一步要重新出示当前登录密码(如绑定 MFA):弹窗据此亮出密码框
 export const CODE_PASSWORD_REQUIRED = 42801

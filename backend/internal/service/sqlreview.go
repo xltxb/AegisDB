@@ -9,6 +9,8 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/review"
 	"aegisdb/pkg/sqlutil"
@@ -203,6 +205,9 @@ func (s *Services) CheckSQL(ctx context.Context, u *model.User, connID int64, di
 		// statement about a database this user may not be scoped to see.
 		if !s.canAccessConn(u, conn) {
 			return nil, ErrForbidden
+		}
+		if err := gateway.RequireFeature(conn, engines.FeatReview); err != nil {
+			return nil, err
 		}
 		dialect = review.DialectFor(conn.Engine)
 		instance = conn.Name

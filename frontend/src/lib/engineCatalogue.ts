@@ -2,7 +2,7 @@
 //
 //	go test ./internal/engines -run TestFrontendCatalogue -update
 //
-// See ADR 0026 and src/lib/engines.ts.
+// See ADR 0026, ADR 0028 and src/lib/engines.ts.
 
 export const catalogue = {
   "engines": [
@@ -42,6 +42,20 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly",
+        "osc"
       ]
     },
     {
@@ -80,6 +94,20 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly",
+        "osc"
       ]
     },
     {
@@ -118,6 +146,20 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly",
+        "osc"
       ]
     },
     {
@@ -156,6 +198,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -194,6 +249,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -232,6 +300,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -270,6 +351,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -308,6 +402,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -346,6 +453,19 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
       ]
     },
     {
@@ -384,7 +504,8 @@ export const catalogue = {
           "store": "column",
           "kind": "password"
         }
-      ]
+      ],
+      "features": []
     },
     {
       "id": "snowflake",
@@ -427,6 +548,11 @@ export const catalogue = {
           "store": "column",
           "kind": "text"
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "review"
       ]
     },
     {
@@ -455,6 +581,11 @@ export const catalogue = {
           "kind": "json",
           "required": true
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "review"
       ]
     },
     {
@@ -490,6 +621,11 @@ export const catalogue = {
           "kind": "password",
           "required": true
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "review"
       ]
     },
     {
@@ -530,6 +666,11 @@ export const catalogue = {
           "kind": "password",
           "required": true
         }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "review"
       ]
     }
   ],

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
@@ -76,6 +77,9 @@ func (s *Services) SweepMetadata() {
 	}
 	started := time.Now()
 	tally, err := s.forEachRealConn(s.metaSyncConcurrency(), func(c *model.Connection) bool {
+		if !gateway.SupportsFeature(c, engines.FeatBrowse) {
+			return true // 功能矩阵:这个引擎没有库表可探查(ADR 0028)
+		}
 		// 这台正在被手动同步(后台跑着):跳过,不算失败 —— 那一次跑完就是最新的。
 		ran, err := s.syncGuarded(c)
 		return !ran || err == nil
@@ -113,6 +117,9 @@ func (s *Services) metaSyncTarget(u *model.User, connID int64) (*model.Connectio
 	}
 	if !s.canAccessConn(u, conn) {
 		return nil, ErrForbidden
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatBrowse); err != nil {
+		return nil, err
 	}
 	if !gateway.RealExecSupported(conn) {
 		return nil, apimsg.Errorf("该实例未配置真实执行凭据,无法探查元数据")

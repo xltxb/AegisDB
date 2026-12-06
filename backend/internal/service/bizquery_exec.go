@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
@@ -143,7 +144,8 @@ func (s *Services) MyQueryGrants(u *model.User) []dto.QueryGrantView {
 			continue
 		}
 		// 实例被取消了业务查询源标记:授权还在,但查不了 —— 不列出来,免得人点进去才碰壁。
-		if c, err := s.Repo.GetConnection(g.SourceID); err != nil || !c.BizQuery {
+		// 引擎不支持业务查询(功能矩阵,ADR 0028)同理。
+		if c, err := s.Repo.GetConnection(g.SourceID); err != nil || !c.BizQuery || !gateway.SupportsFeature(c, engines.FeatBizQuery) {
 			continue
 		}
 		out = append(out, g)
@@ -200,6 +202,14 @@ func (s *Services) prepareBizQuery(u *model.User, req dto.BizQueryReq, forExport
 	}
 	if err := gateway.UnsupportedEngineErr(conn.Engine); err != nil { // 不再支持的引擎留下的存量连接
 		return nil, asInputError(err)
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatBizQuery); err != nil {
+		return nil, err
+	}
+	if forExport {
+		if err := gateway.RequireFeature(conn, engines.FeatExport); err != nil {
+			return nil, err
+		}
 	}
 	lim := s.BizQueryLimits()
 	// 分层关掉了数据查询导出限制(默认 dev / uat,见 tier_switches.go):有查询授权就能导。

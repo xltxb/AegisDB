@@ -68,10 +68,9 @@ func (s *Services) isProductionTier(conn *model.Connection) bool {
 // 协议相同,但 binlog / 在线 DDL 的语义不同,照原路径 —— 送进来只会被前置检查拦下,DDL 反而执行不了。
 // PolarDB(PostgreSQL 版)在引擎族里已归 PostgreSQL;其它引擎(DWS / Oracle / MongoDB)
 // 本来就不在此列。
-func oscEngine(engine string) bool {
-	en := engines.Resolve(engine)
-	return en.Family == engines.FamilyMySQL && en.ID != engines.TiDB && en.ID != engines.MariaDB
-}
+//
+// 这份名单现在在引擎目录的功能矩阵里(engines.FeatOSC,ADR 0028)。
+func oscEngine(engine string) bool { return engines.Supports(engine, engines.FeatOSC) }
 
 // OSCRoute 判定一条语句。conn 已经 applyTargetDatabase 过(Database 是这次的目标库)。
 func (s *Services) OSCRoute(ctx context.Context, conn *model.Connection, stmt string) OSCDecision {
