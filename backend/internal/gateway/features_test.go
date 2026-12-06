@@ -62,7 +62,10 @@ func TestRunFeatures_RefuseBeforeTheRunner(t *testing.T) {
 		feat engines.Feature
 	}{
 		{"explain", func() error { _, err := RealRun(ctx, conn, "EXPLAIN ANALYZE SELECT 1", time.Second); return err }, engines.FeatExplain},
-		{"explain async", func() error { _, err := RealRunAsyncGuarded(conn, "explain select 1", time.Second, nil, false); return err }, engines.FeatExplain},
+		{"explain async", func() error {
+			_, err := RealRunAsyncGuarded(conn, "explain select 1", time.Second, nil, false)
+			return err
+		}, engines.FeatExplain},
 		// Runner 自己有只读手段也不行:矩阵没声明
 		{"read-only", func() error { _, err := RealRun(WithReadOnlyGuard(ctx), conn, "rows 1", time.Second); return err }, engines.FeatReadOnly},
 		{"read-only async", func() error { _, err := RealRunAsyncGuarded(conn, "rows 1", time.Second, nil, true); return err }, engines.FeatReadOnly},
