@@ -15,14 +15,17 @@ var tidbParsers = sync.Pool{New: func() any { return parser.New() }}
 func parseTiDB(sql string) ([]Statement, error) {
 	p := tidbParsers.Get().(*parser.Parser)
 	nodes, _, err := p.Parse(sql, "", "")
-	tidbParsers.Put(p)
 	if err != nil {
+		tidbParsers.Put(p)
 		return nil, err
 	}
+	// nodes 是解析器自己的切片,下一次 Parse 会就地重用:读完才能放回去,否则别的请求拿到这个解析器,
+	// 这里读到的就是它的语句。
 	out := make([]Statement, 0, len(nodes))
 	for _, n := range nodes {
 		out = append(out, tidbStatement(n))
 	}
+	tidbParsers.Put(p)
 	return out, nil
 }
 
