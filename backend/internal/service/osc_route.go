@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/osc"
@@ -68,16 +69,8 @@ func (s *Services) isProductionTier(conn *model.Connection) bool {
 // PolarDB(PostgreSQL 版)在引擎族里已归 PostgreSQL;其它引擎(DWS / Oracle / MongoDB)
 // 本来就不在此列。
 func oscEngine(engine string) bool {
-	e := strings.ToLower(engine)
-	if gateway.EngineFamilyOf(engine) != "mysql" {
-		return false
-	}
-	for _, other := range []string{"tidb", "mariadb"} {
-		if strings.Contains(e, other) {
-			return false
-		}
-	}
-	return true
+	en := engines.Resolve(engine)
+	return en.Family == engines.FamilyMySQL && en.ID != engines.TiDB && en.ID != engines.MariaDB
 }
 
 // OSCRoute 判定一条语句。conn 已经 applyTargetDatabase 过(Database 是这次的目标库)。

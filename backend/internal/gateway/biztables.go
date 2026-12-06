@@ -27,12 +27,11 @@ const maxBizTables = 5000
 // / schema), schema-qualified on PostgreSQL unless in `public`.
 // truncated reports that the list stopped at maxBizTables.
 func RealBizTables(conn *model.Connection, database string) (names []string, truncated bool, err error) {
-	e := strings.ToLower(conn.Engine)
 	target := conn
 	var q string
 	var args []any
-	switch {
-	case strings.Contains(e, "tidb"), strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"), strings.Contains(e, "polardb"):
+	switch engineFamily(conn.Engine) {
+	case familyMySQL:
 		// information_schema is global: connect without a default database so a
 		// database the account cannot USE still fails as "no rows", not as a login error.
 		c := *conn
@@ -41,7 +40,7 @@ func RealBizTables(conn *model.Connection, database string) (names []string, tru
 		q = `SELECT '', table_name FROM information_schema.tables ` +
 			`WHERE table_schema = ? AND table_type IN ('BASE TABLE','VIEW') ORDER BY table_name`
 		args = []any{database}
-	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
+	case familyPostgres:
 		// PostgreSQL's information_schema is per database: connect to the granted one.
 		c := *conn
 		c.Database = database
@@ -49,7 +48,7 @@ func RealBizTables(conn *model.Connection, database string) (names []string, tru
 		q = `SELECT table_schema, table_name FROM information_schema.tables ` +
 			`WHERE table_type IN ('BASE TABLE','VIEW') AND table_schema NOT IN ('pg_catalog','information_schema') ` +
 			`ORDER BY CASE WHEN table_schema = 'public' THEN 0 ELSE 1 END, table_schema, table_name`
-	case strings.Contains(e, "oracle"):
+	case familyOracle:
 		q = `SELECT '', table_name FROM all_tables WHERE owner = :1 ` +
 			`UNION SELECT '', view_name FROM all_views WHERE owner = :2 ORDER BY 2`
 		owner := strings.ToUpper(strings.TrimSpace(database))

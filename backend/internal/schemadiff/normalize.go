@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"aegisdb/internal/engines"
 )
 
 // 归一化:写法不同、意思相同的,比较前先化成同一个样子(PRD 3.4)。报告里显示的仍是原文。
@@ -21,13 +23,12 @@ const (
 )
 
 func familyOf(engine string) family {
-	e := strings.ToLower(engine)
-	switch {
-	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"), strings.Contains(e, "tidb"), strings.Contains(e, "polardb"):
+	switch engines.FamilyOf(engine) {
+	case engines.FamilyMySQL:
 		return famMySQL
-	case strings.Contains(e, "oracle"):
+	case engines.FamilyOracle:
 		return famOracle
-	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
+	case engines.FamilyPostgres:
 		return famPostgres
 	}
 	return famOther

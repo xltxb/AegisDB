@@ -7,7 +7,7 @@ import api from '@/api'
 import ObjectGroups from './ObjectGroups'
 import InvalidObjects from './InvalidObjects'
 import ObjectSourceModal, { type ObjectSourceHandle } from './ObjectSourceModal'
-import { engineDisplay, engineLabels } from '@/lib/engines'
+import { engineDisplay, engineLabels, engineFamily } from '@/lib/engines'
 import { useEnvTierStore } from '@/stores/envtier'
 import { useUIStore } from '@/stores/ui'
 import { saveBlob } from '@/lib/download'
@@ -218,7 +218,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
   const [invEpoch, setInvEpoch] = useState(0)
   // 无效对象那一块只对 Oracle 有意义 —— 别的引擎没有 INVALID 这个状态。
   const isOracleConn = (cid: number) =>
-    /oracle/i.test(connections.find((x) => x.id === cid)?.engine || '')
+    engineFamily(connections.find((x) => x.id === cid)?.engine || '') === 'oracle'
 
   // Lazily load a database's contents on first expand. Needed for PostgreSQL, where
   // the top level lists databases (no tables/schemas) introspected on demand; a

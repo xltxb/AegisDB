@@ -393,3 +393,19 @@ func TestDiff_MySQLExpressionIndexKeepsQuotedCase(t *testing.T) {
 		t.Errorf("函数名大小写不算差异: %+v", r.Changed)
 	}
 }
+
+// 引擎族由目录(internal/engines)认,与驱动一致:PolarDB(PostgreSQL 版)是 PostgreSQL,只写 aurora 的是 MySQL。
+func TestFamilyName_FollowsTheEngineCatalogue(t *testing.T) {
+	for label, want := range map[string]string{
+		"MySQL": "mysql", "PolarDB": "mysql", "aurora": "mysql", "TiDB": "mysql",
+		"PolarDB for PostgreSQL": "postgres", "GaussDB (DWS)": "postgres", "Oracle": "oracle",
+		"MongoDB": "", "Redis": "",
+	} {
+		if got := FamilyName(label); got != want {
+			t.Errorf("FamilyName(%q) = %q, want %q", label, got, want)
+		}
+	}
+	if SameFamily("PolarDB for PostgreSQL", "MySQL") {
+		t.Error("PolarDB(PostgreSQL 版)不能与 MySQL 互比")
+	}
+}

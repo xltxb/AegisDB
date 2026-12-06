@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/sqlutil"
 )
@@ -453,7 +454,7 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 		// 库端时限:max_execution_time 只作用于只读 SELECT,正好是这里的全部。执行完恢复原值,
 		// 连接回到池子里不带着这次的设置。MariaDB 的变量叫 max_statement_time(秒)。
 		name, val := "max_execution_time", fmt.Sprint(ms)
-		if strings.Contains(strings.ToLower(conn.Engine), "mariadb") {
+		if engines.Is(conn.Engine, engines.MariaDB) {
 			name, val = "max_statement_time", fmt.Sprintf("%.3f", timeout.Seconds())
 		}
 		var orig string

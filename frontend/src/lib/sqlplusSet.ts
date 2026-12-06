@@ -10,6 +10,7 @@
 // 规则与后端 gateway.SQLPlusSet 一致。
 
 import { sqlPlusLineComplete } from './sqlplus'
+import { engineFamily } from './engines'
 
 export interface SqlPlusSet {
   /** 选项名,大写(SERVEROUTPUT、LINESIZE…) */
@@ -20,7 +21,7 @@ export interface SqlPlusSet {
 
 const ORACLE_SQL_SET = new Set(['TRANSACTION', 'ROLE', 'CONSTRAINT', 'CONSTRAINTS'])
 
-const isOracle = (engine: string) => /oracle/i.test(engine)
+const isOracle = (engine: string) => engineFamily(engine) === 'oracle'
 
 // 去掉开头的注释(-- 行注释与 /* */ 块注释)
 function stripLeadingComments(s: string): string {

@@ -29,6 +29,9 @@ func TestSanitize_StripsDataKeepsStructure(t *testing.T) {
 		{"PostgreSQL", "SELECT * FROM t WHERE a = $1 LIMIT 100", "SELECT * FROM t WHERE a = $1 LIMIT 100"},
 		{"Oracle", "UPDATE emp SET note = q'[it's 张三]' WHERE empno = 7839", "UPDATE emp SET note = '?' WHERE empno = 7839"},
 		{"Oracle", "INSERT INTO t VALUES (N'名字', 1e10)", "INSERT INTO t VALUES (N'?', ?)"},
+		// 引擎按目录(internal/engines)认:PolarDB(PostgreSQL 版)的双引号是标识符,Aurora 的 # 是注释。
+		{"PolarDB for PostgreSQL", `UPDATE "Users" SET note = 'x' WHERE "Id" = 123456`, `UPDATE "Users" SET note = '?' WHERE "Id" = ?`},
+		{"Aurora MySQL", "SELECT col FROM t # 13800138000", "SELECT col FROM t"},
 	}
 	for _, c := range cases {
 		if got := Sanitize(c.engine, c.in); got != c.want {

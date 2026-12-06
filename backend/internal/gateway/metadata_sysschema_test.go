@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 
 	"aegisdb/internal/model"
@@ -83,9 +84,14 @@ func TestLiveTableQueryMySQL_SkipsSystemSchemasInAnyCase(t *testing.T) {
 
 // 对象树也是同一个口径:表清单。
 func TestSchemaIntrospectMySQL_SkipsSystemSchemasInAnyCase(t *testing.T) {
-	for _, engine := range []string{"TiDB 7.5", "MySQL 8.0", "MariaDB 11"} {
+	// aurora / PolarDB 只写产品名也是 MySQL 族(internal/engines),以前这两种连接的库表树加载不出来。
+	for _, engine := range []string{"TiDB 7.5", "MySQL 8.0", "MariaDB 11", "aurora", "PolarDB"} {
 		query := schemaIntrospectQuery(&model.Connection{Engine: engine})
 		assertOnlyUserSchema(t, query)
+	}
+	// PolarDB(PostgreSQL 版)走 PostgreSQL 的查询,不是 MySQL 的。
+	if q := schemaIntrospectQuery(&model.Connection{Engine: "PolarDB for PostgreSQL"}); !strings.Contains(q, "pg_catalog") {
+		t.Errorf("PolarDB for PostgreSQL: %s", q)
 	}
 }
 

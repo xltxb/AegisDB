@@ -18,6 +18,7 @@ import (
 	goora "github.com/sijms/go-ora/v2" // oracle (pure Go, no instant client)
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/crypto"
 )
@@ -43,62 +44,29 @@ func pqEscape(v string) string {
 // Engine field on a connection is free text (chosen in the console, or imported
 // from a CSV), so it is normalised to one of these before a driver is picked.
 const (
-	familyMySQL    = "mysql"
-	familyPostgres = "postgres"
-	familyOracle   = "oracle"
+	familyMySQL    = string(engines.FamilyMySQL)
+	familyPostgres = string(engines.FamilyPostgres)
+	familyOracle   = string(engines.FamilyOracle)
 	// MongoDB is judged by its own dialect (see dialect.go). It has no driver
 	// here yet, so it resolves to a family without being executable — a
 	// connection is refused rather than silently simulated.
-	familyMongo = "mongo"
+	familyMongo = string(engines.FamilyMongo)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
-// when this gateway cannot drive it at all.
+// when this gateway cannot drive it at all. The label is read by the engine
+// catalogue (internal/engines), the one place that decides what a stored label
+// means; see engines.Resolve for why the order of its checks matters.
 //
-// Deciding this in one place rather than through a chain of substring checks
-// inside engineDriver matters because labels overlap: a name can contain more
-// than one product word, and whichever branch happened to be written first would
-// silently win and pick the wrong protocol. It also gives "which engines are
-// actually supported" a single answer the console can be checked against.
-//
-// Redis and ClickHouse deliberately resolve to "": no driver here, and the risk
-// engine would have nothing meaningful to say about them. MongoDB DOES resolve to
-// a family because it has its own judgement dialect (dialect.go) — but no driver
-// yet, so engineDriver still reports it as not executable rather than attaching
-// it to a protocol it cannot speak.
-func engineFamily(engine string) string {
-	e := strings.ToLower(strings.TrimSpace(engine))
-	switch {
-	case e == "":
-		return ""
-	case strings.Contains(e, "oracle"):
-		return familyOracle
-	case strings.Contains(e, "mongo"):
-		return familyMongo
-	// Postgres markers are checked BEFORE the MySQL list on purpose: PolarDB ships
-	// both a MySQL-compatible and a PostgreSQL-compatible edition, and both carry
-	// "polardb" in the engine label. Matching "polardb" first sent PolarDB for
-	// PostgreSQL to the MySQL driver, where it cannot connect at all.
-	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
-		return familyPostgres
-	// PolarDB / Aurora (MySQL editions), TiDB and MariaDB all speak the MySQL protocol.
-	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
-		strings.Contains(e, "tidb"), strings.Contains(e, "polardb"), strings.Contains(e, "aurora"):
-		return familyMySQL
-	}
-	return ""
-}
+// MongoDB DOES resolve to a family because it has its own judgement dialect
+// (dialect.go) — but no driver yet, so engineDriver still reports it as not
+// executable rather than attaching it to a protocol it cannot speak.
+func engineFamily(label string) string { return string(engines.FamilyOf(label)) }
 
 // IsSupportedEngine:网关能驱动的引擎(MySQL / PostgreSQL / Oracle 三个家族)。
 // 新建连接按它把关(工单 02 第 10 条):认不出的引擎存进去不会报错,而是悄悄变成一台模拟
 // 连接 —— 管理员以为挂上了一台库,其实什么都没连上。MongoDB 不在其列:判定层读的是 SQL。
-func IsSupportedEngine(engine string) bool {
-	switch engineFamily(engine) {
-	case familyMySQL, familyPostgres, familyOracle:
-		return true
-	}
-	return false
-}
+func IsSupportedEngine(label string) bool { return engines.Resolve(label).Drivable() }
 
 // UnsupportedEngineErr:连接上存的引擎网关已不能驱动时(不再支持的引擎留下的存量连接,或校验
 // 加上之前存进来的标签)返回"不支持的数据库引擎";能驱动、或没填引擎时返回 nil。
@@ -113,9 +81,7 @@ func UnsupportedEngineErr(engine string) error {
 }
 
 // IsAurora:Aurora MySQL —— 只读副本走存储层复制,从库延迟的读法不同(见 osc.AuroraReplicaLagOf)。
-func IsAurora(engine string) bool {
-	return engineFamily(engine) == familyMySQL && strings.Contains(strings.ToLower(engine), "aurora")
-}
+func IsAurora(label string) bool { return engines.Is(label, engines.Aurora) }
 
 func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 	e := strings.ToLower(conn.Engine)
@@ -125,7 +91,7 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 	}
 	// Reject a malformed database name (not for Oracle, whose field may carry a
 	// "sid/…" prefix — validated in its branch).
-	if !strings.Contains(e, "oracle") && !dbNameRe.MatchString(conn.Database) {
+	if engineFamily(e) != familyOracle && !dbNameRe.MatchString(conn.Database) {
 		return "", "", false
 	}
 	switch engineFamily(e) {

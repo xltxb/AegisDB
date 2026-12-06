@@ -1,6 +1,6 @@
 // 数据源页的新建 / 编辑 / 导入三个弹窗共用的表单件。
 import api from '@/api'
-import { engineLabels } from '@/lib/engines'
+import { engineLabels, engineFamily } from '@/lib/engines'
 import { useI18n } from '@/hooks/useI18n'
 import { useEnvTierStore } from '@/stores/envtier'
 
@@ -60,4 +60,4 @@ export function useEnvOpts() {
 
 // Oracle identifies the target DB by a service name (or a SID via the "sid/" prefix),
 // not a plain schema name — hint that in the 数据库名 field placeholder.
-export const dbHint = (engine: string, t: (k: string) => string) => (/oracle/i.test(engine) ? t('dbHintOracle') : 'orders_db')
+export const dbHint = (engine: string, t: (k: string) => string) => (engineFamily(engine) === 'oracle' ? t('dbHintOracle') : 'orders_db')

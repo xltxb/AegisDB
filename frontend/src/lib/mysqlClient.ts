@@ -12,6 +12,7 @@
 // 本模块不含任何人读的文案(只有 i18n id),与 metaCommand 相同的理由:它不知道当前语言。
 
 import type { NoticeRef } from './metaCommand'
+import { engineFamily } from './engines'
 
 /** 一个过滤阶段:行进,行出。 */
 type Stage = (lines: string[]) => string[]
@@ -266,7 +267,7 @@ const SLASH: Record<string, [ClientCommand['name'], string]> = {
 
 /** 一条输入是不是 mysql 客户端命令。只对 MySQL 系引擎、只认单行。 */
 export function parseClientCommand(input: string, engine: string): ClientCommand | null {
-  if (!/mysql|mariadb|tidb|polardb/i.test(engine)) return null
+  if (engineFamily(engine) !== 'mysql') return null
   const s = input.trim()
   if (!s || s.includes('\n')) return null
   const strip = (a: string) => a.replace(/;\s*$/, '').trim()

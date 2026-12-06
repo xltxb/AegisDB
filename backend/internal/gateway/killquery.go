@@ -26,11 +26,11 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 )
 
@@ -54,7 +54,7 @@ func mysqlThreadID(ctx context.Context, sc *sql.Conn) (int64, error) {
 // killStatement 是 KILL 的语句。TiDB 用 KILL TIDB QUERY:6.1 以前的 TiDB 不接受
 // 不带 TIDB 的 KILL(除非开了 compatible-kill-query),6.1 以后两种都接受。
 func killStatement(engine string, id int64) string {
-	if strings.Contains(strings.ToLower(engine), "tidb") {
+	if engines.Is(engine, engines.TiDB) {
 		return fmt.Sprintf("KILL TIDB QUERY %d", id)
 	}
 	return fmt.Sprintf("KILL QUERY %d", id)
