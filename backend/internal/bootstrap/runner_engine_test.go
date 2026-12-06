@@ -62,6 +62,8 @@ type termOut struct {
 
 func TestRunnerEngine_ExecuteMaskAuditAndReadOnly(t *testing.T) {
 	engines.MarkDrivableForTest(t, engines.Snowflake)
+	// 矩阵声明只读用户可用:这里测的是 Runner 自己的只读手段(矩阵说不支持的情形见 engine_features_test.go)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec, engines.FeatCancel, engines.FeatReview, engines.FeatReadOnly)
 	fake := &docRunner{}
 	gateway.RegisterRunnerForTest(t, engines.Snowflake, func(c *model.Connection) (gateway.Runner, error) {
 		if _, _, err := gateway.ConnCredentials(c); err != nil {

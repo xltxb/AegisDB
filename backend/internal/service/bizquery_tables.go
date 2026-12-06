@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
@@ -29,6 +30,9 @@ func (s *Services) bizBrowseSource(u *model.User, sourceID int64, database strin
 	}
 	if err := gateway.UnsupportedEngineErr(conn.Engine); err != nil { // 不再支持的引擎留下的存量连接
 		return nil, "", asInputError(err)
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatBizQuery); err != nil {
+		return nil, "", err
 	}
 	return conn, g.DBName, nil // 用授权上的库名,见 prepareBizQuery
 }

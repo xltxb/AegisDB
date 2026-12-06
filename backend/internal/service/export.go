@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/crypto"
@@ -218,6 +219,9 @@ func (s *Services) enqueueExport(u *model.User, connID int64, sql, name, databas
 	// 否则 worker 会走模拟分支,产出一份编出来的文件。
 	if err := gateway.UnsupportedEngineErr(conn.Engine); err != nil {
 		return nil, asInputError(err)
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatExport); err != nil {
+		return nil, err
 	}
 	// 没有真实凭据、又不许走模拟(生产):worker 一定会失败 —— 提交时就说清,不入队。
 	if !gateway.RealExecSupported(conn) && !gateway.SimulationAllowed() {

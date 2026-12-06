@@ -727,6 +727,10 @@ func (h *Handler) ExportData(c *gin.Context) {
 		return
 	}
 	job, err := h.Svc.EnqueueExportAs(middleware.CurrentUser(c), req.ConnectionID, req.SQL, req.Name, req.Database, req.IncludeSensitive, req.Format, req.TargetTable)
+	if gateway.IsFeatureErr(err) {
+		resp.FailErr(c, resp.CodeEngineUnsupported, err)
+		return
+	}
 	if err == service.ErrTooManyJobs {
 		resp.Fail(c, resp.CodeTooManyReqs, tooManyJobsMsg)
 		return

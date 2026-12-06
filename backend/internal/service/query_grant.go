@@ -21,6 +21,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -225,7 +226,7 @@ func (s *Services) QuerySources(actor *model.User) []dto.QuerySourceView {
 	}
 	for i := range conns {
 		c := &conns[i]
-		if !s.canAccessConn(actor, c) {
+		if !s.canAccessConn(actor, c) || !gateway.SupportsFeature(c, engines.FeatBizQuery) {
 			continue
 		}
 		out = append(out, dto.QuerySourceView{ID: c.ID, Name: c.Name, Engine: c.Engine, Env: c.Env, Status: c.Status})
@@ -246,6 +247,9 @@ func (s *Services) querySource(actor *model.User, id int64) (*model.Connection, 
 	}
 	if !s.canAccessConn(actor, conn) {
 		return nil, ErrForbidden
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatBizQuery); err != nil {
+		return nil, err
 	}
 	return conn, nil
 }
@@ -779,6 +783,11 @@ func (s *Services) SetConnectionBizQuery(actor *model.User, id int64, on bool) e
 	}
 	if conn.BizQuery == on {
 		return nil
+	}
+	if on {
+		if err := gateway.RequireFeature(conn, engines.FeatBizQuery); err != nil {
+			return err
+		}
 	}
 	if err := s.Repo.SetConnectionBizQuery(id, on); err != nil {
 		return err

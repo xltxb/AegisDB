@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/middleware"
 	"aegisdb/internal/service"
 	"aegisdb/pkg/resp"
@@ -83,6 +84,8 @@ func (h *Handler) SchemaDiff(c *gin.Context) {
 			code = resp.CodeForbidden
 		}
 		resp.FailData(c, code, d.Error(), gin.H{"reasonRef": d.Ref})
+	case gateway.IsFeatureErr(err):
+		resp.FailErr(c, resp.CodeEngineUnsupported, err)
 	case err != nil:
 		resp.Fail(c, resp.CodeInternalError, "对比失败")
 	default:

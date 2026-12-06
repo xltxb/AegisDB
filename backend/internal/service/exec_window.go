@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
@@ -115,6 +116,9 @@ func (s *Services) windowFor(conn *model.Connection, stmts []string, now time.Ti
 func staysInDatabase(conn *model.Connection, db string, stmts []string) bool {
 	if conn == nil {
 		return true // 没有连接就没有窗口(activeWindow 已返回 nil)
+	}
+	if !gateway.SupportsFeature(conn, engines.FeatExecWindow) {
+		return false // 功能矩阵:这个引擎开不了窗口;老窗口也不再放行(ADR 0028)
 	}
 	return gateway.StaysInDatabase(conn.Engine, db, stmts)
 }

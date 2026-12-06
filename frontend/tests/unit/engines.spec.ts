@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { catalogue } from '../../src/lib/engineCatalogue'
-import { CATALOGUE, ENGINES, engineDefaultPort, engineDisplay, engineFamily, engineFields, engineLabels, isDrivable, resolveEngine } from '../../src/lib/engines'
+import { CATALOGUE, ENGINES, engineDefaultPort, engineDisplay, engineFamily, engineFields, engineLabels, engineSupports, isDrivable, resolveEngine } from '../../src/lib/engines'
 
 // The console must not offer an engine the gateway cannot actually execute
 // against: such a connection saves fine and then silently behaves as a simulated
@@ -106,4 +106,24 @@ test('default ports come from the engine', () => {
   expect(engineDefaultPort('TiDB')).toBe(4000)
   expect(engineDefaultPort('something else')).toBe(3306)
   expect(engineFields('BigQuery').some((f) => f.key === 'host')).toBe(false)
+})
+
+// 功能矩阵(ADR 0028)由后端生成:界面按它隐藏入口。现有引擎一项不少;只会执行命令的引擎
+// 没有库表树、导出、业务查询等入口;认不出的标签(老连接)照旧全有,与后端一致。
+test('the feature matrix hides what an engine cannot do', () => {
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'bizQuery', 'schemaDiff', 'review', 'execWindow', 'readOnly'] as const) {
+    for (const label of ['MySQL 8.0', 'PostgreSQL', 'Oracle 19c', 'TiDB', 'GaussDB (DWS)']) {
+      expect(engineSupports(label, f), `${label} ${f}`).toBe(true)
+    }
+  }
+  expect(engineSupports('MySQL', 'osc')).toBe(true)
+  expect(engineSupports('TiDB', 'osc')).toBe(false)
+  expect(engineSupports('PostgreSQL', 'osc')).toBe(false)
+  for (const f of ['browse', 'export', 'bizQuery', 'schemaDiff', 'execWindow', 'readOnly'] as const) {
+    expect(engineSupports('Snowflake', f), f).toBe(false)
+  }
+  expect(engineSupports('Snowflake', 'exec')).toBe(true)
+  expect(engineSupports('Snowflake', 'cancel')).toBe(true)
+  expect(engineSupports('ClickHouse', 'export')).toBe(true)
+  expect(engineSupports('', 'browse')).toBe(true)
 })

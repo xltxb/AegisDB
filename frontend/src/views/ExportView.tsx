@@ -16,6 +16,7 @@ import { nav } from '@/hooks/useNav'
 import { useStateRef } from '@/hooks/useStateRef'
 import type { Connection, ExportJob } from '@/types'
 import './ExportView.scoped.css'
+import { engineSupports } from '@/lib/engines'
 
 // The instance picker is a searchable VSelect, which works on display labels, so
 // the selection round-trips through `env-name` (the same label the terminal and
@@ -160,7 +161,8 @@ export default function ExportView() {
     void (async () => {
       try {
         const l = await api.connections()
-        const list = Array.isArray(l) ? l : []
+        // 功能矩阵(ADR 0028):不支持导出的引擎不进下拉
+        const list = (Array.isArray(l) ? l : []).filter((c) => engineSupports(c.engine, 'export'))
         setConns(list)
         const first = list.find((c) => c.env === 'prod') ?? list[0]
         if (first) { setConnId(first.id); await loadDbs(first.id) }

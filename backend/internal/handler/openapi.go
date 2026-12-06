@@ -11,6 +11,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/middleware"
 	"aegisdb/internal/model"
 	"aegisdb/internal/service"
@@ -87,7 +88,7 @@ func (h *Handler) OpenCreateRelease(c *gin.Context) {
 	if err != nil {
 		slog.Warn("open api: create release rejected",
 			"client", clientName(cl), "externalRef", req.ExternalRef, "err", err)
-		resp.Fail(c, openErrCode(err), openErrMsg(err))
+		openFail(c, err)
 		return
 	}
 	slog.Info("open api: release created",
@@ -117,7 +118,7 @@ func (h *Handler) OpenAbortRelease(c *gin.Context) {
 	err := h.Svc.AbortReleaseForClient(
 		middleware.CurrentUser(c), middleware.CurrentAPIClient(c), c.Param("relNo"))
 	if err != nil {
-		resp.Fail(c, openErrCode(err), openErrMsg(err))
+		openFail(c, err)
 		return
 	}
 	resp.OK(c, gin.H{"ok": true})
@@ -197,7 +198,7 @@ func (h *Handler) OpenReviewCheck(c *gin.Context) {
 	}
 	res, err := h.Svc.CheckSQLForClient(middleware.CurrentUser(c), middleware.CurrentAPIClient(c), req)
 	if err != nil {
-		resp.Fail(c, openErrCode(err), openErrMsg(err))
+		openFail(c, err)
 		return
 	}
 	resp.OK(c, res)
@@ -352,6 +353,8 @@ func clientName(cl *model.APIClient) string {
 
 func openErrCode(err error) int {
 	switch {
+	case gateway.IsFeatureErr(err):
+		return resp.CodeEngineUnsupported
 	case errors.Is(err, service.ErrForbidden):
 		return resp.CodeForbidden
 	case errors.Is(err, service.ErrMFARequired), errors.Is(err, service.ErrMFAInvalid):
@@ -363,6 +366,16 @@ func openErrCode(err error) int {
 	default:
 		return resp.CodeBadRequest
 	}
+}
+
+// openFail writes a service error for an open-API caller. When the message is the
+// service's own (openErrMsg passes it through) it keeps the error's msgRef too.
+func openFail(c *gin.Context, err error) {
+	if msg := openErrMsg(err); msg != err.Error() {
+		resp.Fail(c, openErrCode(err), msg)
+		return
+	}
+	resp.FailErr(c, openErrCode(err), err)
 }
 
 // openErrMsg passes the service's own wording through: these messages name the

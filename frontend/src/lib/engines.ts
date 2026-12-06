@@ -51,7 +51,14 @@ export interface EngineEntry {
   offered: boolean
   credential: string
   fields: EngineField[]
+  /** What the gateway can do with it (backend engines.Feature, ADR 0028). */
+  features: EngineFeature[]
 }
+
+/** A gateway feature an engine may or may not have (backend engines.Feature). */
+export type EngineFeature =
+  | 'exec' | 'cancel' | 'browse' | 'explain' | 'precheck' | 'export'
+  | 'bizQuery' | 'schemaDiff' | 'review' | 'execWindow' | 'readOnly' | 'osc'
 
 export interface EngineOption {
   /** Canonical id stored on the connection and accepted by the CSV importer. */
@@ -121,6 +128,16 @@ export const engineDefaultPort = (engine: string): number => resolveEngine(engin
 
 /** Whether the gateway can actually execute against this engine. */
 export const isDrivable = (engine: string) => engineFamily(engine) !== ''
+
+/** engineSupports reports whether a connection's engine has a feature (the
+ *  backend's capability matrix, ADR 0028): the console hides an entry the
+ *  gateway would refuse, rather than letting it fail when clicked. A label the
+ *  catalogue does not know (an old connection, a blank engine) keeps every
+ *  entry, as on the backend, which leaves such connections to their old path. */
+export function engineSupports(engine: string, feature: EngineFeature): boolean {
+  const e = resolveEngine(engine)
+  return !e || e.features.includes(feature)
+}
 
 /** Dropdown labels, in catalogue order. */
 export const engineLabels = () => ENGINES.map((e) => e.label)

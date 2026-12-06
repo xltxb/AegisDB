@@ -30,6 +30,7 @@ import { useMountEffect } from '@/hooks/effects'
 import { useStateRef } from '@/hooks/useStateRef'
 import type { Connection, ExecWindow, WindowStatements } from '@/types'
 import './ExecWindowsView.scoped.css'
+import { engineSupports } from '@/lib/engines'
 
 // 一张窗口可以勾同一台实例上的多个库(2026-10-22),上限与后端 MaxWindowDatabases 一致
 const MAX_WINDOW_DBS = 20
@@ -102,7 +103,8 @@ export default function ExecWindowsView() {
   // 星期缩写:1=周一 … 7=周日,与 ISO-8601 一致,也是 daysToIso 用的那套编号。
   const dayLabels = [1, 2, 3, 4, 5, 6, 7].map((n) => t(`dow${n}`))
   const kindOptions = [t('ewKindRecurring'), t('ewKindOnce')]
-  const connOptions = conns.map(labelOf)
+  // 功能矩阵(ADR 0028):开不了窗口的引擎不进下拉(已有窗口的实例名仍从 conns 取)
+  const connOptions = conns.filter((c) => engineSupports(c.engine, 'execWindow')).map(labelOf)
   const connLabel = (id: number) => {
     const c = conns.find((x) => x.id === id)
     return c ? labelOf(c) : `#${id}`

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"aegisdb/internal/dto"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/middleware"
 	"aegisdb/internal/service"
 	"aegisdb/pkg/resp"
@@ -146,6 +147,10 @@ func (h *Handler) DeleteExecWindow(c *gin.Context) {
 // respondWindowErr 把"定义写不通"和"东西不存在"分开报 —— 前者要人改表单,后者要人
 // 换目标,笼统一句"操作失败"两种都救不了。
 func respondWindowErr(c *gin.Context, err error) {
+	if gateway.IsFeatureErr(err) {
+		resp.FailErr(c, resp.CodeEngineUnsupported, err)
+		return
+	}
 	switch err {
 	case service.ErrWindowInvalid:
 		resp.Fail(c, resp.CodeBadRequest, "窗口定义无效:检查实例/库名、时间段与时区")

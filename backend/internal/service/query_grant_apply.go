@@ -22,6 +22,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -46,7 +47,11 @@ func (s *Services) ApplySources() []dto.QuerySourceView {
 	if err != nil {
 		return out
 	}
-	for _, c := range conns {
+	for i := range conns {
+		c := &conns[i]
+		if !gateway.SupportsFeature(c, engines.FeatBizQuery) {
+			continue
+		}
 		out = append(out, dto.QuerySourceView{ID: c.ID, Name: c.Name, Engine: c.Engine, Env: c.Env, Status: c.Status})
 	}
 	return out
@@ -60,6 +65,9 @@ func (s *Services) bizSource(id int64) (*model.Connection, error) {
 	}
 	if !conn.BizQuery {
 		return nil, grantInvalid("实例 %s 不是业务查询源,不能申请", conn.Name)
+	}
+	if err := gateway.RequireFeature(conn, engines.FeatBizQuery); err != nil {
+		return nil, err
 	}
 	return conn, nil
 }
