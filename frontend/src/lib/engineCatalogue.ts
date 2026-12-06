@@ -920,6 +920,52 @@ export const catalogue = {
       ]
     },
     {
+      "id": "spanner",
+      "label": "Cloud Spanner",
+      "family": "spanner",
+      "defaultPort": 0,
+      "offered": true,
+      "credential": "credentials",
+      "fields": [
+        {
+          "key": "project",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "instance",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "credentials",
+          "store": "secret",
+          "kind": "json",
+          "required": true
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1278,6 +1324,10 @@ export const catalogue = {
       "id": "hive"
     },
     {
+      "label": "Google Cloud Spanner",
+      "id": "spanner"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1420,6 +1470,14 @@ export const catalogue = {
     {
       "label": "Hive",
       "id": "hive"
+    },
+    {
+      "label": "spanner",
+      "id": "spanner"
+    },
+    {
+      "label": "Cloud Spanner",
+      "id": "spanner"
     },
     {
       "label": "polardb-postgres",

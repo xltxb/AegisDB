@@ -224,6 +224,11 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Snowflake 缺用户名", map[string]any{"engine": "Snowflake", "options": map[string]string{"account": "a"}}},
 		{"参数里有控制字符", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": "a\nb"}}},
 		{"参数超长", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": strings.Repeat("a", 513)}}},
+		{"Spanner 凭据不是服务账号", map[string]any{"engine": "Cloud Spanner", "database": "d", "options": map[string]string{"project": "p", "instance": "i"},
+			"secret": `{"type":"external_account","audience":"x","token_url":"https://sts.googleapis.com/v1/token","credential_source":{"file":"/etc/hostname"}}`}},
+		{"Spanner 服务账号的 token_uri 不是 Google 的", map[string]any{"engine": "Cloud Spanner", "database": "d", "options": map[string]string{"project": "p", "instance": "i"},
+			"secret": `{"type":"service_account","client_email":"a@p.iam.gserviceaccount.com","private_key":"MIIE-k","token_uri":"https://evil.example.com/token"}`}},
+		{"Spanner 缺 instance", map[string]any{"engine": "Cloud Spanner", "database": "d", "options": map[string]string{"project": "p"}, "secret": bqKey}},
 		{"secret 超长", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/p"}, "secret": strings.Repeat("t", 32<<10+1)}},
 	}
 	for _, c := range cases {

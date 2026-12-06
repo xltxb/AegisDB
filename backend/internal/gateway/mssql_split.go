@@ -550,6 +550,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := hiveExecUnits(sql)
 		return u, u
 	}
+	if isSpanner(engine) { // 按 GoogleSQL 的词法,不带结尾分号(spanner_split.go)
+		u := spExecUnits(sql)
+		return u, u
+	}
 	return sqlutil.SplitStatements(sql), sqlutil.SplitStatementsExec(sql)
 }
 
@@ -557,7 +561,7 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 // 语句,展开成规范化之后的每一条;别的引擎下发单元就是一条语句,原样返回。给不经 EvaluateFor、
 // 自己逐条查动词的通道(发布的备份步骤)用。
 func JudgeUnits(engine string, stmts []string) []string {
-	if !isMSSQL(engine) && !isClickHouse(engine) && !isSnowflake(engine) && !isTrino(engine) && !isHive(engine) {
+	if !isMSSQL(engine) && !isClickHouse(engine) && !isSnowflake(engine) && !isTrino(engine) && !isHive(engine) && !isSpanner(engine) {
 		return stmts
 	}
 	var out []string
@@ -568,6 +572,10 @@ func JudgeUnits(engine string, stmts []string) []string {
 		}
 		if isHive(engine) {
 			out = append(out, hiveJudgeUnits(s)...)
+			continue
+		}
+		if isSpanner(engine) {
+			out = append(out, spJudgeUnits(s)...)
 			continue
 		}
 		if isSnowflake(engine) {

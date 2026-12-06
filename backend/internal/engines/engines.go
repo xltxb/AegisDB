@@ -43,6 +43,8 @@ const (
 	FamilyTrino Family = "trino"
 	// HiveServer2 的 Thrift 协议(gohive,外面包一层 database/sql,ADR 0038)。
 	FamilyHive Family = "hive"
+	// Cloud Spanner 的 gRPC 接口(go-sql-spanner,外面包一层取值,ADR 0039)。只接 GoogleSQL 方言的库。
+	FamilySpanner Family = "spanner"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -100,6 +102,8 @@ const (
 	Trino = "trino"
 	// Hive(HiveServer2):没有只读事务,只读靠语句里只调内置的、没有副作用的函数(ADR 0038)。
 	Hive = "hive"
+	// Cloud Spanner:按 project / instance / database 连,凭据是服务账号密钥。只读靠只读事务(ADR 0039)。
+	Spanner = "spanner"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
 	BigQuery   = "bigquery"
@@ -236,7 +240,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner:
 		return true
 	}
 	return false
@@ -287,6 +291,14 @@ var catalogue = []Engine{
 		{Key: FieldUsername, Store: StoreColumn, Kind: KindText, Required: true},
 		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+	}},
+	// Spanner 没有地址与端口:按 project / instance / database 连 spanner.googleapis.com,凭据是服务账号的
+	// JSON 密钥(只认 service_account 类型)。
+	{ID: Spanner, Label: "Cloud Spanner", Family: FamilySpanner, Review: ReviewGeneric, Features: spannerFeatures, Credential: "credentials", Fields: []Field{
+		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: "instance", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText, Required: true},
+		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
 	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
@@ -378,6 +390,8 @@ func Resolve(label string) Engine {
 		return pick(Trino)
 	case has("hive"):
 		return pick(Hive)
+	case has("spanner"):
+		return pick(Spanner)
 	case has("bigquery"):
 		return pick(BigQuery)
 	case has("dynamo"):

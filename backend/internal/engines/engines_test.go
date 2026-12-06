@@ -44,6 +44,8 @@ func TestResolve(t *testing.T) {
 		{"Starburst Galaxy", Trino, FamilyTrino, ReviewGeneric},
 		{"Hive", Hive, FamilyHive, ReviewGeneric},
 		{"Apache Hive 4.0", Hive, FamilyHive, ReviewGeneric},
+		{"Cloud Spanner", Spanner, FamilySpanner, ReviewGeneric},
+		{"Google Cloud Spanner (GoogleSQL)", Spanner, FamilySpanner, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
@@ -103,6 +105,9 @@ func legacyFamily(engine string) Family {
 	case strings.Contains(e, "hive"):
 		// 有意的变化:Hive 接入前没有家族(#249)
 		return FamilyHive
+	case strings.Contains(e, "spanner"):
+		// 有意的变化:Spanner 接入前没有家族(#251)
+		return FamilySpanner
 	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
 		return FamilyPostgres
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
@@ -169,6 +174,7 @@ var resolveSamples = []string{
 	"Microsoft SQL Server 2022", "Azure SQL Database", "MySQL Server", "PostgreSQL Server",
 	"ClickHouse Cloud", "ClickHouse (MySQL 兼容端口)", "Snowflake (AWS us-east-1)",
 	"Trino 470", "Trino (PostgreSQL connector)", "Starburst Galaxy", "Apache Hive 4.0",
+	"Google Cloud Spanner",
 }
 
 type catalogueEntry struct {

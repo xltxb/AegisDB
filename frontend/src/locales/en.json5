@@ -799,6 +799,7 @@
     sfHighRisk: 'Snowflake high-risk operation {op} (reaches outside the database: external storage URLs, external functions, functions with network access, integrations, sharing or replicating to other accounts, account changes) · needs approval',
     trinoHighRisk: 'Trino high-risk operation {op} (reaches outside the query: external storage locations, statements passed through to a data source, adding or removing catalogs) · needs approval',
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
+    spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1174,7 +1175,7 @@
   termScriptFail: '· Script execution failed',
   wsConnecting: 'Connecting…', wsDisconnected: 'Disconnected · reconnecting',
   // database tree
-  treeLoading: 'Loading…', treeEmptySchema: '— empty schema —', treeEmptyDb: '— empty database —', treeNoMatch: '— no matching instances —', treeNoBrowse: 'This engine does not support browsing tables and schemas',
+  treeLoading: 'Loading…', treeDefaultSchema: '(default)', treeEmptySchema: '— empty schema —', treeEmptyDb: '— empty database —', treeNoMatch: '— no matching instances —', treeNoBrowse: 'This engine does not support browsing tables and schemas',
   resizePanel: 'Drag to resize · double-click to reset',
   treeHitsObj: 'Databases & tables', treeHitsInst: 'Instances', treeNoObjMatch: '— no matching database or table in the scanned instances —',
   treeUnscanned: '{n} instance(s) not introspected; their databases and tables are not in these results', treeScanAll: 'Scan all', treeScanning: 'Scanning {d}/{n}',
@@ -1481,7 +1482,7 @@
   ciBadEnv: 'Line {line}: environment {v} is not valid. Supported: {list}',
   // Engine-specific connection parameters and credentials (ADR 0026): keys match the catalogue's field keys (ef_<key>)
   ef_account: 'Account', ef_warehouse: 'Warehouse', ef_role: 'Role',
-  ef_project: 'Project ID', ef_region: 'Region', ef_endpoint: 'Custom endpoint (optional)',
+  ef_project: 'Project ID', ef_instance: 'Instance ID', ef_region: 'Region', ef_endpoint: 'Custom endpoint (optional)',
   ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP path', ef_credentials: 'Service account key (JSON)',
   ef_secretAccessKey: 'Secret Access Key', ef_token: 'Access token',
   connSecretKeep: 'Leave blank to keep (re-enter if the address or engine changes)',
@@ -1797,6 +1798,10 @@
     mb79933b8: 'An SVG logo must not contain scripts',
     // Snowflake 一次只能执行一条语句
     m43617367: 'Snowflake runs one statement at a time',
+    // Spanner 一次只能执行一条语句
+    m5e7ad338: 'Spanner runs one statement at a time',
+    // Spanner 只能对查询与 DML 取执行计划
+    mb10898a1: 'Spanner can only produce execution plans for queries and DML',
     // TRUNCATE %s 会清空整表且不可回滚
     m753e125c: 'TRUNCATE {0} empties the whole table and cannot be rolled back',
     // Threads_running=%d,超过阈值 %d
@@ -1897,6 +1902,16 @@
     mcea2e003: 'score must be within 0-100; got {0}',
     // scriptBase64 不是合法的 base64
     m949389e1: 'scriptBase64 is not valid base64',
+    // spanner: 不支持预备语句
+    mb07bc974: 'spanner: prepared statements are not supported',
+    // spanner: 参数里不能带执行选项
+    m6c62d94b: 'spanner: parameters cannot carry execution options',
+    // spanner: 执行计划只能经 Query 取
+    m23eb3b2b: 'spanner: execution plans can only be fetched through Query',
+    // spanner: 驱动没有接受执行选项
+    m58fc6c64: 'spanner: the driver did not accept the execution options',
+    // spanner: 驱动没有返回结果集元数据
+    me5e8a23f: 'spanner: the driver returned no result set metadata',
     // sso: 发起登录失败
     m5679ff7b: 'sso: failed to start sign-in',
     // sso: 回调失败
@@ -2223,6 +2238,8 @@
     me8434ce3: 'A release with change type {0} may not contain {1} statements: statement {2} ({3}). Split it into two releases, or correct the change type',
     // 变更类型只能是 dml 或 ddl,收到 %q
     m02bcf664: 'The change type must be dml or ddl; got {0}',
+    // 只支持服务账号密钥(type 为 service_account)
+    m10936d6a: 'Only service account keys are supported (type must be service_account)',
     // 只有发起人自己可以撤回;你可以驳回它
     mafb6198b: 'Only the submitter can withdraw it; you can reject it',
     // 只有已中断的在线变更可以续跑(当前 %s)
@@ -2705,6 +2722,8 @@
     ma3549434: 'No menu permission',
     // 显式设置 query_dop 会让单条 SQL 在短时间内吃掉过多资源 —— DWS 本身已按 DN 并行
     m3bc8dd9a: 'Setting query_dop explicitly lets one SQL consume too many resources in a short time; DWS already parallelizes by DN',
+    // 暂只支持 GoogleSQL 方言的 Spanner 库,这个库是 PostgreSQL 方言
+    me937da17: 'Only GoogleSQL-dialect Spanner databases are supported for now; this database uses the PostgreSQL dialect',
     // 暂时无法核实实例 %s 上的库 %s 是否还在(%v),请稍后再批
     md464cc62: 'Cannot verify right now that database {1} still exists on instance {0} ({2}); try approving again later',
     // 暂时读不出审批链,请稍后再试
@@ -2733,6 +2752,16 @@
     ma5396e8b: 'Service accounts cannot have a sign-in password; they access only through API credentials',
     // 服务账号名称不能为空
     mf36bb0f0: 'The service account name cannot be empty',
+    // 服务账号密钥必须是一个 JSON 对象
+    mfe2b1279: 'The service account key must be a JSON object',
+    // 服务账号密钥的 token_uri 不是 Google 的地址
+    mfbef94b7: 'The service account key\'s token_uri is not a Google address',
+    // 服务账号密钥的 universe_domain 不是 googleapis.com
+    m9fba2112: 'The service account key\'s universe_domain is not googleapis.com',
+    // 服务账号密钥缺少 %s
+    me62b7ad4: 'The service account key is missing {0}',
+    // 服务账号密钥里不能有 %s
+    me8647596: 'The service account key must not contain {0}',
     // 服务重启导致任务中断,请重新提交
     mab1b1cb4: 'The task was interrupted by a service restart; please submit it again',
     // 未启用 SSO 登录
@@ -2797,10 +2826,14 @@
     m94d595ab: 'The App ID or App Secret is missing',
     // 没有填写 Bot Token
     mb697d9fc: 'The Bot Token is missing',
+    // 没有找到 %s
+    m88493988: '{0} not found',
     // 没有这个审批机器人渠道
     m1f930af0: 'No such approval bot channel',
     // 没有选定库,无法确定表 %s 的数据量
     m26d8c665: 'No database selected, so the data volume of table {0} cannot be determined',
+    // 没有配置服务账号密钥
+    m164ac832: 'No service account key is configured',
     // 流程「%s」已存在
     ma7dc258b: 'Flow "{0}" already exists',
     // 流程名称不能为空
@@ -2969,6 +3002,8 @@
     m974c3884: 'Invalid gateway policy',
     // 网关策略无效:%s(只能是 strict / approve-1 / audit-only)
     mcdf006ae: 'Invalid gateway policy: {0} (must be strict / approve-1 / audit-only)',
+    // 网关逐条执行 Spanner 语句,%s 这类会话语句(事务、批量、会话变量)不会生效,已拒绝
+    m50e7dab4: 'The gateway runs Spanner statements one at a time, so session statements such as {0} (transactions, batches, session variables) would have no effect; refused',
     // 网关里没有账号 %s,请先在【权限 · 用户】新建或邀请
     ma7253c9d: 'There is no gateway account {0}; create or invite it under Permissions · Users first',
     // 网关重启,迁移中断,原表未切换

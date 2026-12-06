@@ -52,6 +52,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isSF = engineFamily(engine) === 'snowflake'
   const isTR = engineFamily(engine) === 'trino'
   const isHive = engineFamily(engine) === 'hive'
+  const isSP = engineFamily(engine) === 'spanner'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -174,6 +175,31 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
       case 'dv': return q('SHOW VIEWS')
       case 'df': return q('SHOW FUNCTIONS')
       case 'conninfo': return q('SELECT current_database() AS `Database`, current_user() AS `User`, version() AS `Version`')
+    }
+    return null
+  }
+
+  if (isSP) {
+    // Spanner:一条连接就是一个库,没有列库的 SQL;\l 与 \dn 都列这个库里的 schema(默认 schema 的名字是空串)。
+    // 名字不区分大小写,比较时折成小写
+    const notSys = `NOT IN ('INFORMATION_SCHEMA','SPANNER_SYS')`
+    const tables = (type: string) =>
+      `SELECT TABLE_SCHEMA AS \`Schema\`, TABLE_NAME AS \`Name\` FROM INFORMATION_SCHEMA.TABLES ` +
+      `WHERE TABLE_TYPE = '${type}' AND TABLE_SCHEMA ${notSys} ORDER BY 1,2`
+    switch (verb) {
+      case 'l': case 'list': case 'dn': return q(`SELECT SCHEMA_NAME AS \`Name\` FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME ${notSys} ORDER BY 1`)
+      case 'dt': return q(tables('BASE TABLE'))
+      case 'dv': return q(tables('VIEW'))
+      case 'di': return q(
+        `SELECT TABLE_SCHEMA AS \`Schema\`, INDEX_NAME AS \`Name\`, TABLE_NAME AS \`Table\` FROM INFORMATION_SCHEMA.INDEXES ` +
+        `WHERE INDEX_TYPE = 'INDEX' AND TABLE_SCHEMA ${notSys} ORDER BY 1,2`)
+      case 'ds': return q('SELECT SCHEMA AS `Schema`, NAME AS `Name` FROM INFORMATION_SCHEMA.SEQUENCES ORDER BY 1,2')
+      case 'conninfo': return q('SELECT OPTION_NAME AS `Option`, OPTION_VALUE AS `Value` FROM INFORMATION_SCHEMA.DATABASE_OPTIONS ORDER BY 1')
+      case 'd':
+        if (!arg) return q(
+          `SELECT TABLE_SCHEMA AS \`Schema\`, TABLE_NAME AS \`Name\`, TABLE_TYPE AS \`Type\` FROM INFORMATION_SCHEMA.TABLES ` +
+          `WHERE TABLE_SCHEMA ${notSys} ORDER BY 1,2`)
+        return describeSql(engine, arg)
     }
     return null
   }
@@ -346,6 +372,17 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
   if (engineFamily(engine) === 'snowflake') {
     // DESC 后面要跟对象类型:desc t 翻成 DESCRIBE TABLE(视图也能这样描述)
     return { sql: `DESCRIBE TABLE ${clean}` }
+  }
+
+  if (engineFamily(engine) === 'spanner') {
+    // 没写 schema 就是默认 schema(名字是空串)
+    return {
+      sql:
+        `SELECT COLUMN_NAME AS \`Column\`, SPANNER_TYPE AS \`Type\`, IS_NULLABLE AS \`Nullable\`, ` +
+        `COLUMN_DEFAULT AS \`Default\` FROM INFORMATION_SCHEMA.COLUMNS ` +
+        `WHERE LOWER(TABLE_NAME) = '${name.toLowerCase()}' AND LOWER(TABLE_SCHEMA) = '${owner.toLowerCase()}' ORDER BY ORDINAL_POSITION`,
+      emptyNotice: notFound(arg),
+    }
   }
 
   if (engineFamily(engine) === 'postgres') {

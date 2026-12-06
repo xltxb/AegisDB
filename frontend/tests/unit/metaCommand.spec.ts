@@ -287,3 +287,18 @@ test('Hive 的 \\ 命令', () => {
   expect(translateMetaSql('\\du', 'Hive')).toBeNull()
   expect(translateDescribe('desc orders', 'Hive')).toBeNull()
 })
+
+// Spanner(#251):INFORMATION_SCHEMA;默认 schema 名字是空串,名字不区分大小写;DESC 不是它的语法
+test('Spanner 的 \\ 命令', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\di', '\\ds', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'Cloud Spanner'), cmd).not.toBeNull()
+  }
+  expect(translateMetaSql('\\dt', 'Cloud Spanner')!.sql).toContain("TABLE_TYPE = 'BASE TABLE'")
+  const d = translateMetaSql('\\d Sch.Items', 'Cloud Spanner')!
+  expect(d.sql).toContain("LOWER(TABLE_NAME) = 'items' AND LOWER(TABLE_SCHEMA) = 'sch'")
+  expect(d.emptyNotice).toBeTruthy()
+  expect(translateMetaSql("\\d o'rd`ers;drop", 'Cloud Spanner')!.sql).toContain("LOWER(TABLE_NAME) = 'ordersdrop' AND LOWER(TABLE_SCHEMA) = ''")
+  expect(translateMetaSql('\\du', 'Cloud Spanner')).toBeNull()
+  expect(translateMetaSql('\\df', 'Cloud Spanner')).toBeNull()
+  expect(translateDescribe('desc orders', 'Cloud Spanner')!.sql).toContain('INFORMATION_SCHEMA.COLUMNS')
+})

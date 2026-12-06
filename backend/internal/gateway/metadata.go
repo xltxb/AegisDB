@@ -98,6 +98,8 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 		return realMetadataTrino(ctx, db, conn) // 只探查连接上的 catalog(trino.go)
 	case familyHive:
 		return realMetadataHive(ctx, db, conn) // SHOW TABLES / DESCRIBE(hive.go)
+	case familySpanner:
+		return realMetadataSpanner(ctx, db, conn) // INFORMATION_SCHEMA(spanner.go)
 	}
 	return nil, nil, apimsg.Errorf("引擎 %q 暂不支持元数据探查", conn.Engine)
 }

@@ -102,6 +102,17 @@ func ExportReadSideEffect(engine, st string) *model.RuleRef {
 		}
 		return nil
 	}
+	if isSpanner(engine) { // Spanner 逐条按 GoogleSQL 的词法规范化(spanner_split.go),外加库外调用、推进序列
+		for _, u := range spJudgeUnits(st) {
+			if fn := spEffectful(u); fn != "" {
+				return model.NewRuleRef(model.BizFunc, "name", fn)
+			}
+			if ref := readSideEffectIn([]string{u}, exportPurePackages); ref != nil {
+				return ref
+			}
+		}
+		return nil
+	}
 	if isHive(engine) { // Hive 逐条按它的词法规范化(hive_split.go),外加调 Java 方法、外部脚本
 		for _, u := range hiveJudgeUnits(st) {
 			if fn := hiveEffectful(u); fn != "" {

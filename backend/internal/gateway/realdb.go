@@ -57,6 +57,7 @@ const (
 	familySnowflake  = string(engines.FamilySnowflake)
 	familyTrino      = string(engines.FamilyTrino)
 	familyHive       = string(engines.FamilyHive)
+	familySpanner    = string(engines.FamilySpanner)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -219,6 +220,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return hiveDriverName, dsn, true
+	case familySpanner:
+		dsn, ok := spDSN(conn) // project / instance / database 与服务账号密钥(spanner.go)
+		if !ok {
+			return "", "", false
+		}
+		return spDriverName, dsn, true
 	}
 	return "", "", false
 }
@@ -702,6 +709,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	if isHive(conn.Engine) {
 		return hiveRun(ctx, runner, query)
 	}
+	// Spanner:一次一条;EXPLAIN 按 QueryMode 取计划,DDL 经管理接口执行(spanner.go)
+	if isSpanner(conn.Engine) {
+		return spRun(ctx, runner, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -1025,6 +1036,13 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 			}
 			query = q
 		}
+		if isSpanner(conn.Engine) {
+			q, err := spSingle(query) // 一次一条(spanner.go)
+			if err != nil {
+				return err
+			}
+			query = q
+		}
 		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
 			return err
@@ -1084,7 +1102,7 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 					tn = typeNames[i]
 				}
 				rec[i] = typedCellString(v, tn)
-				cells[i] = Cell{Null: v == nil, Kind: cellKind(v, tn), Lit: trCellLiteral(v, tn)}
+				cells[i] = Cell{Null: v == nil, Kind: cellKind(v, tn), Lit: cellLiteral(v, tn)}
 			}
 			maskRow(rec) // 敏感字段在写出去之前就已经是打码后的
 			for i := range cells {
@@ -1155,6 +1173,13 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 	}
 	if isHive(conn.Engine) {
 		q, err := hiveSingle(query)
+		if err != nil {
+			return 0, err
+		}
+		query = q
+	}
+	if isSpanner(conn.Engine) {
+		q, err := spSingle(query)
 		if err != nil {
 			return 0, err
 		}
@@ -1267,6 +1292,9 @@ func typedCellString(v any, typeName string) string {
 	if s, ok := trCellString(v, typeName); ok {
 		return s
 	}
+	if s, ok := spCellString(v, typeName); ok {
+		return s
+	}
 	if s, ok := chCellString(v, typeName); ok {
 		return s
 	}
@@ -1286,6 +1314,9 @@ func cellKind(v any, typeName string) CellKind {
 		return k
 	}
 	if k, ok := trCellKind(typeName); ok {
+		return k
+	}
+	if k, ok := spCellKind(typeName); ok {
 		return k
 	}
 	v = chDeref(v)
@@ -1316,6 +1347,14 @@ func cellKind(v any, typeName string) CellKind {
 		return KindTime
 	}
 	return KindText
+}
+
+// cellLiteral:扫描时就能按列类型写好的字面量(Trino、Spanner);别的引擎为空,导出时按 Kind 写。
+func cellLiteral(v any, typeName string) string {
+	if s := trCellLiteral(v, typeName); s != "" {
+		return s
+	}
+	return spCellLiteral(v, typeName)
 }
 
 // isExplain:EXPLAIN 开头,或 DESC / DESCRIBE 后面跟着语句(MySQL 系的同义词)。它总是返回结果集。

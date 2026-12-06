@@ -106,6 +106,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 		return trDefaultSchema(ctx, conn)
 	case familyHive:
 		return hiveDefaultSchema(ctx, conn)
+	case familySpanner:
+		return spDefaultSchema()
 	}
 	return "", nil
 }

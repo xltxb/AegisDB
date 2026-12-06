@@ -82,6 +82,19 @@ func TestFeatures_Hive(t *testing.T) {
 	}
 }
 
+func TestFeatures_Spanner(t *testing.T) {
+	e, _ := ByID(Spanner)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("spanner supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() || e.DefaultPort != 0 || e.CredentialKey() != "credentials" {
+		t.Error("spanner should be drivable and offered, with no port and a credentials secret")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {

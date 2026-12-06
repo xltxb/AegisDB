@@ -18,6 +18,8 @@ package gateway
 //   - Snowflake:没有会话级只读;查账号下有没有外部函数、带外部访问集成的函数(snowflake.go)。
 //   - Trino:语句在只读事务(START TRANSACTION READ ONLY)里执行,服务器拒绝任何 connector 上的写与
 //     DDL;透传到数据源执行的表函数(system.query 这类)由数据源执行,直接拒绝(trino.go)。
+//   - Spanner:语句在只读事务里执行,服务器拒绝 DML 与推进序列;库外的模型调用(ML.PREDICT)直接拒绝
+//     (spanner.go)。
 //   - Hive:没有只读事务;语句里调用的函数必须都是内置的,且不是 reflect / java_method / in_file
 //     这类有副作用的;TRANSFORM … USING 脚本拒绝(hive.go)。
 //   - Oracle:普通函数在查询里本来就做不了 DML(ORA-14551);剩下的自治事务函数与 UTL_HTTP 这类
@@ -183,6 +185,9 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 	case fam == familyTrino:
 		// 只读事务:任何 connector 上的写与 DDL 都由服务器拒绝;透传到数据源的表函数直接拒绝(trino.go)
 		return trReadOnlyTx(ctx, db, runner, query)
+	case fam == familySpanner:
+		// 只读事务:DML、推进序列由服务器拒绝;ML.PREDICT 这类库外调用直接拒绝(spanner.go)
+		return spReadOnlyTx(ctx, db, runner, query)
 	case fam == familyHive:
 		// 没有只读事务:语句里只调内置的、没有副作用的函数,读就真的只是读(hive.go)
 		ref, err := hiveHiddenEffect(ctx, runner, query)

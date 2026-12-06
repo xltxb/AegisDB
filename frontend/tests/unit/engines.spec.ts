@@ -176,3 +176,18 @@ test('the feature matrix hides what an engine cannot do', () => {
   expect(engineSupports('ClickHouse', 'export')).toBe(true)
   expect(engineSupports('', 'browse')).toBe(true)
 })
+
+// Spanner 接入之后可以驱动(#251)
+test('Spanner is drivable', () => {
+  for (const e of ['spanner', 'Cloud Spanner', 'Google Cloud Spanner (GoogleSQL)']) {
+    expect(engineFamily(e), e).toBe('spanner')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'spanner')).toBe(true)
+  for (const f of ['bizQuery', 'schemaDiff', 'execWindow', 'osc'] as const) {
+    expect(engineSupports('Cloud Spanner', f), f).toBe(false)
+  }
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
+    expect(engineSupports('Cloud Spanner', f), f).toBe(true)
+  }
+})

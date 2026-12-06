@@ -90,6 +90,8 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 		args = []any{qual, table, table}
 	case familyHive:
 		return hiveColumns(conn, qual, table) // DESCRIBE(hive.go)
+	case familySpanner:
+		return spColumns(conn, qual, table) // INFORMATION_SCHEMA.COLUMNS(spanner.go)
 	case familyTrino:
 		var err error
 		if q, args, err = trColumnsQuery(qual, table); err != nil {
