@@ -48,6 +48,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isPG = engineFamily(engine) === 'postgres'
   const isOra = engineFamily(engine) === 'oracle'
   const isMS = engineFamily(engine) === 'mssql'
+  const isCH = engineFamily(engine) === 'clickhouse'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -124,6 +125,24 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
     return null
   }
 
+  if (isCH) {
+    // ClickHouse:库 → 表(与 MySQL 同一个形状),目录在 system 库里。DESCRIBE 对不存在的表会报错
+    const bq = (s: string) => ident(s).split('.').filter(Boolean).map((p) => '`' + p + '`').join('.')
+    const notSys = `NOT IN ('system','INFORMATION_SCHEMA','information_schema')`
+    switch (verb) {
+      case 'l': case 'list': case 'dn': return q('SHOW DATABASES')
+      case 'dt': return q(`SELECT database AS \`Database\`, name AS \`Name\`, engine AS \`Engine\` FROM system.tables WHERE database = currentDatabase() AND engine NOT LIKE '%View' ORDER BY 2`)
+      case 'dv': return q(`SELECT database AS \`Database\`, name AS \`Name\` FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%View' ORDER BY 2`)
+      case 'df': return q(`SELECT name AS \`Name\`, create_query AS \`Definition\` FROM system.functions WHERE origin = 'SQLUserDefined' ORDER BY 1`)
+      case 'di': return q(`SELECT database AS \`Database\`, table AS \`Table\`, name AS \`Name\`, type AS \`Type\`, expr AS \`Expression\` FROM system.data_skipping_indices WHERE database ${notSys} ORDER BY 1,2,3`)
+      case 'du': return q('SHOW USERS')
+      case 'dg': return q('SHOW ROLES')
+      case 'conninfo': return q('SELECT currentDatabase() AS `Database`, currentUser() AS `User`, version() AS `Version`')
+      case 'd': return arg && bq(arg) ? q(`DESCRIBE TABLE ${bq(arg)}`) : q('SHOW TABLES')
+    }
+    return null
+  }
+
   if (isMS) {
     // SQL Server:sys 目录视图。is_ms_shipped 排掉系统自带的对象
     const obj = (types: string) =>
@@ -162,8 +181,8 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   return null
 }
 
-/** MySQL 家族把 DESC 当作合法 SQL,其余引擎不认。 */
-const isMySQLFamily = (engine: string) => engineFamily(engine) === 'mysql'
+/** MySQL 家族与 ClickHouse 把 DESC 当作合法 SQL,其余引擎不认。 */
+const isMySQLFamily = (engine: string) => engineFamily(engine) === 'mysql' || engineFamily(engine) === 'clickhouse'
 
 /**
  * translateDescribe — DESC / DESCRIBE。

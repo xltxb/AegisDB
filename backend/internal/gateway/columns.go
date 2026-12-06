@@ -82,6 +82,9 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 		     WHERE TABLE_SCHEMA = COALESCE(NULLIF(@p1, ''), SCHEMA_NAME()) AND TABLE_NAME = @p2
 		     ORDER BY ORDINAL_POSITION`
 		args = []any{qual, table}
+	case familyClickHouse:
+		q = chColumnsQuery
+		args = []any{qual, qual, table}
 	default:
 		return nil, apimsg.Errorf("引擎 %q 暂不支持取列", conn.Engine)
 	}

@@ -47,6 +47,8 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return oracleObjects(conn, scope)
 	case familyMSSQL:
 		return mssqlObjects(conn, scope)
+	case familyClickHouse:
+		return chObjects(conn)
 	}
 	return nil, apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }
@@ -79,6 +81,8 @@ func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (stri
 		return oracleObjectSource(conn, scope, typ, name)
 	case familyMSSQL:
 		return mssqlObjectSource(conn, scope, typ, name)
+	case familyClickHouse:
+		return chObjectSource(conn, scope, typ, name)
 	}
 	return "", apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }

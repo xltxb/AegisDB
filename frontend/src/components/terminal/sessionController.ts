@@ -150,7 +150,9 @@ export function createSession(initial: SessionProps) {
     const m = ['\\?', '\\conns', '\\c', '\\clear', '\\l', '\\dt', '\\dv', '\\dn', '\\di', '\\d', '\\x', '\\conninfo']
     const isMS = engineFamily(engine) === 'mssql'
     if (isPG || isOra || isMS) m.push('\\du', '\\ds')
-    if (isPG || isMS) m.push('\\df')
+    const isCH = engineFamily(engine) === 'clickhouse'
+    if (isCH) m.push('\\du', '\\dg')
+    if (isPG || isMS || isCH) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }

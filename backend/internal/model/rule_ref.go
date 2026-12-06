@@ -32,6 +32,7 @@ const (
 	RuleStrictNoWhere = "strictNoWhere" // 严格模式:无 WHERE 的 DELETE / UPDATE
 	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK:写出文件
 	RuleTSQLHighRisk  = "tsqlHighRisk"  // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
+	RuleCHHighRisk    = "chHighRisk"    // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
 	RuleSQLiteFileOp  = "sqliteFileOp"  // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
@@ -270,9 +271,11 @@ func RenderRule(r *RuleRef) string {
 	case RuleSQLiteFileOp:
 		return "SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止"
 	case RuleWritesFile:
-		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK)· 禁止"
+		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK / S3)· 禁止"
 	case RuleTSQLHighRisk:
 		return "SQL Server 高危操作 " + r.Args["op"] + "(越出数据库:操作系统命令、服务器文件、链接服务器、实例配置)· 需审批"
+	case RuleCHHighRisk:
+		return "ClickHouse 高危操作 " + r.Args["op"] + "(越出数据库:外部地址、服务器文件、别的数据库、服务器脚本、停服务器)· 需审批"
 	case RuleSQLPlusRefused:
 		return "SQL*Plus 命令 " + r.Args["cmd"] + " · 网关不支持"
 	case RuleUnavailable:

@@ -721,6 +721,54 @@ export const catalogue = {
       ]
     },
     {
+      "id": "clickhouse",
+      "label": "ClickHouse",
+      "family": "clickhouse",
+      "defaultPort": 9000,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1036,7 +1084,7 @@ export const catalogue = {
     },
     {
       "label": "ClickHouse",
-      "id": ""
+      "id": "clickhouse"
     },
     {
       "label": "Snowflake",
@@ -1097,6 +1145,14 @@ export const catalogue = {
     {
       "label": "PostgreSQL Server",
       "id": "postgres"
+    },
+    {
+      "label": "ClickHouse Cloud",
+      "id": "clickhouse"
+    },
+    {
+      "label": "ClickHouse (MySQL 兼容端口)",
+      "id": "clickhouse"
     },
     {
       "label": "mysql",
@@ -1209,6 +1265,14 @@ export const catalogue = {
     {
       "label": "SQL Server",
       "id": "mssql"
+    },
+    {
+      "label": "clickhouse",
+      "id": "clickhouse"
+    },
+    {
+      "label": "ClickHouse",
+      "id": "clickhouse"
     },
     {
       "label": "polardb-postgres",

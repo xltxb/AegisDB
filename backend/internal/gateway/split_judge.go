@@ -35,6 +35,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isMSSQL(engine) {
 		return mssqlJudgeUnits(sql)
 	}
+	if isClickHouse(engine) { // 嵌套注释、heredoc、反斜杠转义(clickhouse_split.go)
+		return chJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

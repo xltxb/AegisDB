@@ -84,7 +84,7 @@ export function makeCompletionSource(d: CompletionDeps): TermCompletionSource {
     keywords: SQL_KEYWORDS,
     metas: d.metas,
     get databases() { return d.databases() },
-    quote: isMySQL(d.engine) ? '`' : '"',
+    quote: isMySQL(d.engine) || engineFamily(d.engine) === 'clickhouse' ? '`' : '"',
     tables,
     columns,
     invalidate() {

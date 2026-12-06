@@ -93,6 +93,7 @@
 "API 凭据无效"
 "Bot Token 或代理地址的格式不对,请重新填写"
 "CSRF 校验失败,请刷新页面后重试"
+"ClickHouse 一次只能执行一条语句"
 "DISTINCT ON 不支持下推,应改写为窗口函数或聚合"
 "DROP %s %s 属于不可逆变更,需通过备份/回滚点流程执行"
 "DWS 不支持 unlogged 表"

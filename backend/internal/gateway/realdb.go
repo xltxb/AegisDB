@@ -51,8 +51,9 @@ const (
 	// MongoDB is judged by its own dialect (see dialect.go). It has no driver
 	// here yet, so it resolves to a family without being executable — a
 	// connection is refused rather than silently simulated.
-	familyMongo = string(engines.FamilyMongo)
-	familyMSSQL = string(engines.FamilyMSSQL)
+	familyMongo      = string(engines.FamilyMongo)
+	familyMSSQL      = string(engines.FamilyMSSQL)
+	familyClickHouse = string(engines.FamilyClickHouse)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -192,6 +193,11 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return "sqlserver", mssqlDSN(conn, pw), HasCredentials(conn)
+	case familyClickHouse:
+		if !ValidHost(conn.Host) || !dbNameRe.MatchString(strings.TrimSpace(conn.Database)) {
+			return "", "", false
+		}
+		return "clickhouse", chDSN(conn, pw), HasCredentials(conn)
 	}
 	return "", "", false
 }
@@ -658,6 +664,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	if isMSSQL(conn.Engine) {
 		return mssqlRunBatch(ctx, runner, query)
 	}
+	// ClickHouse:只有返回行的走 Query,带 query_id 以便取消(clickhouse.go)
+	if isClickHouse(conn.Engine) {
+		return chRun(ctx, runner, conn, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -955,7 +965,14 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 	defer restore()
 	runner = gr
 	err = func() error {
-		rows, err := runner.QueryContext(ctx, query)
+		qctx := ctx
+		if isClickHouse(conn.Engine) {
+			// 导出按定义是读:语句带 readonly = 1;ctx 结束时让服务器停下(clickhouse.go)
+			c, stop := chCtx(ctx, conn, true)
+			defer stop()
+			qctx = c
+		}
+		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
 			return err
 		}
@@ -1120,7 +1137,13 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		}
 		defer restore()
 	}
-	res, err := sc.ExecContext(ctx, query)
+	ectx := ctx
+	if isClickHouse(conn.Engine) {
+		c, stop := chCtx(ctx, conn, readOnly)
+		defer stop()
+		ectx = c
+	}
+	res, err := sc.ExecContext(ectx, query)
 	if readOnly {
 		err = explainReadOnly(err)
 	}
@@ -1150,6 +1173,10 @@ func cellString(v any) string {
 // typedCellString 是 cellString,外加按列类型才认得出的值:SQL Server 的 UNIQUEIDENTIFIER 交来的是
 // 16 个字节(前三段小端),按 SQL Server 自己显示的样子写。
 func typedCellString(v any, typeName string) string {
+	v = chDeref(v) // ClickHouse 的 Nullable 列交来的是指针
+	if s, ok := chCellString(v, typeName); ok {
+		return s
+	}
 	if b, ok := v.([]byte); ok && len(b) == 16 && typeName == "UNIQUEIDENTIFIER" {
 		return fmt.Sprintf("%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
 			b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
@@ -1162,13 +1189,17 @@ func typedCellString(v any, typeName string) string {
 // name — the MySQL driver hands numbers over as []byte. A wrong guess toward
 // "number" is caught later: SQLLiteral quotes anything that does not parse as one.
 func cellKind(v any, typeName string) CellKind {
+	v = chDeref(v)
 	switch v.(type) {
 	case time.Time:
 		return KindTime
 	case bool:
 		return KindBool
-	case int64, int32, int, float64, float32:
+	case int64, int32, int, float64, float32, int8, int16, uint, uint8, uint16, uint32, uint64:
 		return KindNumber
+	}
+	if _, ok := chComposite(v, typeName); ok {
+		return KindRaw // ClickHouse 的 Array / Map / Tuple:文本已经是字面量
 	}
 	switch {
 	case typeName == "":

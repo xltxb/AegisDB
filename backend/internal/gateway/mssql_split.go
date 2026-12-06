@@ -534,6 +534,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		b := mssqlBatches(sql)
 		return b, b
 	}
+	if isClickHouse(engine) { // 按 ClickHouse 的词法(clickhouse_split.go)
+		u := chExecUnits(sql)
+		return u, u
+	}
 	return sqlutil.SplitStatements(sql), sqlutil.SplitStatementsExec(sql)
 }
 
@@ -541,11 +545,15 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 // 语句,展开成规范化之后的每一条;别的引擎下发单元就是一条语句,原样返回。给不经 EvaluateFor、
 // 自己逐条查动词的通道(发布的备份步骤)用。
 func JudgeUnits(engine string, stmts []string) []string {
-	if !isMSSQL(engine) {
+	if !isMSSQL(engine) && !isClickHouse(engine) {
 		return stmts
 	}
 	var out []string
 	for _, s := range stmts {
+		if isClickHouse(engine) {
+			out = append(out, chJudgeUnits(s)...)
+			continue
+		}
 		out = append(out, mssqlJudgeUnits(s)...)
 	}
 	return out

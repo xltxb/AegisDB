@@ -35,6 +35,8 @@ const (
 	FamilyMongo Family = "mongo"
 	// SQL Server 的 TDS 协议(go-mssqldb,ADR 0034)。
 	FamilyMSSQL Family = "mssql"
+	// ClickHouse 的原生协议(clickhouse-go,ADR 0035)。
+	FamilyClickHouse Family = "clickhouse"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -80,8 +82,10 @@ const (
 	Oracle    = "oracle"
 	// Microsoft SQL Server(含 Azure SQL):T-SQL 判定方言,只读靠库里没有带库外副作用的模块
 	// (ADR 0034)。
-	MSSQL   = "mssql"
-	MongoDB = "mongodb"
+	MSSQL = "mssql"
+	// ClickHouse(原生协议,默认端口 9000;9440 是 TLS):只读靠每条语句带 readonly=1(ADR 0035)。
+	ClickHouse = "clickhouse"
+	MongoDB    = "mongodb"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
 	Snowflake  = "snowflake"
@@ -219,7 +223,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse:
 		return true
 	}
 	return false
@@ -245,6 +249,7 @@ var catalogue = []Engine{
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
 	{ID: MSSQL, Label: "SQL Server", Family: FamilyMSSQL, Review: ReviewGeneric, DefaultPort: 1433, Features: mssqlFeatures},
+	{ID: ClickHouse, Label: "ClickHouse", Family: FamilyClickHouse, Review: ReviewGeneric, DefaultPort: 9000, Features: clickhouseFeatures},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
@@ -302,6 +307,8 @@ func ByID(id string) (Engine, bool) {
 //     MySQL driver, where it cannot even connect.
 //   - Within the MySQL family the specific products before plain "mysql":
 //     "Aurora MySQL" and "PolarDB MySQL" are Aurora and PolarDB, not MySQL.
+//   - ClickHouse before the MySQL and PostgreSQL markers: it serves both
+//     compatibility protocols, and a label may name them.
 //   - SQL Server last: "MySQL Server" and "PostgreSQL Server" contain "sql server".
 func Resolve(label string) Engine {
 	e := strings.ToLower(strings.TrimSpace(label))
@@ -331,6 +338,9 @@ func Resolve(label string) Engine {
 		return pick(Oracle)
 	case has("mongo"):
 		return pick(MongoDB)
+	case has("clickhouse"):
+		// ClickHouse 也开 MySQL / PostgreSQL 兼容端口,标签里可能带着这两个词:先认它
+		return pick(ClickHouse)
 	case has("snowflake"):
 		return pick(Snowflake)
 	case has("bigquery"):

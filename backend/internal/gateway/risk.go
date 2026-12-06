@@ -1024,10 +1024,11 @@ func (e *RiskEngine) EvaluateRoles(roleIDs []int64, tier, sql string) Verdict {
 // dialect.go). An empty engine keeps the SQL dialect, so existing callers and
 // behaviour are unchanged.
 func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verdict {
+	// ClickHouse 同理:按它自己的词法拆开、规范化(两种 heredoc 读法都在里面,clickhouse_split.go)。
 	// SQL Server:传进来的可能是一个批次(语句之间不用分号),也可能是还带着方括号、嵌套注释的原文。
 	// 按 T-SQL 词法拆开,每条规范化之后单独判,取最严的(mssql_split.go)。
-	if isMSSQL(engine) {
-		units := mssqlJudgeUnits(sql)
+	if isMSSQL(engine) || isClickHouse(engine) {
+		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
 		}
@@ -1110,13 +1111,14 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
-	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql)))) {
+	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
+		(isClickHouse(engine) && chWritesFile(sql))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
 	// 名,裁决和审计里看得出"为什么一条 SELECT 被当成了写"。
 	if cap == "select" && engineFamily(engine) != familyMongo {
-		if fn := EffectfulCall(sql); fn != "" {
+		if fn := EffectfulCallFor(engine, sql); fn != "" {
 			cap, verb = "write", fn
 		}
 	}
@@ -1236,6 +1238,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := TSQLHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleTSQLHighRisk, "op", op)
+		}
+	}
+	// ClickHouse 上越出数据库的操作(库外表函数 / 表引擎 / 字典源,停服务器一类 SYSTEM 命令):至少高危审批
+	if isClickHouse(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := CHHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleCHHighRisk, "op", op)
 		}
 	}
 

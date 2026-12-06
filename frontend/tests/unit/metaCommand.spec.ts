@@ -236,3 +236,14 @@ test('SQL Server 的 \\ 命令翻成 sys 目录查询', () => {
   // 名字里的引号去掉,拼不进字面量
   expect(translateDescribe("desc o'rders", 'SQL Server')!.sql).toContain("table_name = 'orders'")
 })
+
+// ClickHouse(#243):\ 命令翻成 system 库的查询;DESC 是它自己的语法,不翻译。
+test('ClickHouse 的 \\ 命令翻成 system 目录查询', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\df', '\\di', '\\du', '\\dg', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'ClickHouse'), cmd).not.toBeNull()
+  }
+  expect(translateMetaSql('\\d db.orders', 'ClickHouse')!.sql).toBe('DESCRIBE TABLE `db`.`orders`')
+  // 名字里的引号去掉,拼不进标识符
+  expect(translateMetaSql("\\d o'rd`ers", 'ClickHouse')!.sql).toBe('DESCRIBE TABLE `orders`')
+  expect(translateDescribe('desc orders', 'ClickHouse')).toBeNull()
+})

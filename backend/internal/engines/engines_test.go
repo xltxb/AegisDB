@@ -37,7 +37,6 @@ func TestResolve(t *testing.T) {
 		{"", "", FamilyNone, ReviewGeneric},
 		{"  ", "", FamilyNone, ReviewGeneric},
 		{"Redis 7", "", FamilyNone, ReviewGeneric},
-		{"ClickHouse", "", FamilyNone, ReviewGeneric},
 		{"Snowflake", Snowflake, FamilyNone, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
@@ -63,6 +62,9 @@ func TestResolve(t *testing.T) {
 		{"mssql", MSSQL, FamilyMSSQL, ReviewGeneric},
 		{"MySQL Server", MySQL, FamilyMySQL, ReviewMySQL},
 		{"PostgreSQL Server", Postgres, FamilyPostgres, ReviewGeneric},
+		{"ClickHouse", ClickHouse, FamilyClickHouse, ReviewGeneric},
+		{"ClickHouse Cloud", ClickHouse, FamilyClickHouse, ReviewGeneric},
+		{"ClickHouse (MySQL 兼容端口)", ClickHouse, FamilyClickHouse, ReviewGeneric},
 	}
 	for _, c := range cases {
 		got := Resolve(c.label)
@@ -83,6 +85,9 @@ func legacyFamily(engine string) Family {
 		return FamilyOracle
 	case strings.Contains(e, "mongo"):
 		return FamilyMongo
+	case strings.Contains(e, "clickhouse"):
+		// 有意的变化:ClickHouse 接入前认不出;标签里同时有 mysql / postgres 时也是 ClickHouse(#243)
+		return FamilyClickHouse
 	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
 		return FamilyPostgres
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
@@ -147,6 +152,7 @@ var resolveSamples = []string{
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
 	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)", "Redshift Serverless (PostgreSQL 8.0.2)",
 	"Microsoft SQL Server 2022", "Azure SQL Database", "MySQL Server", "PostgreSQL Server",
+	"ClickHouse Cloud", "ClickHouse (MySQL 兼容端口)",
 }
 
 type catalogueEntry struct {
