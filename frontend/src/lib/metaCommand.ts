@@ -47,6 +47,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const arg = m[2].trim().replace(/;$/, '')
   const isPG = engineFamily(engine) === 'postgres'
   const isOra = engineFamily(engine) === 'oracle'
+  const isMS = engineFamily(engine) === 'mssql'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -118,6 +119,30 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
       case 'd':
         if (!arg) return q(`SELECT owner AS "Owner", table_name AS "Name" FROM all_tables WHERE owner ${notSys} ORDER BY 1,2`)
         // 与 DESC 同一个描述实现:两种拼法回答同一个问题,不该给出两种答案。
+        return describeSql(engine, arg)
+    }
+    return null
+  }
+
+  if (isMS) {
+    // SQL Server:sys 目录视图。is_ms_shipped 排掉系统自带的对象
+    const obj = (types: string) =>
+      `SELECT SCHEMA_NAME(schema_id) AS [Schema], name AS [Name] FROM sys.objects ` +
+      `WHERE type IN (${types}) AND is_ms_shipped = 0 ORDER BY 1,2`
+    switch (verb) {
+      case 'l': case 'list': return q(`SELECT name AS [Name] FROM sys.databases ORDER BY 1`)
+      case 'dn': return q(`SELECT name AS [Name] FROM sys.schemas WHERE schema_id < 16384 AND name NOT IN ('sys','INFORMATION_SCHEMA','guest') ORDER BY 1`)
+      case 'dt': return q(obj(`'U'`))
+      case 'dv': return q(obj(`'V'`))
+      case 'df': return q(obj(`'FN','IF','TF','FS','FT'`))
+      case 'ds': return q(obj(`'SO'`))
+      case 'di': return q(
+        `SELECT SCHEMA_NAME(o.schema_id) AS [Schema], i.name AS [Name], o.name AS [Table] FROM sys.indexes i ` +
+        `JOIN sys.objects o ON o.object_id = i.object_id WHERE i.name IS NOT NULL AND o.is_ms_shipped = 0 ORDER BY 1,2`)
+      case 'du': case 'dg': return q(`SELECT name AS [Name], type_desc AS [Type] FROM sys.database_principals WHERE type IN ('S','U','G','R','E','X') ORDER BY 1`)
+      case 'conninfo': return q(`SELECT DB_NAME() AS [Database], SUSER_SNAME() AS [User], @@VERSION AS [Version]`)
+      case 'd':
+        if (!arg) return q(obj(`'U','V'`))
         return describeSql(engine, arg)
     }
     return null
@@ -229,6 +254,21 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
         `SELECT c.column_name AS "Column", ${typeExpr} AS "Type", c.nullable AS "Nullable" ` +
         `FROM all_tab_columns c, (${oracleDescTarget(owner.toUpperCase(), name.toUpperCase())}) t ` +
         `WHERE c.owner = t.owner AND c.table_name = t.table_name ORDER BY c.column_id`,
+      emptyNotice: notFound(arg),
+    }
+  }
+
+  if (engineFamily(engine) === 'mssql') {
+    // 不带 schema 时按会话的默认 schema(SCHEMA_NAME())找,与服务器解析名字的方式一致
+    const sch = owner ? `'${owner}'` : 'SCHEMA_NAME()'
+    return {
+      sql:
+        `SELECT column_name AS [Column], data_type + CASE ` +
+        `WHEN character_maximum_length = -1 THEN '(max)' ` +
+        `WHEN character_maximum_length IS NOT NULL THEN '(' + CAST(character_maximum_length AS varchar(10)) + ')' ` +
+        `WHEN data_type IN ('decimal','numeric') THEN '(' + CAST(numeric_precision AS varchar(10)) + ',' + CAST(numeric_scale AS varchar(10)) + ')' ` +
+        `ELSE '' END AS [Type], is_nullable AS [Nullable], column_default AS [Default] ` +
+        `FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = '${name}' AND table_schema = ${sch} ORDER BY ordinal_position`,
       emptyNotice: notFound(arg),
     }
   }

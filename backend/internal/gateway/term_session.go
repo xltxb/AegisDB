@@ -223,6 +223,13 @@ func acquireTermDB(ctx context.Context, conn *model.Connection) (*termLease, err
 			return nil, err
 		}
 	}
+	// SQL Server 同理:标签上的库是这次执行的库,前一条语句里的 USE 不能把它带到别的库去
+	if isMSSQL(conn.Engine) && conn.Database != "" {
+		if _, err := ts.sess.db.ExecContext(ctx, "USE "+mssqlQuoteIdent(conn.Database)); err != nil {
+			unlock()
+			return nil, err
+		}
+	}
 	// 交给 RealRun 的视图:key 按这次执行的完整 dsn,sessionDB 才认得它。不负责关闭。
 	full := ts.sess.key
 	if d, s, ok := engineDriver(conn); ok {

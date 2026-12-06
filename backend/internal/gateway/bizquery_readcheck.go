@@ -58,6 +58,17 @@ func ReadSideEffect(st string) *model.RuleRef { return readSideEffect(st, nil) }
 // 知道目标引擎时只按它的字面量读法判 —— Oracle / PG 里 `\` 不是转义符,'D:\' 就是一个完整的字符串,
 // 按 MySQL 读法会把后面字面量里的 for update、sleep(1) 当成代码误拒(8302027 起)。engine 为空时两种都判。
 func ExportReadSideEffect(engine, st string) *model.RuleRef {
+	if isMSSQL(engine) { // T-SQL 逐条(mssql_split.go),外加加锁的表提示
+		for _, u := range mssqlJudgeUnits(st) {
+			if m := tsqlLockHintRe.FindString(blankQuoted(u)); m != "" {
+				return model.NewRuleRef(model.BizLock, "clause", strings.ToUpper(m))
+			}
+			if ref := readSideEffectIn([]string{u}, exportPurePackages); ref != nil {
+				return ref
+			}
+		}
+		return nil
+	}
 	readings := append(sqlReadings(st), hashReadings(st)...)
 	// 只有 Oracle 的字面量里 `\` 一定不是转义。PG 系不行:E'…' 串里 \' 是转义
 	// (standard_conforming_strings=off 时普通串也是),只按标准读法判,E'a\' ', pg_sleep(30), ' '

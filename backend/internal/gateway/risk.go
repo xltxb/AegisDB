@@ -1024,6 +1024,19 @@ func (e *RiskEngine) EvaluateRoles(roleIDs []int64, tier, sql string) Verdict {
 // dialect.go). An empty engine keeps the SQL dialect, so existing callers and
 // behaviour are unchanged.
 func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verdict {
+	// SQL Server:传进来的可能是一个批次(语句之间不用分号),也可能是还带着方括号、嵌套注释的原文。
+	// 按 T-SQL 词法拆开,每条规范化之后单独判,取最严的(mssql_split.go)。
+	if isMSSQL(engine) {
+		units := mssqlJudgeUnits(sql)
+		if len(units) == 0 {
+			return e.evaluateStatement(roleIDs, engine, tier, sql)
+		}
+		v := e.evaluateStatement(roleIDs, engine, tier, units[0])
+		for _, u := range units[1:] {
+			v = stricterVerdict(v, e.evaluateStatement(roleIDs, engine, tier, u))
+		}
+		return v
+	}
 	v := e.evaluateStatement(roleIDs, engine, tier, sql)
 	// MySQL 系的 `#` 注释:拆分器和 StripComments 都不认它(见 hash_comment.go),所以把服务器的
 	// 读法也判一遍,取更严的。INTO#x<换行>OUTFILE、DELETE FROM t # WHERE id=1 只有这一份读法才看得出来。
@@ -1097,7 +1110,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
-	if engineFamily(engine) != familyMongo && WritesServerFile(sql) {
+	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql)))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
@@ -1218,6 +1231,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		lvl = model.RiskHigh
 		ref = model.NewRuleRef(model.RuleStrictNoWhere)
 	}
+	// SQL Server 上越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …):不管字典怎么配,至少高危审批
+	if isMSSQL(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := TSQLHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleTSQLHighRisk, "op", op)
+		}
+	}
 
 	switch lvl {
 	case model.RiskHigh:
@@ -1292,7 +1312,7 @@ var unknownGates = []string{"write", "ddl", "grant"}
 // actually run, via the same rewrite the executor uses (clientCommandSQL); only
 // then does "no readable verb" mean the gateway cannot tell what it does.
 func judgedText(engine string, d Dialect, stmt string) string {
-	if d.Name() == "sql" && d.Verb(stmt) == "" {
+	if d.Name() != "mongo" && d.Verb(stmt) == "" {
 		if t := clientCommandSQL(engine, stmt); t != stmt {
 			return t
 		}
@@ -1305,7 +1325,7 @@ func judgedText(engine string, d Dialect, stmt string) string {
 func statementCapability(d Dialect, stmt string) (verb, cap string) {
 	verb = d.Verb(stmt)
 	cap = d.Capability(verb)
-	if verb == "" && d.Name() == "sql" && hasCommandText(stmt) {
+	if verb == "" && d.Name() != "mongo" && hasCommandText(stmt) {
 		cap = capUnknown
 	}
 	return verb, cap

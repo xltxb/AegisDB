@@ -58,6 +58,13 @@ var sqlFeatures = []Feature{
 // TiDB、MariaDB 协议相同,但 binlog / 在线 DDL 的语义不同(原 service.oscEngine 的判断)。
 var withOSC = append(append([]Feature(nil), sqlFeatures...), FeatOSC)
 
+// mssqlFeatures:SQL Server(ADR 0034)。暂不声明的:业务查询与执行窗口(都要按 T-SQL 读懂"语句
+// 出没出这个库":三段 / 四段名、链接服务器、OPENQUERY)、结构对比(快照只认 MySQL / PG / Oracle 的
+// 目录)、在线变更。
+var mssqlFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
+}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

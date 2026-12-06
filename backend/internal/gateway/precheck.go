@@ -58,6 +58,10 @@ var explainableVerbs = map[string]bool{
 func SyntaxCheckable(engine, sql string) bool {
 	switch engineFamily(engine) {
 	case familyMySQL, familyPostgres:
+	case familyMSSQL:
+		// SHOWPLAN 下只编译、不执行(mssql_exec.go);一个批次只认一条语句
+		units := mssqlJudgeUnits(sql)
+		return len(units) == 1 && (explainableVerbs[tsqlVerb(units[0])] || tsqlVerb(units[0]) == "MERGE")
 	default:
 		return false // Oracle 的 EXPLAIN PLAN 要写 PLAN_TABLE;Mongo 不是 SQL
 	}
@@ -87,6 +91,15 @@ func CheckSyntax(conn *model.Connection, sql string) error {
 	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), precheckTimeout)
 	defer cancel()
+	if isMSSQL(conn.Engine) {
+		sc, err := db.Conn(ctx)
+		if err != nil {
+			return err
+		}
+		defer sc.Close()
+		_, err = mssqlExplain(ctx, sc, strings.TrimSpace(sql))
+		return err
+	}
 
 	// 不带 ANALYZE。带了就会真的执行 —— 在 PostgreSQL 上 `EXPLAIN ANALYZE DELETE …`
 	// 是真的删(见 PlanOnly 的注释)。这里拼的前缀是固定字面量,不取用户输入。
@@ -188,6 +201,9 @@ func liveTableQuery(conn *model.Connection) string {
 	case familyOracle:
 		return `SELECT owner, table_name FROM all_tables
 		        UNION ALL SELECT owner, view_name FROM all_views`
+	case familyMSSQL:
+		return `SELECT s.name, o.name FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+		        WHERE o.type IN ('U', 'V')`
 	}
 	return ""
 }

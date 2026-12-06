@@ -14,8 +14,9 @@ import (
 	"time"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
-	"github.com/lib/pq"                // postgres / GaussDB(DWS) — named for NoticeHandler
-	goora "github.com/sijms/go-ora/v2" // oracle (pure Go, no instant client)
+	"github.com/lib/pq"                 // postgres / GaussDB(DWS) — named for NoticeHandler
+	_ "github.com/microsoft/go-mssqldb" // SQL Server(驱动名 sqlserver,参数写 @p1)
+	goora "github.com/sijms/go-ora/v2"  // oracle (pure Go, no instant client)
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/engines"
@@ -51,6 +52,7 @@ const (
 	// here yet, so it resolves to a family without being executable — a
 	// connection is refused rather than silently simulated.
 	familyMongo = string(engines.FamilyMongo)
+	familyMSSQL = string(engines.FamilyMSSQL)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -185,6 +187,11 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 		}
 		svc, opts := oracleTarget(conn.Database)
 		return "oracle", goora.BuildUrl(conn.Host, conn.Port, svc, conn.Username, pw, opts), HasCredentials(conn)
+	case familyMSSQL:
+		if !ValidHost(conn.Host) {
+			return "", "", false
+		}
+		return "sqlserver", mssqlDSN(conn, pw), HasCredentials(conn)
 	}
 	return "", "", false
 }
@@ -557,8 +564,10 @@ func realRun(ctx context.Context, db *sql.DB, conn *model.Connection, query stri
 		}
 		outConn = sc
 	}
-	// Oracle 的 EXPLAIN PLAN 把计划写进会话级的 PLAN_TABLE,随后要在同一会话里读回来
-	if _, pinned := runner.(*sql.Conn); !pinned && engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
+	// Oracle 的 EXPLAIN PLAN 把计划写进会话级的 PLAN_TABLE,随后要在同一会话里读回来;SQL Server 的
+	// SHOWPLAN 是会话设置,打开、发语句、关掉要在同一条连接上
+	if _, pinned := runner.(*sql.Conn); !pinned && ((engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query)) ||
+		(isMSSQL(conn.Engine) && isMSSQLExplain(query))) {
 		c, cerr := db.Conn(ctx)
 		if cerr != nil {
 			return ExecResult{}, cerr
@@ -645,6 +654,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	// 词,先翻译再判定的话,一条写着 SHOW 的规则就再也匹配不到东西 —— 那是绕过。
 	// 所以判定看到的永远是用户输入的原文,只有交给驱动的这一份被改写。
 	query = clientCommandSQL(conn.Engine, query)
+	// SQL Server:一个批次(mssql_exec.go)
+	if isMSSQL(conn.Engine) {
+		return mssqlRunBatch(ctx, runner, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -737,6 +750,7 @@ type rowSource interface {
 type sqlRowSource struct {
 	rows       *sql.Rows
 	vals, ptrs []any
+	types      []string // 列的声明类型(大写);只在需要按类型转文本的引擎上填(SQL Server 的 GUID)
 }
 
 func (s *sqlRowSource) Next() bool { return s.rows.Next() }
@@ -747,7 +761,11 @@ func (s *sqlRowSource) Scan() ([]string, error) {
 	}
 	rec := make([]string, len(s.vals))
 	for i, v := range s.vals {
-		rec[i] = cellString(v)
+		if i < len(s.types) {
+			rec[i] = typedCellString(v, s.types[i])
+		} else {
+			rec[i] = cellString(v)
+		}
 	}
 	return rec, nil
 }
@@ -984,16 +1002,20 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 				return err
 			}
 			for i, v := range vals {
-				rec[i] = cellString(v)
 				tn := ""
 				if i < len(typeNames) {
 					tn = typeNames[i]
 				}
+				rec[i] = typedCellString(v, tn)
 				cells[i] = Cell{Null: v == nil, Kind: cellKind(v, tn)}
 			}
 			maskRow(rec) // 敏感字段在写出去之前就已经是打码后的
 			for i := range cells {
-				if cells[i].Kind != KindText && rec[i] != cellString(vals[i]) {
+				tn := ""
+				if i < len(typeNames) {
+					tn = typeNames[i]
+				}
+				if cells[i].Kind != KindText && rec[i] != typedCellString(vals[i], tn) {
 					cells[i].Kind = KindText // 打码改写过的格子是一段文本,不再是数字 / 时间 / 二进制
 				}
 				cells[i].Text = rec[i]
@@ -1123,6 +1145,16 @@ func cellString(v any) string {
 	default:
 		return fmt.Sprintf("%v", x)
 	}
+}
+
+// typedCellString 是 cellString,外加按列类型才认得出的值:SQL Server 的 UNIQUEIDENTIFIER 交来的是
+// 16 个字节(前三段小端),按 SQL Server 自己显示的样子写。
+func typedCellString(v any, typeName string) string {
+	if b, ok := v.([]byte); ok && len(b) == 16 && typeName == "UNIQUEIDENTIFIER" {
+		return fmt.Sprintf("%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+			b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
+	}
+	return cellString(v)
 }
 
 // cellKind classifies one scanned value for an SQL literal: by its Go type where

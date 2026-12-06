@@ -42,8 +42,11 @@ type Dialect interface {
 // DialectFor picks the dialect for an engine label. Anything that is not
 // recognised as MongoDB keeps the SQL dialect, so this is purely additive.
 func DialectFor(engine string) Dialect {
-	if engineFamily(engine) == familyMongo {
+	switch engineFamily(engine) {
+	case familyMongo:
 		return mongoDialect{}
+	case familyMSSQL:
+		return tsqlDialect{}
 	}
 	return sqlDialect{}
 }

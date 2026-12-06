@@ -40,7 +40,7 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// database, list the SERVER's databases (like SHOW DATABASES); with one, list
 	// that database's tables — giving the tree a database → tables shape.
 	fam := engineFamily(conn.Engine)
-	if fam == familyPostgres {
+	if fam == familyPostgres || fam == familyMSSQL { // SQL Server 也是 库 → schema → 表
 		if strings.TrimSpace(conn.Database) == "" {
 			return pgListDatabases(conn)
 		}
@@ -150,8 +150,11 @@ func pgListDatabases(conn *model.Connection) ([]SchemaGroup, error) {
 	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	rows, err := db.QueryContext(ctx,
-		`SELECT datname FROM pg_database WHERE datistemplate = false AND datallowconn = true ORDER BY datname`)
+	q := `SELECT datname FROM pg_database WHERE datistemplate = false AND datallowconn = true ORDER BY datname`
+	if isMSSQL(conn.Engine) {
+		q = mssqlDatabasesQuery
+	}
+	rows, err := db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -180,11 +183,14 @@ func pgListTables(conn *model.Connection) ([]SchemaGroup, error) {
 	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	rows, err := db.QueryContext(ctx,
-		`SELECT table_schema, table_name FROM information_schema.tables `+
-			`WHERE table_type IN ('BASE TABLE','VIEW') `+
-			`AND table_schema NOT IN ('pg_catalog','information_schema') `+
-			`ORDER BY table_schema, table_name`)
+	q := `SELECT table_schema, table_name FROM information_schema.tables ` +
+		`WHERE table_type IN ('BASE TABLE','VIEW') ` +
+		`AND table_schema NOT IN ('pg_catalog','information_schema') ` +
+		`ORDER BY table_schema, table_name`
+	if isMSSQL(conn.Engine) {
+		q = mssqlTablesQuery
+	}
+	rows, err := db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
 	}

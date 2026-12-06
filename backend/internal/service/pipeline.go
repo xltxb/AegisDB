@@ -836,13 +836,14 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	if sql == "" {
 		return outcome(model.RunSkipped, model.RelLogBkNoSQL)
 	}
-	stmts := sqlutil.SplitStatements(sql)
+	stmts, _ := gateway.SplitExec(conn.Engine, sql)
 	if len(stmts) == 0 {
 		return outcome(model.RunSkipped, model.RelLogBkEmpty)
 	}
 	// Judge EVERY statement before running ANY: a mutation hidden behind a
 	// legitimate first statement must not get the first one executed.
-	for _, one := range stmts {
+	// SQL Server 的一个批次里可以有好几条语句(不用分号),逐条看。
+	for _, one := range gateway.JudgeUnits(conn.Engine, stmts) {
 		if verb := gateway.ParseVerb(one); !backupVerbs[verb] {
 			return failStage(model.RelLogBkVerb, "verb", verb)
 		}
@@ -864,7 +865,7 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	// 整段备份在一条专用连接上跑,跑完断开(见 execSession)
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
 	defer done()
-	execs := sqlutil.SplitStatementsExec(sql) // 下发用:保留可执行注释标记(与 stmts 一一对应)
+	_, execs := gateway.SplitExec(conn.Engine, sql) // 下发用:保留可执行注释标记(与 stmts 一一对应)
 	for i := range stmts {
 		res := s.Executor.Run(ctx, conn, execs[i], s.asyncExecTimeout())
 		if res.Err != nil {
@@ -934,7 +935,7 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 	if _, terr := s.tierCodeOf(conn); terr != nil {
 		return failStage(model.RelLogTierFail)
 	}
-	stmts := sqlutil.SplitStatements(body)
+	stmts, execs := gateway.SplitExec(conn.Engine, body) // 下发用:保留可执行注释标记(与 stmts 一一对应)
 	if len(stmts) == 0 {
 		return failStage(model.RelLogNoStmts)
 	}
@@ -968,8 +969,7 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 	// 发布内容在一条专用连接上逐条跑,跑完断开(见 execSession):同一个会话,也不占终端的池
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
 	defer done()
-	execs := sqlutil.SplitStatementsExec(body) // 下发用:保留可执行注释标记(与 stmts 一一对应)
-	flow := gateway.NewScriptFlow(conn.Engine)  // WHENEVER / EXIT(SQL*Plus 脚本)
+	flow := gateway.NewScriptFlow(conn.Engine) // WHENEVER / EXIT(SQL*Plus 脚本)
 	var failed []string
 	exitPos := 0
 	for i, one := range stmts {

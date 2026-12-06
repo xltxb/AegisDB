@@ -32,7 +32,7 @@ func SplitQualified(name string) (qualifier, table string) {
 	} else {
 		table = name
 	}
-	unq := func(s string) string { return strings.Trim(strings.TrimSpace(s), "`\"") }
+	unq := func(s string) string { return strings.Trim(strings.TrimSpace(s), "`\"[]") } // [名字]:SQL Server
 	return unq(qualifier), unq(table)
 }
 
@@ -77,6 +77,11 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 		       AND (table_name = :2 OR table_name = UPPER(:3))
 		     ORDER BY column_id`
 		args = []any{qual, table, table}
+	case familyMSSQL:
+		q = `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+		     WHERE TABLE_SCHEMA = COALESCE(NULLIF(@p1, ''), SCHEMA_NAME()) AND TABLE_NAME = @p2
+		     ORDER BY ORDINAL_POSITION`
+		args = []any{qual, table}
 	default:
 		return nil, apimsg.Errorf("引擎 %q 暂不支持取列", conn.Engine)
 	}
