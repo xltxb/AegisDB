@@ -124,12 +124,6 @@ func bqVerb(stmt string) string {
 	return lead
 }
 
-// bqUnitRead:一条判定单元按自己的动词只是读。读不出动词的不算。
-func bqUnitRead(u string) bool {
-	v := bqVerb(u)
-	return v != "" && bqDialect{}.Capability(v) == "select"
-}
-
 var (
 	// 调用库外的模型 / 服务:ML 里调用(或可能调用)远程模型的函数、AI 函数、EXTERNAL_QUERY、OBJ 函数
 	bqEffectfulFnRe = regexp.MustCompile(`(?i)(?:^|[^\w.])((?:SAFE\s*\.\s*)?(?:ML\s*\.\s*(?:PREDICT|GENERATE_\w+|TRANSLATE|UNDERSTAND_TEXT|PROCESS_DOCUMENT|TRANSCRIBE|ANNOTATE_IMAGE)|AI\s*\.\s*\w+|OBJ\s*\.\s*\w+|EXTERNAL_QUERY))\s*\(`)
