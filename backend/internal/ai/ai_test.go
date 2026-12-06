@@ -81,6 +81,25 @@ func TestSanitize_ClickHouse(t *testing.T) {
 	}
 }
 
+func TestSanitize_Snowflake(t *testing.T) {
+	for _, in := range []string{
+		`SELECT * FROM u WHERE name = 'x\' , 张三 , \'' AND 1`,
+		"SELECT * FROM u WHERE phone = $$13800138000$$",
+		"SELECT 1 // 张三",
+		"SELECT 1 -- 张三",
+	} {
+		out := Sanitize("Snowflake", in)
+		for _, s := range []string{"张三", "13800138000"} {
+			if strings.Contains(out, s) {
+				t.Errorf("%q 抹完之后仍含 %q: %q", in, s, out)
+			}
+		}
+	}
+	if out := Sanitize("Snowflake", `SELECT a$b FROM "T" WHERE x = 1`); !strings.Contains(out, "a$b") || !strings.Contains(out, `"T"`) {
+		t.Errorf("标识符应原样保留: %q", out)
+	}
+}
+
 func TestCheckDial_BlocksMetadataAllowsPrivate(t *testing.T) {
 	for _, a := range []string{"169.254.169.254:80", "[fe80::1]:443", "0.0.0.0:80", "[64:ff9b::a9fe:a9fe]:80"} {
 		if checkDial(a) == nil {

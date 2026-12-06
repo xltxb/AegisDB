@@ -62,6 +62,9 @@ func SyntaxCheckable(engine, sql string) bool {
 		// EXPLAIN 只解析 / 只出计划,不执行;一次一条(clickhouse.go 的 chExplainForCheck)
 		units := chExecUnits(sql)
 		return len(units) == 1 && !chNoCheckRe.MatchString(chNorm(units[0]))
+	case familySnowflake:
+		// EXPLAIN 只编译、不执行;一次一条(snowflake.go)
+		return sfSyntaxCheckable(sql)
 	case familyMSSQL:
 		// SHOWPLAN 下只编译、不执行(mssql_exec.go);一个批次只认一条语句
 		units := mssqlJudgeUnits(sql)
@@ -97,6 +100,9 @@ func CheckSyntax(conn *model.Connection, sql string) error {
 	defer cancel()
 	if isClickHouse(conn.Engine) {
 		return chCheckSyntax(ctx, db, conn, sql)
+	}
+	if isSnowflake(conn.Engine) {
+		return sfCheckSyntax(ctx, db, sql)
 	}
 	if isMSSQL(conn.Engine) {
 		sc, err := db.Conn(ctx)
@@ -210,6 +216,8 @@ func liveTableQuery(conn *model.Connection) string {
 		        UNION ALL SELECT owner, view_name FROM all_views`
 	case familyClickHouse:
 		return chLiveTablesQuery
+	case familySnowflake:
+		return sfLiveTablesQuery
 	case familyMSSQL:
 		return `SELECT s.name, o.name FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
 		        WHERE o.type IN ('U', 'V')`

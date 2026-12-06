@@ -71,6 +71,12 @@ var clickhouseFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
 }
 
+// snowflakeFeatures:Snowflake(ADR 0036)。暂不声明的:业务查询与执行窗口(要按 Snowflake 的
+// 词法读懂"语句出没出这个库":三段名、stage、共享库)、结构对比、在线变更。
+var snowflakeFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
+}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

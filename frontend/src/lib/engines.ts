@@ -27,7 +27,7 @@
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -71,7 +71,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE

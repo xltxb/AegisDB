@@ -49,6 +49,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isOra = engineFamily(engine) === 'oracle'
   const isMS = engineFamily(engine) === 'mssql'
   const isCH = engineFamily(engine) === 'clickhouse'
+  const isSF = engineFamily(engine) === 'snowflake'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -139,6 +140,25 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
       case 'dg': return q('SHOW ROLES')
       case 'conninfo': return q('SELECT currentDatabase() AS `Database`, currentUser() AS `User`, version() AS `Version`')
       case 'd': return arg && bq(arg) ? q(`DESCRIBE TABLE ${bq(arg)}`) : q('SHOW TABLES')
+    }
+    return null
+  }
+
+  if (isSF) {
+    // Snowflake:SHOW 系列本身就是只读的目录命令;不带 IN 时 SHOW TABLES / VIEWS 看当前库里的全部 schema。
+    // DESCRIBE TABLE 对不存在的表会报错。名字不加引号,与手写一样折成大写
+    switch (verb) {
+      case 'l': case 'list': return q('SHOW DATABASES')
+      case 'dn': return q('SHOW SCHEMAS')
+      case 'dt': return q('SHOW TABLES')
+      case 'dv': return q('SHOW VIEWS')
+      case 'df': return q('SHOW USER FUNCTIONS')
+      case 'du': return q('SHOW USERS')
+      case 'dg': return q('SHOW ROLES')
+      case 'conninfo': return q(
+        'SELECT CURRENT_DATABASE() AS "Database", CURRENT_SCHEMA() AS "Schema", CURRENT_USER() AS "User", ' +
+        'CURRENT_ROLE() AS "Role", CURRENT_WAREHOUSE() AS "Warehouse", CURRENT_VERSION() AS "Version"')
+      case 'd': return arg ? describeSql(engine, arg) : q('SHOW TABLES')
     }
     return null
   }
@@ -290,6 +310,11 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
         `FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = '${name}' AND table_schema = ${sch} ORDER BY ordinal_position`,
       emptyNotice: notFound(arg),
     }
+  }
+
+  if (engineFamily(engine) === 'snowflake') {
+    // DESC 后面要跟对象类型:desc t 翻成 DESCRIBE TABLE(视图也能这样描述)
+    return { sql: `DESCRIBE TABLE ${clean}` }
   }
 
   if (engineFamily(engine) === 'postgres') {

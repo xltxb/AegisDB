@@ -68,6 +68,9 @@ func SQLLiteral(engine string, c Cell) string {
 	if fam == familyClickHouse {
 		return chLiteral(c)
 	}
+	if fam == familySnowflake {
+		return sfLiteral(c)
+	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
 		switch c.Kind {
@@ -177,7 +180,7 @@ func QuoteIdent(engine, name string) string {
 // and are already the real names.
 func QuoteTableName(engine, name string) string {
 	switch engineFamily(engine) {
-	case familyOracle:
+	case familyOracle, familySnowflake:
 		name = strings.ToUpper(name)
 	case familyPostgres:
 		name = strings.ToLower(name)
@@ -218,6 +221,19 @@ func InsertStatements(engine, table string, cols []string, rows [][]Cell) string
 		return "(" + strings.Join(vals, ", ") + ")"
 	}
 	var b strings.Builder
+	if engineFamily(engine) == familySnowflake {
+		// VALUES 里只能写常量,PARSE_JSON(…)、TO_BINARY(…) 不行:写成 INSERT … SELECT … UNION ALL SELECT …
+		b.WriteString("INSERT INTO " + QuoteTableName(engine, table) + " (" + strings.Join(qcols, ", ") + ")\n")
+		for i, r := range rows {
+			t := tuple(r)
+			b.WriteString("SELECT " + t[1:len(t)-1])
+			if i < len(rows)-1 {
+				b.WriteString(" UNION ALL\n")
+			}
+		}
+		b.WriteString(";\n")
+		return b.String()
+	}
 	if SQLInsertBatch(engine) == 1 {
 		for _, r := range rows {
 			b.WriteString(head + " " + tuple(r) + ";\n")

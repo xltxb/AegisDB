@@ -85,6 +85,9 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 	case familyClickHouse:
 		q = chColumnsQuery
 		args = []any{qual, qual, table}
+	case familySnowflake:
+		q = sfColumnsQuery
+		args = []any{qual, table, table}
 	default:
 		return nil, apimsg.Errorf("引擎 %q 暂不支持取列", conn.Engine)
 	}

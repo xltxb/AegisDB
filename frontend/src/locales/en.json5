@@ -793,9 +793,10 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3) · forbidden',
+    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET) · forbidden",
     tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
     chHighRisk: 'ClickHouse high-risk operation {op} (reaches outside the database: external URLs, server files, other databases, server scripts, server shutdown) · needs approval',
+    sfHighRisk: 'Snowflake high-risk operation {op} (reaches outside the database: external storage URLs, external functions, functions with network access, integrations, sharing or replicating to other accounts, account changes) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1622,6 +1623,8 @@
     m031e0247: '{0} has no database-level read-only mode; the read-only execution was refused',
     // %s 没有需要单独保存的凭据
     m04964da3: '{0} has no separate credential to save',
+    // %s 的结果里没有 name 列
+    m875140ba: 'The result of {0} has no name column',
     // %s 的网关账号已停用,不能授权
     m6b7069aa: 'The gateway account of {0} is disabled; cannot grant access',
     // %s 第 %d 行第 %d 列 %s
@@ -1786,6 +1789,8 @@
     mecbd0451: 'Your SSO sign-in is more than 15 minutes old. Sign out and sign in through SSO again before binding two-factor verification',
     // SVG 格式的 LOGO 不能包含脚本
     mb79933b8: 'An SVG logo must not contain scripts',
+    // Snowflake 一次只能执行一条语句
+    m43617367: 'Snowflake runs one statement at a time',
     // TRUNCATE %s 会清空整表且不可回滚
     m753e125c: 'TRUNCATE {0} empties the whole table and cannot be rolled back',
     // Threads_running=%d,超过阈值 %d
@@ -2932,6 +2937,8 @@
     m01df1bcc: 'Missing type / name parameter',
     // 缺少必填项:%s
     mf9bdbe4a: 'Missing required field: {0}',
+    // 网关不执行 PUT / GET:它们读写的是网关主机上的文件
+    m5f07fa91: 'The gateway does not run PUT / GET: they read and write files on the gateway host',
     // 网关在执行过程中重启,命令是否已在库上生效无法确认,请到目标库上核实。这张工单不会再次执行,如需重做请重新提交。
     m9a140b74: 'The gateway restarted during execution, so whether the command took effect on the database is unknown; check the target database. This ticket will not run again; submit a new one to redo it.',
     // 网关尚未配置脚本保存路径,无法接收脚本文件

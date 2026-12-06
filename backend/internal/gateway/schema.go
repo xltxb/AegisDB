@@ -40,8 +40,11 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// database, list the SERVER's databases (like SHOW DATABASES); with one, list
 	// that database's tables — giving the tree a database → tables shape.
 	fam := engineFamily(conn.Engine)
-	if fam == familyPostgres || fam == familyMSSQL { // SQL Server 也是 库 → schema → 表
+	if fam == familyPostgres || fam == familyMSSQL || fam == familySnowflake { // SQL Server、Snowflake 也是 库 → schema → 表
 		if strings.TrimSpace(conn.Database) == "" {
+			if fam == familySnowflake {
+				return sfListDatabases(conn)
+			}
 			return pgListDatabases(conn)
 		}
 		return pgListTables(conn)
@@ -189,6 +192,9 @@ func pgListTables(conn *model.Connection) ([]SchemaGroup, error) {
 		`ORDER BY table_schema, table_name`
 	if isMSSQL(conn.Engine) {
 		q = mssqlTablesQuery
+	}
+	if isSnowflake(conn.Engine) {
+		q = sfTablesQuery
 	}
 	rows, err := db.QueryContext(ctx, q)
 	if err != nil {

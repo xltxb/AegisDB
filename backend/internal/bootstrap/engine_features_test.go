@@ -2,7 +2,7 @@ package bootstrap
 
 // 功能矩阵(#226,ADR 0028):每个入口在"矩阵说不支持"时拒绝,错误码统一是 42700。
 //
-// 拿 Snowflake 当一个能驱动、却只声明了"执行 / 取消 / 审核"的引擎(假 Runner 挂上去),逐个入口
+// 拿 Snowflake 当一个只声明了"执行 / 取消 / 审核"的引擎(假 Runner 挂上去,矩阵在测试里收窄),逐个入口
 // 敲一遍。现有引擎(MySQL / PostgreSQL / Oracle)的入口各有自己的用例,这里不重复。
 // 发布前预检与 OSC 不是接口入口,用例在 service 包(features_test.go)。
 
@@ -21,6 +21,7 @@ import (
 
 func TestEngineFeatures_EveryEntryRefusesWhatTheMatrixDenies(t *testing.T) {
 	engines.MarkDrivableForTest(t, engines.Snowflake)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec, engines.FeatCancel, engines.FeatReview)
 	fake := &docRunner{readOnly: true}
 	gateway.RegisterRunnerForTest(t, engines.Snowflake, func(*model.Connection) (gateway.Runner, error) { return fake, nil })
 	app := newTestApp(t)

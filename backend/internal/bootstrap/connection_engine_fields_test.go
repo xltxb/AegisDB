@@ -2,7 +2,7 @@ package bootstrap
 
 // 连接的引擎专属参数与长凭据(#220,ADR 0026)。
 //
-// Snowflake、BigQuery、DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
+// BigQuery、DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
 // engines.MarkDrivableForTest 临时放行,钉住它们的连接形状:能建、能改,secret 加密存、
 // 永不回传、不进审计,改了决定凭据去向的参数就得重新输入凭据。
 

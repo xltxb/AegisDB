@@ -80,6 +80,17 @@ func ExportReadSideEffect(engine, st string) *model.RuleRef {
 		}
 		return nil
 	}
+	if isSnowflake(engine) { // Snowflake 逐条按它的词法规范化(snowflake_split.go),外加 SYSTEM$ 函数
+		for _, u := range sfJudgeUnits(st) {
+			if fn := sfEffectful(u); fn != "" {
+				return model.NewRuleRef(model.BizFunc, "name", fn)
+			}
+			if ref := readSideEffectIn([]string{u}, exportPurePackages); ref != nil {
+				return ref
+			}
+		}
+		return nil
+	}
 	readings := append(sqlReadings(st), hashReadings(st)...)
 	// 只有 Oracle 的字面量里 `\` 一定不是转义。PG 系不行:E'…' 串里 \' 是转义
 	// (standard_conforming_strings=off 时普通串也是),只按标准读法判,E'a\' ', pg_sleep(30), ' '

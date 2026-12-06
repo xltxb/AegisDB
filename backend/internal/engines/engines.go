@@ -37,6 +37,8 @@ const (
 	FamilyMSSQL Family = "mssql"
 	// ClickHouse 的原生协议(clickhouse-go,ADR 0035)。
 	FamilyClickHouse Family = "clickhouse"
+	// Snowflake 的 REST 协议(gosnowflake,ADR 0036)。
+	FamilySnowflake Family = "snowflake"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -86,9 +88,11 @@ const (
 	// ClickHouse(原生协议,默认端口 9000;9440 是 TLS):只读靠每条语句带 readonly=1(ADR 0035)。
 	ClickHouse = "clickhouse"
 	MongoDB    = "mongodb"
+	// Snowflake(gosnowflake,按 account 连接):没有会话级只读,只读靠账号下没有能带出库外副作用的
+	// 函数(ADR 0036)。
+	Snowflake = "snowflake"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
-	Snowflake  = "snowflake"
 	BigQuery   = "bigquery"
 	DynamoDB   = "dynamodb"
 	Databricks = "databricks"
@@ -223,7 +227,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake:
 		return true
 	}
 	return false
@@ -250,10 +254,8 @@ var catalogue = []Engine{
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
 	{ID: MSSQL, Label: "SQL Server", Family: FamilyMSSQL, Review: ReviewGeneric, DefaultPort: 1433, Features: mssqlFeatures},
 	{ID: ClickHouse, Label: "ClickHouse", Family: FamilyClickHouse, Review: ReviewGeneric, DefaultPort: 9000, Features: clickhouseFeatures},
-	// Not offered in the dropdown, but stored labels must still resolve.
-	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
-	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
-	{ID: Snowflake, Label: "Snowflake", Features: runnerFeatures, Review: ReviewGeneric, Fields: []Field{
+	// Snowflake 没有地址与端口:按 account 连(<account>.snowflakecomputing.com:443)。
+	{ID: Snowflake, Label: "Snowflake", Family: FamilySnowflake, Features: snowflakeFeatures, Review: ReviewGeneric, Fields: []Field{
 		{Key: "account", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldUsername, Store: StoreColumn, Kind: KindText, Required: true},
 		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
@@ -261,6 +263,9 @@ var catalogue = []Engine{
 		{Key: "role", Store: StoreOption, Kind: KindText},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
 	}},
+	// Not offered in the dropdown, but stored labels must still resolve.
+	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
+	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
 	{ID: BigQuery, Label: "BigQuery", Features: runnerFeatures, Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
 		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},

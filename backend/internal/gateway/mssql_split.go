@@ -538,6 +538,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := chExecUnits(sql)
 		return u, u
 	}
+	if isSnowflake(engine) { // 按 Snowflake 的词法,匿名块整块(snowflake_split.go)
+		u := sfExecUnits(sql)
+		return u, u
+	}
 	return sqlutil.SplitStatements(sql), sqlutil.SplitStatementsExec(sql)
 }
 
@@ -545,11 +549,15 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 // 语句,展开成规范化之后的每一条;别的引擎下发单元就是一条语句,原样返回。给不经 EvaluateFor、
 // 自己逐条查动词的通道(发布的备份步骤)用。
 func JudgeUnits(engine string, stmts []string) []string {
-	if !isMSSQL(engine) && !isClickHouse(engine) {
+	if !isMSSQL(engine) && !isClickHouse(engine) && !isSnowflake(engine) {
 		return stmts
 	}
 	var out []string
 	for _, s := range stmts {
+		if isSnowflake(engine) {
+			out = append(out, sfJudgeUnits(s)...)
+			continue
+		}
 		if isClickHouse(engine) {
 			out = append(out, chJudgeUnits(s)...)
 			continue

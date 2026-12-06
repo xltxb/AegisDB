@@ -38,6 +38,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isClickHouse(engine) { // 嵌套注释、heredoc、反斜杠转义(clickhouse_split.go)
 		return chJudgeUnits(sql)
 	}
+	if isSnowflake(engine) { // $$ 字符串、// 注释、匿名块(snowflake_split.go)
+		return sfJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}
