@@ -306,5 +306,10 @@ func EffectfulCallFor(engine, sql string) string {
 			return fn
 		}
 	}
+	if isDatabricks(engine) {
+		if fn := dbxEffectful(sql); fn != "" {
+			return fn
+		}
+	}
 	return EffectfulCall(sql)
 }

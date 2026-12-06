@@ -31,7 +31,7 @@ const (
 	// maxCacheTotalBytes:所有人暂存加起来的上限。只按人限份数时,100 个人各暂存 3 份满额结果
 	// 就是近 20GB(2026-10 审查)。
 	maxCacheTotalBytes = 256 << 20
-	resultCacheTTL = 10 * time.Minute
+	resultCacheTTL     = 10 * time.Minute
 	// maxCachedPerUser:每人同时暂存的结果份数。
 	maxCachedPerUser = 3
 

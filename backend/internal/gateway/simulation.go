@@ -22,8 +22,9 @@ import "aegisdb/internal/apimsg"
 // 妥协,这一层没有理由妥协。
 //
 // 设置它的地方只有两处,都是显式的:
-//   cmd/server/main.go   按 cfg.Env 设置,并把结论打进启动日志
-//   bootstrap 的测试夹具 显式打开(它模拟的就是开发环境)
+//
+//	cmd/server/main.go   按 cfg.Env 设置,并把结论打进启动日志
+//	bootstrap 的测试夹具 显式打开(它模拟的就是开发环境)
 var AllowSimulation = false
 
 // ErrSimulationDisabled 是生产环境下模拟路径给出的回答。

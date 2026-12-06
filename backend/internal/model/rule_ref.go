@@ -25,30 +25,31 @@ type RuleRef struct {
 // 规则标识。改动这些常量等于改动前后端的契约:前端的文案表按同样的 code 索引,
 // 而旧客户端认不出新 code 时会回落到中文原串 —— 那是降级,不是出错。
 const (
-	RuleCapDeny       = "capDeny"       // 能力矩阵判禁止
-	RuleCapApprove    = "capApprove"    // 能力矩阵判需审批
-	RuleDictDeny      = "dictDeny"      // 高危命令字典判该分层禁止直接执行(args: tier)
-	RuleDictApprove   = "dictApprove"   // 高危命令字典判需审批
-	RuleStrictNoWhere = "strictNoWhere" // 严格模式:无 WHERE 的 DELETE / UPDATE
-	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK、COPY INTO @stage、PUT / GET、Trino 的 file: / local: 位置、Hive 的 INSERT OVERWRITE DIRECTORY / dfs:写出文件
-	RuleTSQLHighRisk  = "tsqlHighRisk"  // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
-	RuleCHHighRisk    = "chHighRisk"    // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
-	RuleSFHighRisk    = "sfHighRisk"    // Snowflake 越出数据库的操作(库外存储地址、外部函数、集成、共享 / 复制给别的账号)(args: op)
-	RuleTrinoHighRisk = "trinoHighRisk" // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
-	RuleHiveHighRisk  = "hiveHighRisk"  // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
-	RuleBigQueryHighRisk = "bigqueryHighRisk" // BigQuery 越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置)(args: op)
-	RuleSpannerHighRisk = "spannerHighRisk" // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
+	RuleCapDeny            = "capDeny"            // 能力矩阵判禁止
+	RuleCapApprove         = "capApprove"         // 能力矩阵判需审批
+	RuleDictDeny           = "dictDeny"           // 高危命令字典判该分层禁止直接执行(args: tier)
+	RuleDictApprove        = "dictApprove"        // 高危命令字典判需审批
+	RuleStrictNoWhere      = "strictNoWhere"      // 严格模式:无 WHERE 的 DELETE / UPDATE
+	RuleWritesFile         = "writesFile"         // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK、COPY INTO @stage、PUT / GET、Trino 的 file: / local: 位置、Hive 的 INSERT OVERWRITE DIRECTORY / dfs:写出文件
+	RuleTSQLHighRisk       = "tsqlHighRisk"       // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
+	RuleCHHighRisk         = "chHighRisk"         // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
+	RuleSFHighRisk         = "sfHighRisk"         // Snowflake 越出数据库的操作(库外存储地址、外部函数、集成、共享 / 复制给别的账号)(args: op)
+	RuleTrinoHighRisk      = "trinoHighRisk"      // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
+	RuleHiveHighRisk       = "hiveHighRisk"       // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
+	RuleDatabricksHighRisk = "databricksHighRisk" // Databricks 越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数)(args: op)
+	RuleBigQueryHighRisk   = "bigqueryHighRisk"   // BigQuery 越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置)(args: op)
+	RuleSpannerHighRisk    = "spannerHighRisk"    // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
-	RuleSQLiteFileOp  = "sqliteFileOp"  // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
+	RuleSQLiteFileOp   = "sqliteFileOp"   // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
-	RuleUnavailable   = "unavailable"   // 判定层读不到,按最严处理(ED3)
-	RuleScriptHigh    = "scriptHigh"    // 脚本含高危语句
-	RuleExecWindow    = "execWindow"    // 执行窗口免审批放行(args: window;part: 原判)
-	RuleBatch         = "batch"         // 批量:parts 为逐条命中
-	RuleBatchHit      = "batchHit"      // 批量中的一条(args: pos, command;part: 该条规则)
-	RuleBatchHitBare  = "batchHitBare"  // 同上,但没解析出动词
-	RuleBatchMore     = "batchMore"     // 截断提示(args: n)
-	RuleAIRisk        = "aiRisk"        // AI 判定为高风险,规则放行的升为需审批(args: reason;ADR 0025)
+	RuleUnavailable    = "unavailable"    // 判定层读不到,按最严处理(ED3)
+	RuleScriptHigh     = "scriptHigh"     // 脚本含高危语句
+	RuleExecWindow     = "execWindow"     // 执行窗口免审批放行(args: window;part: 原判)
+	RuleBatch          = "batch"          // 批量:parts 为逐条命中
+	RuleBatchHit       = "batchHit"       // 批量中的一条(args: pos, command;part: 该条规则)
+	RuleBatchHitBare   = "batchHitBare"   // 同上,但没解析出动词
+	RuleBatchMore      = "batchMore"      // 截断提示(args: n)
+	RuleAIRisk         = "aiRisk"         // AI 判定为高风险,规则放行的升为需审批(args: reason;ADR 0025)
 )
 
 // 终端输出文本的标识 —— 同一套机制的第二处应用。
@@ -62,15 +63,15 @@ const (
 // (什么都没跑,没有可计时的东西)。两种语言的文案都必须保留这个前缀,否则一条提示
 // 会被显示成一次成功的执行。
 const (
-	OutExecAffected   = "execAffected"   // 执行成功(args: n = 受影响行数)
-	OutNothingToRun   = "nothingToRun"   // · 只有注释或空白,没有下发
-	OutExecFailed     = "execFailed"     // · 数据库执行失败(args: err = 驱动原文,不翻译)
-	OutExecCancelled  = "execCancelled"  // · 操作员取消(注意:不等于没执行)
-	OutSQLPlusSetIgnored = "sqlplusSetIgnored" // · SQL*Plus 的 SET 命令,网关不下发(args: option)
-	OutSQLPlusRefused    = "sqlplusRefused"    // · SQL*Plus 命令,网关不支持(args: cmd, reason = 规范中文串)
-	OutSQLPlusIgnored    = "sqlplusIgnored"    // · SQL*Plus 客户端命令,这条通道不处理(args: cmd)
-	OutSQLPlusExit       = "sqlplusExit"       // · EXIT / QUIT:脚本在此结束(args: cmd)
-	OutSQLPlusWhenever   = "sqlplusWhenever"   // · WHENEVER …:对脚本后面的语句生效(args: text)
+	OutExecAffected       = "execAffected"       // 执行成功(args: n = 受影响行数)
+	OutNothingToRun       = "nothingToRun"       // · 只有注释或空白,没有下发
+	OutExecFailed         = "execFailed"         // · 数据库执行失败(args: err = 驱动原文,不翻译)
+	OutExecCancelled      = "execCancelled"      // · 操作员取消(注意:不等于没执行)
+	OutSQLPlusSetIgnored  = "sqlplusSetIgnored"  // · SQL*Plus 的 SET 命令,网关不下发(args: option)
+	OutSQLPlusRefused     = "sqlplusRefused"     // · SQL*Plus 命令,网关不支持(args: cmd, reason = 规范中文串)
+	OutSQLPlusIgnored     = "sqlplusIgnored"     // · SQL*Plus 客户端命令,这条通道不处理(args: cmd)
+	OutSQLPlusExit        = "sqlplusExit"        // · EXIT / QUIT:脚本在此结束(args: cmd)
+	OutSQLPlusWhenever    = "sqlplusWhenever"    // · WHENEVER …:对脚本后面的语句生效(args: text)
 	OutSQLPlusVarDeclared = "sqlplusVarDeclared" // · VARIABLE 已声明(args: name, type)
 	OutSQLPlusVarBad      = "sqlplusVarBad"      // · VARIABLE 类型不支持(args: text)
 	OutSQLPlusPrintBad    = "sqlplusPrintBad"    // · PRINT 的变量没有声明(args: name)
@@ -80,11 +81,11 @@ const (
 	OutFlowExited          = "flowExited"          // 在第几条 EXIT 处结束(args: pos)
 	OutFlowContinued       = "flowContinued"       // WHENEVER SQLERROR CONTINUE:k 条失败(args: f, failed)
 	OutFlowExitedContinued = "flowExitedContinued" // 两者都有(args: pos, f, failed)
-	OutExecTimeout    = "execTimeout"    // · 超过执行时限,已要求目标库终止(args: sec)
-	OutBatchDone      = "batchDone"      // 批量执行完成(args: n = 语句数, rows)
+	OutExecTimeout         = "execTimeout"         // · 超过执行时限,已要求目标库终止(args: sec)
+	OutBatchDone           = "batchDone"           // 批量执行完成(args: n = 语句数, rows)
 	// 批量执行完成,但其中有写语句影响了 0 行(args: n, rows, z = 条数, zero = 第几条,逗号分隔,
 	// 超过 10 条只列前 10 条并以 … 结尾)。
-	OutBatchDoneZero = "batchDoneZero"
+	OutBatchDoneZero  = "batchDoneZero"
 	OutBatchFailed    = "batchFailed"    // · 批量停在第几条(args: done, total, pos, err)
 	OutMaintenance    = "maintenance"    // · 目标实例处于维护态,操作受限
 	OutApWindowLive   = "apWindowLive"   // · 已批准,执行窗口已生效
@@ -287,6 +288,8 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleDatabricksHighRisk:
+		return "Databricks 高危操作 " + r.Args["op"] + "(越出这次查询:调用库外的模型或服务、读写库外的存储、管理凭据与外部连接、共享数据给别的账号、用其他语言写函数)· 需审批"
 	case RuleBigQueryHighRisk:
 		return "BigQuery 高危操作 " + r.Args["op"] + "(越出这次查询:调用库外的模型或服务、读库外的存储、连接远程函数或模型、购买容量、改项目设置)· 需审批"
 	case RuleSpannerHighRisk:

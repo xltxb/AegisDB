@@ -27,9 +27,9 @@ func TestOracleTargetSchema_AcceptsOnlyPlainIdentifiers(t *testing.T) {
 		"SCOTT'",
 		"a b",
 		"a;b",
-		"a.b",   // 带库名前缀的对象名不是 schema 名
+		"a.b", // 带库名前缀的对象名不是 schema 名
 		"a-b",
-		"1abc",  // 不能数字开头
+		"1abc", // 不能数字开头
 		"",
 		"   ",
 	}

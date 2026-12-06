@@ -30,9 +30,9 @@ type ExecResult struct {
 	// Notice:要用户特别留意的一句话(如 EXPLAIN 被改成只取执行计划);NoticeRef 给界面按语言显示
 	Notice    string
 	NoticeRef *model.RuleRef
-	Columns                  []string   // result-set column names (real reads only)
-	Data                     [][]string // result rows as strings, capped (real reads only)
-	Truncated                bool       // true when the result set exceeded maxResultRows
+	Columns   []string   // result-set column names (real reads only)
+	Data      [][]string // result rows as strings, capped (real reads only)
+	Truncated bool       // true when the result set exceeded maxResultRows
 	// MaskedColumns:被脱敏的列名。数据本身已经是打码后的了 —— 这个字段只是让
 	// 界面能标一句"该列已脱敏",而不是让前端去做脱敏。
 	MaskedColumns []string
@@ -45,7 +45,7 @@ type ExecResult struct {
 	ResultID  string
 	TotalRows int
 	BeyondCap bool
-	Err           error // non-nil when the target DB rejected the statement
+	Err       error // non-nil when the target DB rejected the statement
 	// OutputRef 是 Output 那句话的机器可读身份,给界面用读者的语言重讲一遍。
 	// Output 仍然是规范记录(进审计、进工单的 Result),两者一起下发 —— 理由与
 	// 裁决的 Rule/RuleRef 完全相同,见 model.RuleRef。

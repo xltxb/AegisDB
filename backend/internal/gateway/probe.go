@@ -272,4 +272,3 @@ func refFullName(t sqlutil.Ref) string {
 	}
 	return t.Name
 }
-

@@ -153,10 +153,10 @@ func TestMySQL_ABareTerminatorIsNotAStatement(t *testing.T) {
 
 func TestOracle_ExecBecomesAnAnonymousBlock(t *testing.T) {
 	cases := map[string]string{
-		`EXEC my_proc`:            "BEGIN my_proc; END;",
-		`EXECUTE my_proc`:         "BEGIN my_proc; END;",
+		`EXEC my_proc`:             "BEGIN my_proc; END;",
+		`EXECUTE my_proc`:          "BEGIN my_proc; END;",
 		`exec pkg.my_proc(1, 'a')`: "BEGIN pkg.my_proc(1, 'a'); END;",
-		`EXEC my_proc;`:           "BEGIN my_proc; END;",
+		`EXEC my_proc;`:            "BEGIN my_proc; END;",
 	}
 	for in, want := range cases {
 		got, ok := OracleSQLPlus(in)

@@ -100,6 +100,11 @@ var bigqueryFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
 }
 
+// databricksFeatures:Databricks(ADR 0041)。暂不声明的:业务查询与执行窗口、结构对比、在线变更(理由同上)。
+var databricksFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
+}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

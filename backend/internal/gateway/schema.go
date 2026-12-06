@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyDatabricks {
+		return dbxSchema(conn) // catalog → schema → 表(databricks.go)
+	}
 	if fam == familyBigQuery {
 		return bqSchema(conn) // 数据集 → 表,经 API 取(bigquery.go)
 	}

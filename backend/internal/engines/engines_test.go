@@ -48,7 +48,7 @@ func TestResolve(t *testing.T) {
 		{"Google Cloud Spanner (GoogleSQL)", Spanner, FamilySpanner, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyBigQuery, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
-		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
+		{"Databricks SQL", Databricks, FamilyDatabricks, ReviewGeneric},
 		{"OceanBase", OceanBase, FamilyMySQL, ReviewMySQL},
 		{"OceanBase 4.2 (MySQL 模式)", OceanBase, FamilyMySQL, ReviewMySQL},
 		{"oceanbase mysql", OceanBase, FamilyMySQL, ReviewMySQL},

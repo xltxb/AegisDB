@@ -108,6 +108,19 @@ func TestFeatures_BigQuery(t *testing.T) {
 	}
 }
 
+func TestFeatures_Databricks(t *testing.T) {
+	e, _ := ByID(Databricks)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("databricks supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() || e.DefaultPort != 443 || e.CredentialKey() != "token" {
+		t.Error("databricks should be drivable and offered, on 443 with a token secret")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {
@@ -128,7 +141,7 @@ func TestFeatures_Declared(t *testing.T) {
 		t.Error("an unrecognised engine supports nothing")
 	}
 	// 经 Runner 接入的引擎起点只有执行、取消、审核(ADR 0027 / 0028)。
-	for _, id := range []string{DynamoDB, Databricks} {
+	for _, id := range []string{DynamoDB} {
 		e, _ := ByID(id)
 		if !e.Supports(FeatExec) || !e.Supports(FeatCancel) || e.Supports(FeatBrowse) || e.Supports(FeatExport) || e.Supports(FeatReadOnly) {
 			t.Errorf("%s: %v", id, e.Features)

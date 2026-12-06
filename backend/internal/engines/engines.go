@@ -45,7 +45,10 @@ const (
 	FamilyHive Family = "hive"
 	// Cloud Spanner 的 gRPC 接口(go-sql-spanner,外面包一层取值,ADR 0039)。只接 GoogleSQL 方言的库。
 	FamilySpanner Family = "spanner"
+	// BigQuery 的 REST 接口(google-cloud-go/bigquery,ADR 0040)。
 	FamilyBigQuery Family = "bigquery"
+	// Databricks SQL 的 Thrift-over-HTTP 接口(databricks-sql-go,外面包一层,ADR 0041)。
+	FamilyDatabricks Family = "databricks"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -241,7 +244,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks:
 		return true
 	}
 	return false
@@ -318,7 +321,8 @@ var catalogue = []Engine{
 		{Key: "accessKeyId", Store: StoreOption, Kind: KindText, Required: true},
 		{Key: "secretAccessKey", Store: StoreSecret, Kind: KindPassword, Required: true},
 	}},
-	{ID: Databricks, Label: "Databricks", Features: runnerFeatures, Review: ReviewGeneric, DefaultPort: 443, Credential: "token", Fields: []Field{
+	// Databricks(ADR 0041):库字段是 catalog 或 catalog.schema;httpPath 是 SQL 仓库的 HTTP 路径;只认个人访问令牌
+	{ID: Databricks, Label: "Databricks", Family: FamilyDatabricks, Features: databricksFeatures, Review: ReviewGeneric, DefaultPort: 443, Credential: "token", Fields: []Field{
 		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
 		{Key: "httpPath", Store: StoreOption, Kind: KindText, Required: true},

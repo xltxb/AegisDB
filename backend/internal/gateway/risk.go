@@ -424,7 +424,7 @@ func NoWhere(sql string) bool {
 // NoWhereFor 是带引擎的 NoWhere:MySQL 系上 `#` 到行尾是注释,DELETE FROM t # WHERE id=1 没有 WHERE
 // (见 hash_comment.go);\' 是转义,UPDATE t SET a='x\' WHERE id=1 -- ' 的 WHERE 在字符串里
 // (见 backslash.go)。别的引擎不能这么读:那里 'C:\' WHERE id=1 的 WHERE 是真的,PostgreSQL 只有
-// E'' 才认反斜杠(Redshift 例外:普通字符串里反斜杠就是转义符)。
+// E” 才认反斜杠(Redshift 例外:普通字符串里反斜杠就是转义符)。
 func NoWhereFor(engine, sql string) bool {
 	readings := []string{sql}
 	switch engineFamily(engine) {
@@ -1032,7 +1032,8 @@ func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verd
 	// Hive 同理:反斜杠转义、双引号字符串、反引号标识符(hive_split.go)。
 	// Spanner 同理:GoogleSQL 的三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)。
 	// BigQuery 同理,脚本里的控制结构剥开,EXECUTE IMMEDIATE 的字符串展开(bigquery_split.go)。
-	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) || isBigQuery(engine) {
+	// Databricks 同理:Spark SQL 的词法,复合语句剥开,EXECUTE IMMEDIATE 的字符串展开(databricks_split.go)。
+	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) || isBigQuery(engine) || isDatabricks(engine) {
 		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
@@ -1117,7 +1118,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
 	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
-		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql)) || (isHive(engine) && hiveWritesFile(sql)) || (isBigQuery(engine) && bqWritesFile(sql))) {
+		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql)) || (isHive(engine) && hiveWritesFile(sql)) || (isBigQuery(engine) && bqWritesFile(sql)) || (isDatabricks(engine) && dbxWritesFile(sql))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
@@ -1278,6 +1279,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := BigQueryHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleBigQueryHighRisk, "op", op)
+		}
+	}
+	// Databricks 上越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数):至少高危审批
+	if isDatabricks(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := DatabricksHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleDatabricksHighRisk, "op", op)
 		}
 	}
 	// Spanner 上越出这次查询的操作(库外的模型调用、推进序列、停别人的查询):至少高危审批

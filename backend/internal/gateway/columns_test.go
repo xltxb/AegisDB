@@ -12,11 +12,11 @@ import (
 
 func TestSplitQualified(t *testing.T) {
 	for in, want := range map[string][2]string{
-		"orders":             {"", "orders"},
-		"shop.orders":        {"shop", "orders"},
-		"`shop`.`orders`":    {"shop", "orders"},
-		`"public"."Orders"`:  {"public", "Orders"},
-		" db.订单 ":            {"db", "订单"},
+		"orders":            {"", "orders"},
+		"shop.orders":       {"shop", "orders"},
+		"`shop`.`orders`":   {"shop", "orders"},
+		`"public"."Orders"`: {"public", "Orders"},
+		" db.订单 ":           {"db", "订单"},
 	} {
 		q, tb := SplitQualified(in)
 		if q != want[0] || tb != want[1] {

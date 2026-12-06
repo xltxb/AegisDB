@@ -110,6 +110,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 		return spDefaultSchema()
 	case familyBigQuery:
 		return bqDefaultSchema(conn)
+	case familyDatabricks:
+		return dbxDefaultSchema(ctx, conn)
 	}
 	return "", nil
 }

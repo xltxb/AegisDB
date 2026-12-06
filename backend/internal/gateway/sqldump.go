@@ -35,7 +35,7 @@ const (
 )
 
 // Cell 是导出成 SQL 时的一格值:文本形式 + 是否为 NULL + 它是哪一类值。
-// 只有字符串不够 —— NULL 与 '' 在字符串里是同一个东西。
+// 只有字符串不够 —— NULL 与 ” 在字符串里是同一个东西。
 type Cell struct {
 	Text string
 	Null bool
@@ -85,6 +85,9 @@ func SQLLiteral(engine string, c Cell) string {
 	}
 	if fam == familyBigQuery {
 		return bqLiteral(c)
+	}
+	if fam == familyDatabricks {
+		return dbxLiteral(c)
 	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
@@ -213,7 +216,7 @@ func quoteIdentPart(fam, p string) string {
 	if fam == familySpanner || fam == familyBigQuery {
 		return spQuoteIdent(p) // 反引号,里面反斜杠转义
 	}
-	if fam == familyMySQL || fam == familyHive {
+	if fam == familyMySQL || fam == familyHive || fam == familyDatabricks {
 		return "`" + strings.ReplaceAll(p, "`", "``") + "`"
 	}
 	return `"` + strings.ReplaceAll(p, `"`, `""`) + `"`

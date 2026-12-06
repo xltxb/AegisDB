@@ -115,9 +115,9 @@ func TestMongoDialect_UnscopedMutation(t *testing.T) {
 	scoped := []string{
 		`db.orders.deleteMany({status:"old"})`,
 		`db.orders.updateMany({tenant:42}, {$set:{a:1}})`,
-		`db.orders.deleteOne({})`,  // affects one document by definition
-		`db.orders.find({})`,       // a read
-		`db.orders.insertOne({})`,  // inserts don't match documents
+		`db.orders.deleteOne({})`, // affects one document by definition
+		`db.orders.find({})`,      // a read
+		`db.orders.insertOne({})`, // inserts don't match documents
 	}
 	for _, c := range unscoped {
 		if !d.UnscopedMutation(c) {

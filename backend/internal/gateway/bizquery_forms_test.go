@@ -109,9 +109,9 @@ func TestBizReadOnlyCheck_OracleDesc(t *testing.T) {
 		}
 	}
 	for q, want := range map[string][2]string{
-		"DESC orders":          {"", "ORDERS"},
-		"desc App.Orders;":     {"APP", "ORDERS"},
-		`DESC "App"."Orders"`:  {"App", "Orders"},
+		"DESC orders":           {"", "ORDERS"},
+		"desc App.Orders;":      {"APP", "ORDERS"},
+		`DESC "App"."Orders"`:   {"App", "Orders"},
 		"-- c\nDESCRIBE t_user": {"", "T_USER"},
 	} {
 		o, n, ok := OracleBizDescribe(q)

@@ -13,10 +13,10 @@ func TestOracleCompileRejectsUnsafeIdentifiers(t *testing.T) {
 		`APP_PKG" COMPILE; DROP TABLE users --`, // 闭合引号后夹带
 		"app_pkg; DROP TABLE users",
 		`pkg"name`,
-		"1pkg",  // 不能以数字开头
-		"",      // 空
-		"a b",   // 空格
-		"包名",    // 非 ASCII 标识符不走这条路
+		"1pkg", // 不能以数字开头
+		"",     // 空
+		"a b",  // 空格
+		"包名",   // 非 ASCII 标识符不走这条路
 		strings.Repeat("x", 200),
 	}
 	for _, name := range bad {

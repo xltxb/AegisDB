@@ -32,9 +32,9 @@ func TestOracleSQLPlus_AcceptsHowPeopleActuallyType(t *testing.T) {
 
 func TestOracleSQLPlus_OtherSupportedCommands(t *testing.T) {
 	cases := map[string]string{
-		"SHOW CON_NAME":       "CON_NAME",
-		"SHOW RELEASE":        "V$VERSION",
-		"SHOW VERSION":        "V$VERSION",
+		"SHOW CON_NAME":               "CON_NAME",
+		"SHOW RELEASE":                "V$VERSION",
+		"SHOW VERSION":                "V$VERSION",
 		"SHOW PARAMETER open_cursors": "V$PARAMETER",
 	}
 	for in, want := range cases {
@@ -62,11 +62,11 @@ func TestOracleSQLPlus_ShowParameterMatchesLikeSqlplusDoes(t *testing.T) {
 // 悄悄执行了的语句要好得多。
 func TestOracleSQLPlus_LeavesWhatItCannotTranslateAlone(t *testing.T) {
 	for _, in := range []string{
-		"SHOW ERRORS",           // 问的是 sqlplus 自己的会话状态
-		"SHOW SQLCODE",          // 同上
-		"SELECT * FROM t_user",  // 本来就是 SQL
-		"SHOW",                  // 光一个词
-		"SHOWER USER",           // 不是 SHOW
+		"SHOW ERRORS",          // 问的是 sqlplus 自己的会话状态
+		"SHOW SQLCODE",         // 同上
+		"SELECT * FROM t_user", // 本来就是 SQL
+		"SHOW",                 // 光一个词
+		"SHOWER USER",          // 不是 SHOW
 	} {
 		got, ok := OracleSQLPlus(in)
 		if ok {

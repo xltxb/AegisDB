@@ -2,7 +2,7 @@ package gateway
 
 import "testing"
 
-// MySQL 默认把 \' 当转义:SELECT 'a\'', 1 INTO OUTFILE '/tmp/x' -- ' 里 'a\'' 是一个字符串,后面的
+// MySQL 默认把 \' 当转义:SELECT 'a\”, 1 INTO OUTFILE '/tmp/x' -- ' 里 'a\” 是一个字符串,后面的
 // INTO OUTFILE 是真语法,结尾的 ' 在注释里。按标准词法读,INTO OUTFILE 却落在字符串里。
 func TestWritesServerFile_BackslashHidesOutfile(t *testing.T) {
 	for _, s := range []string{

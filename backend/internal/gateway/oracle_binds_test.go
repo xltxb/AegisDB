@@ -20,15 +20,15 @@ func TestReferencedBinds(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 	cases := map[string]string{
-		"SELECT :n + 1 FROM dual":                    "N",
-		"BEGIN :s := :n || :s; END;":                 "S,N",
-		"SELECT ':n' FROM dual":                      "",  // 字符串里
-		"SELECT 1 FROM dual -- :n":                   "",  // 注释里
-		"SELECT /* :s */ :N FROM dual":               "N", // 不分大小写
-		`SELECT ":n" FROM dual`:                      "",  // 带引号的标识符
-		"SELECT :undeclared FROM dual":               "",
-		"SELECT a:n FROM t":                          "",  // 前面是标识符
-		"SELECT x::int FROM t":                       "",
+		"SELECT :n + 1 FROM dual":                      "N",
+		"BEGIN :s := :n || :s; END;":                   "S,N",
+		"SELECT ':n' FROM dual":                        "",  // 字符串里
+		"SELECT 1 FROM dual -- :n":                     "",  // 注释里
+		"SELECT /* :s */ :N FROM dual":                 "N", // 不分大小写
+		`SELECT ":n" FROM dual`:                        "",  // 带引号的标识符
+		"SELECT :undeclared FROM dual":                 "",
+		"SELECT a:n FROM t":                            "", // 前面是标识符
+		"SELECT x::int FROM t":                         "",
 		"SELECT TO_CHAR(SYSDATE, 'HH24:MI') FROM dual": "",
 	}
 	for q, want := range cases {
