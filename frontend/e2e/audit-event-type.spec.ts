@@ -48,7 +48,10 @@ async function openAudit(page: Page) {
     return r.fulfill(envelope({ items, total: items.length, page: 1, pageSize: 50 }))
   })
   await page.goto('/#/admin/audit')
-  await expect(page.locator('.tr').first()).toBeVisible()
+  // 加载中的骨架行也是 .tr(.tr.sk),只等 .tr 会在列表请求记下来之前就放行。等真实行,
+  // 再等首个请求确实进了 urls —— 后面的用例要读 urls[0]。
+  await expect(page.locator('.tr:not(.sk)').first()).toBeVisible()
+  await expect.poll(() => urls.length).toBeGreaterThan(0)
   return urls
 }
 

@@ -29,7 +29,9 @@ async function openAudit(page: Page) {
     return r.fulfill(envelope({ items, total: items.length, page: 1, pageSize: 50, ...(grouped ? { groups: { 'AP-9': 3 } } : {}) }))
   })
   await page.goto('/#/admin/audit')
-  await expect(page.locator('.tr').first()).toBeVisible()
+  // 骨架行也是 .tr(.tr.sk):等真实行,并等首个列表请求确实记下(用例要读 listQs[0])。
+  await expect(page.locator('.tr:not(.sk)').first()).toBeVisible()
+  await expect.poll(() => listQs.length).toBeGreaterThan(0)
   return { listQs, trailReqs }
 }
 
