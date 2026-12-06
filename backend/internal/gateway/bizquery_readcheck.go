@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 )
 
@@ -188,7 +189,11 @@ var bizIdentRe = regexp.MustCompile(bizIdent)
 // 一个标识符后面紧跟左括号是函数调用 —— pg_size_pretty(…) 这类普通函数照常放行;否则它是表、
 // 视图、schema 或列,pg_ 开头的一律拒绝。代价是用户自己叫 pg_xxx 的表 / 列也查不了,这在 PG 上
 // 本来就是不推荐的命名(pg_ 前缀保留给系统)。
-func bizPGCatalog(body, grantedDB string) *model.RuleRef {
+func bizPGCatalog(engine, body, grantedDB string) *model.RuleRef {
+	prefixes := bizPGSystemPrefixes
+	if isRedshift(engine) {
+		prefixes = append(append([]string(nil), prefixes...), redshiftSystemPrefixes...)
+	}
 	ids := blankStringLiterals(body) // 只抹字符串:"pg_authid" 是加了引号的表名
 	for _, loc := range bizIdentRe.FindAllStringIndex(ids, -1) {
 		raw := ids[loc[0]:loc[1]]
@@ -203,7 +208,7 @@ func bizPGCatalog(body, grantedDB string) *model.RuleRef {
 			continue
 		}
 		bad := bizPGSystemSchemas[name]
-		for _, p := range bizPGSystemPrefixes {
+		for _, p := range prefixes {
 			bad = bad || strings.HasPrefix(name, p)
 		}
 		if bad {
@@ -249,11 +254,13 @@ var crdbStmtSourceRe = regexp.MustCompile(`(?i)\[\s*(\d+\s+AS\b|show|explain|sel
 // crdbSystemNames:CockroachDB 的系统目录(crdb_internal 是 schema,system 是库)。
 var crdbSystemNames = map[string]bool{"crdb_internal": true, "system": true}
 
-// bizCockroachCheck:CockroachDB 走 PG 协议,但和 PostgreSQL 不同,一条连接能读到同一集群的别的库
-// (other_db.public.t、other_db.t),还有方括号数据源(ADR 0032)。PG 系的系统目录检查之外再查这些。
-func bizCockroachCheck(body, grantedDB string, instanceDBs []string) *model.RuleRef {
+// bizCrossDBPGCheck:CockroachDB、Redshift 走 PG 协议,但和 PostgreSQL 不同,一条连接能读到同一集群的
+// 别的库(other_db.public.t;CockroachDB 还有 other_db.t),CockroachDB 还有方括号数据源(ADR 0032、0033)。
+// PG 系的系统目录检查之外再查这些。
+func bizCrossDBPGCheck(engine, body, grantedDB string, instanceDBs []string) *model.RuleRef {
 	ids := blankStringLiterals(body)
-	if m := crdbStmtSourceRe.FindStringSubmatch(ids); m != nil {
+	crdb := engines.Is(engine, engines.CockroachDB)
+	if m := crdbStmtSourceRe.FindStringSubmatch(ids); crdb && m != nil {
 		shown := "[" + strings.ToUpper(m[1]) + " …]"
 		if m[1][0] >= '0' && m[1][0] <= '9' {
 			shown = "[<表 ID> AS …]"
@@ -274,7 +281,7 @@ func bizCockroachCheck(body, grantedDB string, instanceDBs []string) *model.Rule
 			continue
 		}
 		name := crdbIdentName(raw)
-		if crdbSystemNames[name] {
+		if crdb && crdbSystemNames[name] {
 			return model.NewRuleRef(model.BizSystemDB, "name", name, "db", grantedDB)
 		}
 		if other[name] {

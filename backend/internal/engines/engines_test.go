@@ -52,6 +52,8 @@ func TestResolve(t *testing.T) {
 		{"CockroachDB", CockroachDB, FamilyPostgres, ReviewGeneric},
 		{"CockroachDB 25.2 (PostgreSQL 协议)", CockroachDB, FamilyPostgres, ReviewGeneric},
 		{"crdb", CockroachDB, FamilyPostgres, ReviewGeneric},
+		{"Amazon Redshift", Redshift, FamilyPostgres, ReviewGeneric},
+		{"Redshift Serverless (PostgreSQL 8.0.2)", Redshift, FamilyPostgres, ReviewGeneric},
 		{"Doris 2.1", Doris, FamilyMySQL, ReviewGeneric},
 		{"SelectDB", Doris, FamilyMySQL, ReviewGeneric},
 		{"VeloDB Cloud", Doris, FamilyMySQL, ReviewGeneric},
@@ -134,7 +136,7 @@ var resolveSamples = []string{
 	"", "mysql 8.0", "Aurora MySQL", "Aurora PostgreSQL", "PolarDB MySQL", "PolarDB for PostgreSQL", "PolarDB-PG",
 	"GaussDB", "GaussDB (DWS)", "MariaDB 10.11", "TiDB 7.5", "Oracle 19c", "MongoDB 6", "Redis 7", "ClickHouse",
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
-	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)",
+	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)", "Redshift Serverless (PostgreSQL 8.0.2)",
 }
 
 type catalogueEntry struct {

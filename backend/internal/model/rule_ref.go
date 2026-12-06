@@ -30,7 +30,7 @@ const (
 	RuleDictDeny      = "dictDeny"      // 高危命令字典判该分层禁止直接执行(args: tier)
 	RuleDictApprove   = "dictApprove"   // 高危命令字典判需审批
 	RuleStrictNoWhere = "strictNoWhere" // 严格模式:无 WHERE 的 DELETE / UPDATE
-	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT TABLE / INTO、CHANGEFEED INTO、INSERT INTO 文件表函数:写出文件
+	RuleWritesFile    = "writesFile"    // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数:写出文件
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
 	RuleSQLiteFileOp  = "sqliteFileOp"  // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
@@ -131,7 +131,7 @@ const (
 	BizAutonomous = "bizAutonomous"
 	// Oracle:执行前查数据字典确认没成(args: err)。
 	BizHiddenCheckFailed = "bizHiddenCheckFailed"
-	// StarRocks / Doris:实例上有自定义函数,没有只读事务兜底(args: name)。
+	// StarRocks / Doris / Redshift:实例上有只读兜底管不到的自定义函数(args: name)。
 	BizUDF = "bizUdf"
 
 	// 以下三个不是"拒绝",是执行了但没做成(data.error / data.errorRef,code 为 0)。
@@ -200,7 +200,7 @@ func RenderBizReason(r *RuleRef) string {
 	case BizHiddenCheckFailed:
 		return "无法确认语句用到的函数是否会改数据,暂不能查询:" + a["err"]
 	case BizUDF:
-		return "实例上有自定义函数 " + a["name"] + ";数据库没有只读事务兜底,网关无法保证查询不改数据,暂不能查询"
+		return "实例上有自定义函数 " + a["name"] + ";数据库的只读兜底管不到它,网关无法保证查询不改数据,暂不能查询"
 	case BizBackslash:
 		return `语句里有用反斜杠转义的引号(\' 或 \"),不同数据库设置下对它的理解不同,网关无法可靠判定;请改用两个连写的引号表示引号,例如 'O''Brien'`
 	case BizLock:
@@ -269,7 +269,7 @@ func RenderRule(r *RuleRef) string {
 	case RuleSQLiteFileOp:
 		return "SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止"
 	case RuleWritesFile:
-		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE / INTO、CHANGEFEED INTO、INSERT INTO 文件表函数)· 禁止"
+		return "写出文件(INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数)· 禁止"
 	case RuleSQLPlusRefused:
 		return "SQL*Plus 命令 " + r.Args["cmd"] + " · 网关不支持"
 	case RuleUnavailable:

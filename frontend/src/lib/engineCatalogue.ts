@@ -520,6 +520,57 @@ export const catalogue = {
       ]
     },
     {
+      "id": "redshift",
+      "label": "Amazon Redshift",
+      "family": "postgres",
+      "defaultPort": 5439,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
+      ]
+    },
+    {
       "id": "dws",
       "label": "GaussDB (DWS)",
       "family": "postgres",
@@ -980,6 +1031,10 @@ export const catalogue = {
       "id": "cockroachdb"
     },
     {
+      "label": "Redshift Serverless (PostgreSQL 8.0.2)",
+      "id": "redshift"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1058,6 +1113,14 @@ export const catalogue = {
     {
       "label": "CockroachDB",
       "id": "cockroachdb"
+    },
+    {
+      "label": "redshift",
+      "id": "redshift"
+    },
+    {
+      "label": "Amazon Redshift",
+      "id": "redshift"
     },
     {
       "label": "dws",

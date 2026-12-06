@@ -205,6 +205,9 @@ func pgObjects(conn *model.Connection, schema string) (*DbObjects, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), objectQueryTimeout)
 	defer cancel()
 
+	if isRedshift(conn.Engine) {
+		return redshiftObjects(ctx, db, schema)
+	}
 	out := &DbObjects{}
 	// prokind arrived in PG 11; GaussDB/DWS descend from older PostgreSQL, so
 	// fall back to "everything in pg_proc is a function" when it is missing.
@@ -251,6 +254,16 @@ func pgObjectSource(conn *model.Connection, schema, typ, name string) (string, e
 	ctx, cancel := context.WithTimeout(context.Background(), objectQueryTimeout)
 	defer cancel()
 
+	if isRedshift(conn.Engine) { // 没有 pg_get_functiondef:从 pg_proc 拼(redshift.go)
+		defs, err := redshiftObjectSource(ctx, db, schema, typ, name)
+		if err != nil {
+			return "", err
+		}
+		if len(defs) == 0 {
+			return "", apimsg.Errorf("对象不存在(数据库 %s, schema %s)", conn.Database, schema)
+		}
+		return strings.Join(defs, "\n\n"), nil
+	}
 	// One name may be several overloads; return them all, separated.
 	rows, err := db.QueryContext(ctx,
 		`SELECT pg_get_functiondef(p.oid)
@@ -296,6 +309,12 @@ func pgTableDDL(conn *model.Connection, schema, name string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), ddlQueryTimeout)
 	defer cancel()
 
+	if isRedshift(conn.Engine) {
+		// SHOW TABLE 带出 DISTSTYLE / SORTKEY / ENCODE;不行再走下面的拼装(redshift.go)
+		if ddl, err := redshiftTableDDL(ctx, db, schema, name); err == nil {
+			return ddl, nil
+		}
+	}
 	t, err := pgTableStructure(ctx, db, schema, name)
 	if err == nil {
 		return renderPGTable(t), nil

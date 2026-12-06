@@ -8,7 +8,8 @@ package gateway
 //     不能再走"每格一个字符串"那条路的原因(见 Cell)。
 //   - MySQL 默认把反斜杠当转义符:'C:\new' 读回来是 C:<换行>ew,所以反斜杠要写成 \\。
 //     PostgreSQL(standard_conforming_strings 默认开)恰好相反,反斜杠是普通字符;含反斜杠
-//     时改用 E'' 形式,两种设置下都读回原值。Oracle 只认 '' 一种转义。
+//     时改用 E'' 形式,两种设置下都读回原值。Redshift 不认 E'',普通字符串里反斜杠就是转义符,
+//     写法同 MySQL。Oracle 只认 '' 一种转义。
 //   - 数字不加引号;时间在 Oracle 上写 TIMESTAMP '…'(按 NLS 格式隐式转换的字符串在
 //     另一台库上可能读不回来);二进制写十六进制。
 //
@@ -59,6 +60,15 @@ func SQLLiteral(engine string, c Cell) string {
 		return "NULL"
 	}
 	fam := engineFamily(engine)
+	if isRedshift(engine) {
+		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
+		switch c.Kind {
+		case KindBinary:
+			return "FROM_HEX('" + hex.EncodeToString([]byte(c.Text)) + "')"
+		case KindText, KindTime:
+			return redshiftQuoteString(c.Text)
+		}
+	}
 	switch c.Kind {
 	case KindNumber:
 		// 打码后的数字列(******)不再是数字:照文本写,不能写成一个非法的裸词。
@@ -86,6 +96,9 @@ func SQLLiteral(engine string, c Cell) string {
 		default:
 			return "X'" + h + "'"
 		}
+	}
+	if isRedshift(engine) {
+		return redshiftQuoteString(c.Text)
 	}
 	return quoteString(fam, c.Text)
 }

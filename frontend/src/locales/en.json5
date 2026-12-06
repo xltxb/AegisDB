@@ -793,7 +793,7 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT TABLE / INTO, CHANGEFEED INTO, INSERT INTO a file table function) · forbidden',
+    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function) · forbidden',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -881,7 +881,7 @@
     bizDBLink: 'Data queries cannot reach other databases through the database link {name}',
     bizAutonomous: '{name} uses an autonomous transaction (PRAGMA AUTONOMOUS_TRANSACTION); calling it from a query really changes data, so the query is not allowed',
     bizHiddenCheckFailed: 'Could not confirm whether the functions used by this query change data, so it cannot run yet: {err}',
-    bizUdf: 'The instance has a user-defined function {name}; the database has no read-only transactions to fall back on, so the gateway cannot guarantee the query changes no data, and it cannot run yet',
+    bizUdf: 'The instance has a user-defined function {name} that the database read-only safeguards do not cover, so the gateway cannot guarantee the query changes no data, and it cannot run yet',
   },
   // Built-in SQL review rule names, keyed by rule code (dots -> underscores). Shown only while the stored name is still the shipped one.
   srRule: {
@@ -1766,6 +1766,8 @@
     m6e386661: 'RETURNING cannot be pushed down and degrades to single-node execution',
     // SELECT 列表中出现子查询(标量子查询),应改为 LEFT JOIN + 聚合
     m80d022e0: 'A subquery appears in the SELECT list (scalar subquery); rewrite it as LEFT JOIN + aggregation',
+    // SHOW TABLE 没有结果
+    m6a1ed89b: 'SHOW TABLE returned nothing',
     // SQL 格式需要目标表名:无法从查询识别出唯一的源表(联表、子查询、CTE 等),请填写目标表名
     mf3834ae7: 'SQL format needs a target table name: no single source table could be identified from the query (join, subquery, CTE, etc.); please enter the target table name',
     // SQL 过长(%.1fMB,上限 15MB)——请改用脚本上传通道,或缩短语句(如用临时表替代超长 IN 列表): %w
@@ -2294,8 +2296,8 @@
     m3d61a178: 'Instance {0} is not a business query source and cannot be requested',
     // 实例 %s 未配置真实执行凭据
     m099b0c08: 'Instance {0} has no real execution credentials configured',
-    // 实例上有自定义函数 %s,数据库没有只读事务兜底,网关无法保证它不改数据
-    md6a23e9f: 'the instance has a user-defined function {0}; the database has no read-only transactions to fall back on, so the gateway cannot guarantee it changes no data',
+    // 实例上有自定义函数 %s,数据库的只读兜底管不到它,网关无法保证它不改数据
+    m06a67998: 'the instance has a user-defined function {0} that the database read-only safeguards do not cover, so the gateway cannot guarantee it changes no data',
     // 实例不存在
     m96f3807d: 'Instance not found',
     // 实例不存在: %d
