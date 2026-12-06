@@ -215,7 +215,7 @@ func (e *MetaIncompleteError) Error() string { return e.Reason }
 // 报错 —— 而凭据、网络、默认库其实全是通的(openConn 是 ping 过的)。
 func realMetadataPG(ctx context.Context, db *sql.DB, conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, error) {
 	if dbName := strings.TrimSpace(conn.Database); dbName != "" {
-		return pgMetadataOfDB(ctx, db, dbName, 0)
+		return pgMetadataOfDB(ctx, db, dbName, 0, isRedshift(conn.Engine))
 	}
 	return pgMetadataAllDBs(ctx, db, conn)
 }
@@ -313,14 +313,19 @@ func pgMetadataOfOneDB(ctx context.Context, conn *model.Connection, dbName strin
 		return nil, nil, err
 	}
 	defer db.Close()
-	return pgMetadataOfDB(ctx, db, dbName, have)
+	return pgMetadataOfDB(ctx, db, dbName, have, isRedshift(conn.Engine))
 }
 
 // pgMetadataOfDB 读**当前这个连接所在的库**的表与列。
 //
 // have 是此前已经收下的列数:上限是按整台实例算的,按单个库算会让一台有很多库的实例
 // 悄悄收下远超上限的行。
-func pgMetadataOfDB(ctx context.Context, db *sql.DB, dbName string, have int) ([]MetaTableRow, []MetaColumnRow, error) {
+func pgMetadataOfDB(ctx context.Context, db *sql.DB, dbName string, have int, redshift bool) ([]MetaTableRow, []MetaColumnRow, error) {
+	// Redshift 的系统 schema 不止 pg_catalog(pg_internal、pg_automv …),一律 pg_ 开头
+	sysNS := ""
+	if redshift {
+		sysNS = " AND substring(n.nspname from 1 for 3) <> 'pg_'"
+	}
 	trows, err := db.QueryContext(ctx,
 		`SELECT n.nspname, c.relname,
 		        CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END,
@@ -328,7 +333,7 @@ func pgMetadataOfDB(ctx context.Context, db *sql.DB, dbName string, have int) ([
 		 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		 WHERE c.relkind IN ('r','p','v','m')
 		   AND n.nspname NOT IN ('pg_catalog','information_schema')
-		   AND n.nspname NOT LIKE 'pg_toast%'
+		   AND n.nspname NOT LIKE 'pg_toast%'`+sysNS+`
 		 ORDER BY n.nspname, c.relname`)
 	if err != nil {
 		return nil, nil, err
@@ -350,25 +355,11 @@ func pgMetadataOfDB(ctx context.Context, db *sql.DB, dbName string, have int) ([
 
 	// 主键靠 pg_index.indisprimary 判,而不是猜列名。类型用 format_type ——
 	// 它给出的就是 numeric(10,2) 这种最终写法(与表结构查看那边同一个理由)。
-	crows, err := db.QueryContext(ctx,
-		`SELECT n.nspname, c.relname, a.attnum, a.attname,
-		        format_type(a.atttypid, a.atttypmod), a.attnotnull,
-		        COALESCE(pg_get_expr(d.adbin, d.adrelid), ''),
-		        COALESCE(col_description(a.attrelid, a.attnum), ''),
-		        COALESCE(pk.is_pk, false)
-		 FROM pg_attribute a
-		 JOIN pg_class c ON c.oid = a.attrelid
-		 JOIN pg_namespace n ON n.oid = c.relnamespace
-		 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-		 LEFT JOIN (
-		   SELECT i.indrelid AS relid, u.attnum AS attnum, true AS is_pk
-		   FROM pg_index i, unnest(i.indkey) WITH ORDINALITY AS u(attnum, ord)
-		   WHERE i.indisprimary
-		 ) pk ON pk.relid = a.attrelid AND pk.attnum = a.attnum
-		 WHERE c.relkind IN ('r','p','v','m')
-		   AND a.attnum > 0 AND NOT a.attisdropped
-		   AND n.nspname NOT IN ('pg_catalog','information_schema')
-		   AND n.nspname NOT LIKE 'pg_toast%'
+	colQuery := pgMetaColumnsQuery
+	if redshift {
+		colQuery = redshiftMetaColumnsQuery
+	}
+	crows, err := db.QueryContext(ctx, colQuery+sysNS+`
 		 ORDER BY n.nspname, c.relname, a.attnum`)
 	if err != nil {
 		return nil, nil, err
@@ -510,3 +501,40 @@ func realMetadataOracle(ctx context.Context, db *sql.DB, conn *model.Connection)
 	}
 	return tables, cols, nil
 }
+
+// pgMetaColumnsQuery 读列;主键靠 pg_index.indisprimary 判(调用方接上 ORDER BY)。
+const pgMetaColumnsQuery = `SELECT n.nspname, c.relname, a.attnum, a.attname,
+		        format_type(a.atttypid, a.atttypmod), a.attnotnull,
+		        COALESCE(pg_get_expr(d.adbin, d.adrelid), ''),
+		        COALESCE(col_description(a.attrelid, a.attnum), ''),
+		        COALESCE(pk.is_pk, false)
+		 FROM pg_attribute a
+		 JOIN pg_class c ON c.oid = a.attrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		 LEFT JOIN (
+		   SELECT i.indrelid AS relid, u.attnum AS attnum, true AS is_pk
+		   FROM pg_index i, unnest(i.indkey) WITH ORDINALITY AS u(attnum, ord)
+		   WHERE i.indisprimary
+		 ) pk ON pk.relid = a.attrelid AND pk.attnum = a.attnum
+		 WHERE c.relkind IN ('r','p','v','m')
+		   AND a.attnum > 0 AND NOT a.attisdropped
+		   AND n.nspname NOT IN ('pg_catalog','information_schema')
+		   AND n.nspname NOT LIKE 'pg_toast%'`
+
+// redshiftMetaColumnsQuery 是 PostgreSQL 8.0 能跑的写法:Redshift 没有 unnest / WITH ORDINALITY,也没有
+// 索引;主键(只是声明,不强制)记在 pg_constraint 里。
+const redshiftMetaColumnsQuery = `SELECT n.nspname, c.relname, a.attnum, a.attname,
+		        format_type(a.atttypid, a.atttypmod), a.attnotnull,
+		        COALESCE(pg_get_expr(d.adbin, d.adrelid), ''),
+		        COALESCE(col_description(a.attrelid, a.attnum), ''),
+		        pk.conrelid IS NOT NULL
+		 FROM pg_attribute a
+		 JOIN pg_class c ON c.oid = a.attrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		 LEFT JOIN pg_constraint pk ON pk.conrelid = a.attrelid AND pk.contype = 'p' AND a.attnum = ANY (pk.conkey)
+		 WHERE c.relkind IN ('r','v')
+		   AND a.attnum > 0 AND NOT a.attisdropped
+		   AND n.nspname NOT IN ('pg_catalog','information_schema')
+		   AND n.nspname NOT LIKE 'pg_toast%'`

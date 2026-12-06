@@ -103,6 +103,8 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认
   // CockroachDB 走 PostgreSQL 协议;标签里写了 PostgreSQL 也是它
   if (has('cockroach', 'crdb')) return byId('cockroachdb')
+  // Redshift 同样走 PostgreSQL 协议(8.0 基线)
+  if (has('redshift')) return byId('redshift')
   if (has('postgre', 'dws', 'gauss')) {
     if (has('dws', 'gauss')) return byId('dws')
     if (has('polardb')) return byId('polardb-postgres')

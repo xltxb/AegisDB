@@ -43,7 +43,7 @@ package gateway
 // 已经存在的对象,由建它的人负责,和"不加窗口时它照样会写别库"是同一回事。这里拦的是
 // **语句本身写出来**的越库。
 //
-// PostgreSQL 系只查 dblink:schema 在库里面,限定名到不了别的库。CockroachDB 例外,按上面的规则判。
+// PostgreSQL 系只查 dblink:schema 在库里面,限定名到不了别的库。CockroachDB、Redshift 例外,按上面的规则判。
 
 import (
 	"regexp"
@@ -63,13 +63,20 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 	fam := engineFamily(engine)
 	switch fam {
 	case familyPostgres:
-		if engines.Is(engine, engines.CockroachDB) {
-			// CockroachDB:一条连接能写同集群的别的库(other_db.public.t、other_db.t、USE / SET database),
-			// 按 MySQL 系同样的扫描判(ADR 0032)。
+		if crossDBPG(engine) {
+			// CockroachDB / Redshift:一条连接能写同集群的别的库(other_db.public.t;CockroachDB 还有
+			// other_db.t、USE / SET database;Redshift 的外部 schema 能指向别的库),按 MySQL 系同样的
+			// 扫描判(ADR 0032、0033)。Redshift 的字符串里反斜杠是转义符,两种读法都判。
+			lexers := []windowLexer{{}}
+			if backslashLiterals(engine) {
+				lexers = append(lexers, windowLexer{backslash: true})
+			}
 			for _, st := range stmts {
-				c := &scopeCheck{db: db, crdb: true, raw: st}
-				if !c.stays(groupNames(windowLexer{}.lex(st))) {
-					return false
+				for _, lx := range lexers {
+					c := &scopeCheck{db: db, crdb: true, raw: st}
+					if !c.stays(groupNames(lx.lex(st))) {
+						return false
+					}
 				}
 			}
 			return true
@@ -364,7 +371,7 @@ type scopeCheck struct {
 	db     string
 	oracle bool
 	tidb   bool // TiDB:库名不分大小写;BATCH / SPLIT / ADMIN CHECK 等方言语句头
-	crdb   bool // CockroachDB:不带引号的名字按小写解析;两段名 public.t 是 schema.表
+	crdb   bool // CockroachDB / Redshift:不带引号的名字按小写解析;两段名 public.t 是 schema.表
 	raw    string
 }
 

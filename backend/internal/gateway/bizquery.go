@@ -153,12 +153,12 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 		return r
 	}
 	if fam == familyPostgres {
-		if engines.Is(engine, engines.CockroachDB) {
-			if r := bizCockroachCheck(body, grantedDB, instanceDBs); r != nil {
+		if crossDBPG(engine) {
+			if r := bizCrossDBPGCheck(engine, body, grantedDB, instanceDBs); r != nil {
 				return r
 			}
 		}
-		return bizPGCatalog(body, grantedDB)
+		return bizPGCatalog(engine, body, grantedDB)
 	}
 	if fam != familyMySQL && fam != familyOracle {
 		return nil
@@ -297,10 +297,10 @@ func ApplyRowLimit(engine, query string, n int) (string, *model.RuleRef) {
 	return fmt.Sprintf("%s\nLIMIT %d", st, n), nil
 }
 
-// CrossDatabaseChecked 报告 BizReadOnlyCheck 是否对这个引擎做"别的库"检查(MySQL 系、Oracle、CockroachDB)。
+// CrossDatabaseChecked 报告 BizReadOnlyCheck 是否对这个引擎做"别的库"检查(MySQL 系、Oracle、CockroachDB、Redshift)。
 func CrossDatabaseChecked(engine string) bool {
 	f := engineFamily(engine)
-	return f == familyMySQL || f == familyOracle || engines.Is(engine, engines.CockroachDB)
+	return f == familyMySQL || f == familyOracle || crossDBPG(engine)
 }
 
 // RealDatabaseNames 现查实例上**这个账号看得到的全部库**,给 BizReadOnlyCheck 识别"别的库"用。
@@ -309,7 +309,7 @@ func CrossDatabaseChecked(engine string) bool {
 // 表多了还会被 maxSchemaRows 截断 —— 漏掉的库就不算"别的库",跨库检查对它失效。这里查的是
 // 库本身(MySQL 系 SCHEMATA、Oracle 的 ALL_USERS),账号看不到的库它本来也查不了。
 //
-// PostgreSQL 系不做跨库检查(CockroachDB 除外),返回 nil。断连重试的入口 RealDatabaseNames 在 brokenconn.go。
+// PostgreSQL 系不做跨库检查(CockroachDB、Redshift 除外),返回 nil。断连重试的入口 RealDatabaseNames 在 brokenconn.go。
 func realDatabaseNamesOnce(conn *model.Connection) ([]string, error) {
 	var q string
 	switch engineFamily(conn.Engine) {
@@ -318,10 +318,10 @@ func realDatabaseNamesOnce(conn *model.Connection) ([]string, error) {
 	case familyOracle:
 		q = "SELECT username FROM all_users"
 	case familyPostgres:
-		if !engines.Is(conn.Engine, engines.CockroachDB) {
+		if !crossDBPG(conn.Engine) {
 			return nil, nil
 		}
-		q = "SELECT datname FROM pg_database" // CockroachDB:一条连接能读同集群的别的库
+		q = "SELECT datname FROM pg_database" // CockroachDB / Redshift:一条连接能读同集群的别的库
 	default:
 		return nil, nil
 	}
@@ -588,6 +588,16 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 		}
 	}
 
+	if isRedshift(conn.Engine) {
+		// 只读事务管不到库外函数(Lambda UDF):库里有就不执行(redshift.go)
+		ref, err := redshiftFuncRef(ctx, tx)
+		if err != nil {
+			return out, err
+		}
+		if ref != nil {
+			return out, &BizRefused{Ref: ref}
+		}
+	}
 	if noTxnOLAP(conn.Engine) {
 		// 没有只读事务兜底:实例上有自定义函数就不执行(olap_udf.go)
 		ref, err := olapUDFRef(ctx, tx, conn.Engine)

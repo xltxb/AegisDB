@@ -10,7 +10,8 @@ package gateway
 //
 //   - MySQL 系:SET SESSION transaction_read_only = 1(老版本叫 tx_read_only)。自动提交的单条语句
 //     也受它约束,函数里的写报 1792。TiDB 没有存储函数,跳过。
-//   - PostgreSQL 系:SET SESSION default_transaction_read_only = on。
+//   - PostgreSQL 系:SET SESSION default_transaction_read_only = on。Redshift 没有这个设置,
+//     改查库里有没有库外函数(redshift.go)。
 //   - Oracle:普通函数在查询里本来就做不了 DML(ORA-14551);剩下的自治事务函数与 UTL_HTTP 这类
 //     库外副作用,下发前查一遍依赖(oracleHiddenEffect)。
 //
@@ -99,7 +100,7 @@ func hiddenEffect(r *model.RuleRef) apimsg.M {
 	case model.BizHiddenCheckFailed:
 		return apimsg.Sprintf("无法确认语句用到的函数是否会改数据(%s)", r.Args["err"])
 	case model.BizUDF:
-		return apimsg.Sprintf("实例上有自定义函数 %s,数据库没有只读事务兜底,网关无法保证它不改数据", r.Args["name"])
+		return apimsg.Sprintf("实例上有自定义函数 %s,数据库的只读兜底管不到它,网关无法保证它不改数据", r.Args["name"])
 	}
 	return apimsg.M{S: model.RenderBizReason(r)}
 }
@@ -126,6 +127,16 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 				return runner, noop, err
 			}
 			ref = model.NewRuleRef(model.BizHiddenCheckFailed, "err", err.Error())
+		}
+		if ref != nil {
+			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
+		}
+		return runner, noop, nil
+	case isRedshift(conn.Engine):
+		// 没有 default_transaction_read_only;只要库里没有库外函数,读就真的只是读(redshift.go)
+		ref, err := redshiftFuncRef(ctx, runner)
+		if err != nil {
+			return runner, noop, err
 		}
 		if ref != nil {
 			return runner, noop, &ErrReadOnlyRefused{Ref: ref}

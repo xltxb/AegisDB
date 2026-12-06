@@ -69,10 +69,14 @@ const (
 	// CockroachDB speaks the PostgreSQL wire protocol; its catalogue and SQL differ
 	// in places (ADR 0032).
 	CockroachDB = "cockroachdb"
-	PolarDBPG   = "polardb-postgres"
-	DWS         = "dws"
-	Oracle      = "oracle"
-	MongoDB     = "mongodb"
+	// Amazon Redshift speaks the PostgreSQL wire protocol on an 8.0 base: no
+	// default_transaction_read_only, backslash escapes in plain literals, and a
+	// catalogue of its own (ADR 0033).
+	Redshift  = "redshift"
+	PolarDBPG = "polardb-postgres"
+	DWS       = "dws"
+	Oracle    = "oracle"
+	MongoDB   = "mongodb"
 	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
 	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
 	Snowflake  = "snowflake"
@@ -231,6 +235,8 @@ var catalogue = []Engine{
 	{ID: Doris, Label: "Apache Doris", Family: FamilyMySQL, Review: ReviewGeneric, DefaultPort: 9030, Features: sqlFeatures},
 	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: CockroachDB, Label: "CockroachDB", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 26257, Features: sqlFeatures},
+	// Redshift:只读执行靠"库里没有库外副作用的函数"(gateway/redshift.go,ADR 0033)。
+	{ID: Redshift, Label: "Amazon Redshift", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5439, Features: sqlFeatures},
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
 	// Not offered in the dropdown, but stored labels must still resolve.
@@ -328,6 +334,8 @@ func Resolve(label string) Engine {
 		return pick(Databricks)
 	case has("cockroach", "crdb"):
 		return pick(CockroachDB)
+	case has("redshift"):
+		return pick(Redshift)
 	case has("postgre", "dws", "gauss"):
 		switch {
 		case has("dws", "gauss"):

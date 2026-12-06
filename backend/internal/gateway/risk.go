@@ -424,14 +424,14 @@ func NoWhere(sql string) bool {
 // NoWhereFor 是带引擎的 NoWhere:MySQL 系上 `#` 到行尾是注释,DELETE FROM t # WHERE id=1 没有 WHERE
 // (见 hash_comment.go);\' 是转义,UPDATE t SET a='x\' WHERE id=1 -- ' 的 WHERE 在字符串里
 // (见 backslash.go)。别的引擎不能这么读:那里 'C:\' WHERE id=1 的 WHERE 是真的,PostgreSQL 只有
-// E'' 才认反斜杠。
+// E'' 才认反斜杠(Redshift 例外:普通字符串里反斜杠就是转义符)。
 func NoWhereFor(engine, sql string) bool {
 	readings := []string{sql}
 	switch engineFamily(engine) {
 	case familyMySQL:
 		readings = judgeReadings(sql)
 	case familyPostgres:
-		if pgEscapeStringRe.MatchString(sql) {
+		if backslashLiterals(engine) || pgEscapeStringRe.MatchString(sql) {
 			readings = sqlReadings(sql)
 		}
 	}
@@ -1246,6 +1246,8 @@ var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b` +
 	// CockroachDB:EXPORT INTO CSV / PARQUET '路径'(nodelocal:// 是节点本机磁盘,也可以是对象存储);
 	// changefeed 带 INTO '地址' 时把整张表持续推到库外(ADR 0032)。
 	`^\s*export\s+into\b|^\s*create\s+changefeed\b.*\binto\s+'|` +
+	// Redshift:UNLOAD ('查询') TO 's3://…' 把结果写到 S3(ADR 0033)。
+	`^\s*unload\s*\(|` +
 	`\b(?:into|overwrite)\s+(?:table\s+)?(?:files|local|file|s3|hdfs)\s*\(\s*['"]`)
 
 // WritesServerFile reports whether a statement makes the database write a file on
