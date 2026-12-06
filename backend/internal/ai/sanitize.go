@@ -23,7 +23,8 @@ func Sanitize(engine, sql string) string {
 	e := strings.ToLower(engine)
 	// OceanBase / Doris / StarRocks speak MySQL's lexical rules too but are not in the engine
 	// catalogue yet; a label naming them is still read the MySQL way.
-	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL ||
+	// Hive 的字面量规则与 MySQL 一样:"…" 也是字符串、反斜杠转义、反引号标识符(# 不是注释,多抹无妨)。
+	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL || engines.FamilyOf(engine) == engines.FamilyHive ||
 		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
 	// ClickHouse:'…' 里反斜杠是转义符,`# ` 是注释,$tag$…$tag$ 是字符串
 	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse

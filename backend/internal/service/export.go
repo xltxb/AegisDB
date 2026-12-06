@@ -58,8 +58,8 @@ func exportSQLReadOnly(sql string, engine ...string) bool {
 		return false
 	}
 	// ClickHouse / Snowflake / Trino:按它们自己的词法(嵌套注释、heredoc、$$ 字符串、// 注释、反斜杠转义、
-	// SQL 函数体)只能是一条读;写文件的表函数、有副作用的 SYSTEM$ 函数、透传到数据源的表函数另看
-	if (gateway.IsClickHouse(eng) || gateway.IsSnowflake(eng) || gateway.IsTrino(eng)) && (!gateway.SingleStatement(eng, sql) || !gateway.ReadOnlyStatements(eng, sql) ||
+	// SQL 函数体)只能是一条读;写文件的表函数、有副作用的 SYSTEM$ 函数、透传到数据源的表函数、Hive 的 reflect 另看
+	if (gateway.IsClickHouse(eng) || gateway.IsSnowflake(eng) || gateway.IsTrino(eng) || gateway.IsHive(eng)) && (!gateway.SingleStatement(eng, sql) || !gateway.ReadOnlyStatements(eng, sql) ||
 		gateway.ExportReadSideEffect(eng, sql) != nil) {
 		return false
 	}

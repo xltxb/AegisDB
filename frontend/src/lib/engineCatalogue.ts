@@ -871,6 +871,55 @@ export const catalogue = {
       ]
     },
     {
+      "id": "hive",
+      "label": "Hive",
+      "family": "hive",
+      "defaultPort": 10000,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1225,6 +1274,10 @@ export const catalogue = {
       "id": "trino"
     },
     {
+      "label": "Apache Hive 4.0",
+      "id": "hive"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1359,6 +1412,14 @@ export const catalogue = {
     {
       "label": "Trino",
       "id": "trino"
+    },
+    {
+      "label": "hive",
+      "id": "hive"
+    },
+    {
+      "label": "Hive",
+      "id": "hive"
     },
     {
       "label": "polardb-postgres",

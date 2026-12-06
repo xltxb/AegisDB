@@ -56,6 +56,14 @@ test('Trino:不限定是库字段里的 schema', async () => {
   expect(setup('Trino', TR, 'hive').src.quote).toBe('"')
 })
 
+// Hive(#249):与 MySQL 一样是库 → 表,反引号
+test('Hive:当前库的表、`库.` 的表', async () => {
+  const { src } = setup('Hive', MYSQL, 'shop')
+  expect(await src.tables('')).toEqual(['orders', 'customers'])
+  expect(await src.tables('hr')).toEqual(['staff'])
+  expect(src.quote).toBe('`')
+})
+
 test('列按表缓存;DDL 之后与切库之后重新取', async () => {
   const { src, calls, use } = setup('MySQL 8.0', MYSQL, 'shop')
   expect(await src.columns('orders')).toEqual(['id', 'amount'])

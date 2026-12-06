@@ -291,5 +291,10 @@ func EffectfulCallFor(engine, sql string) string {
 			return fn
 		}
 	}
+	if isHive(engine) {
+		if fn := hiveEffectful(sql); fn != "" {
+			return fn
+		}
+	}
 	return EffectfulCall(sql)
 }

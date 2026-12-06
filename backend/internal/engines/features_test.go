@@ -69,6 +69,19 @@ func TestFeatures_Trino(t *testing.T) {
 	}
 }
 
+func TestFeatures_Hive(t *testing.T) {
+	e, _ := ByID(Hive)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("hive supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() || e.DefaultPort != 10000 {
+		t.Error("hive should be drivable and offered, on port 10000")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {

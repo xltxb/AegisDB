@@ -793,11 +793,12 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET, file: / local: locations) · forbidden",
+    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET, file: / local: locations, INSERT OVERWRITE DIRECTORY, dfs commands that change files) · forbidden",
     tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
     chHighRisk: 'ClickHouse high-risk operation {op} (reaches outside the database: external URLs, server files, other databases, server scripts, server shutdown) · needs approval',
     sfHighRisk: 'Snowflake high-risk operation {op} (reaches outside the database: external storage URLs, external functions, functions with network access, integrations, sharing or replicating to other accounts, account changes) · needs approval',
     trinoHighRisk: 'Trino high-risk operation {op} (reaches outside the query: external storage locations, statements passed through to a data source, adding or removing catalogs) · needs approval',
+    hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1672,6 +1673,8 @@
     m4e151164: '{0} is not a valid http(s) address: {1}',
     // %s必须是 https —— 授权码和 token 要经过它,明文传输等于把会话交给内网任何一台机器
     mb0234180: '{0} must use https: authorization codes and tokens pass through it, and plain HTTP hands the session to any machine on the internal network',
+    // %w (Hive 的执行请求还没返回,这条会话已作废)
+    m62e02a3b: '{0} (the Hive execute request has not returned; this session has been discarded)',
     // %w(只读执行:语句经函数等方式改数据,被数据库拒绝)
     m6217631d: '{0} (read-only execution: the statement changes data through a function or similar and was refused by the database)',
     // %w: %s
@@ -1732,6 +1735,8 @@
     mea62503b: 'DWS does not support triggers',
     // GRANT ALL 授权范围过大,应按最小权限逐项授予
     m2856344b: 'GRANT ALL is too broad; grant privileges individually following least privilege',
+    // Hive 一次只能执行一条语句
+    m1b69f2df: 'Hive runs one statement at a time',
     // INSERT 未显式指定列名: %s
     med4fb15a: 'INSERT does not list its columns explicitly: {0}',
     // IP 白名单第 %d 项 %q 不是合法的 IP 或 CIDR
@@ -1862,6 +1867,18 @@
     m5616ecf3: 'findings[{0}].severity must be critical / warning / info; got {1}',
     // findings[%d].title 必填
     m4f03f91b: 'findings[{0}].title is required',
+    // hive: 不支持事务
+    m70d62c0b: 'hive: transactions are not supported',
+    // hive: 不支持的参数类型 %T
+    md33e7b53: 'hive: unsupported parameter type {0}',
+    // hive: 不支持预备语句
+    mbc691898: 'hive: prepared statements are not supported',
+    // hive: 参数个数不对
+    m56910997: 'hive: wrong number of parameters',
+    // hive: 服务器不报影响行数
+    m7185c347: 'hive: the server does not report affected rows',
+    // hive: 没有自增 ID
+    mc02f1974: 'hive: there is no auto-increment ID',
     // html 必填
     m478b38ff: 'html is required',
     // instance 不能用作目录名:%q
