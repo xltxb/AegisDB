@@ -32,6 +32,10 @@ export interface ImportRow {
   database: string
   username: string
   password: string
+  /** Engine parameters (account, region…), from the columns named after them. */
+  options: Record<string, string>
+  /** The engine's long credential (service-account JSON, access key, token). */
+  secret: string
 }
 
 export interface ImportError {
@@ -45,11 +49,15 @@ export interface ImportParse {
   errors: ImportError[]
 }
 
-/** Columns without which a row cannot describe an instance. */
-const REQUIRED = ['name', 'engine', 'env', 'host'] as const
+/** Columns without which a row cannot describe an instance. Which of the rest a
+ *  row needs depends on its engine (ADR 0026): BigQuery has no host, but needs a
+ *  project and a service-account key. */
+const REQUIRED = ['name', 'engine', 'env'] as const
+/** Engine parameters, as columns named after them (account, region, …). */
+const OPTION_COLUMNS = [...new Set(CATALOGUE.flatMap((e) => e.fields.filter((f) => f.store === 'option').map((f) => f.key)))]
 /** Every column the importer understands; anything else is ignored — including the
  *  `policy` column of older sheets, which never took part in any judgement. */
-const KNOWN = [...REQUIRED, 'database', 'username', 'password'] as const
+const KNOWN = [...REQUIRED, 'host', 'database', 'username', 'password', 'secret', ...OPTION_COLUMNS]
 
 /** A ready-to-edit example, also used as the UI's "download template". */
 export const IMPORT_TEMPLATE = [
@@ -104,7 +112,8 @@ export function parseConnectionImport(text: string, envs?: readonly string[]): I
       errors: [{ line: firstIdx + 1, message: tr('ciMissingCols', { cols: missing.join(', ') }) }],
     }
   }
-  const columnAt = (name: string) => header.indexOf(name)
+  // 表头不分大小写(参数列名是 accessKeyId、httpPath 这样的驼峰,表格软件里常被改写)
+  const columnAt = (name: string) => header.indexOf(name.toLowerCase())
 
   for (let i = firstIdx + 1; i < rawLines.length; i++) {
     const raw = rawLines[i]
@@ -121,11 +130,30 @@ export function parseConnectionImport(text: string, envs?: readonly string[]): I
       name: get('name'), engine: get('engine').toLowerCase(), env: get('env').toLowerCase(),
       host: get('host'),
       database: get('database'), username: get('username'), password: get('password'),
+      options: {}, secret: get('secret'),
     }
 
-    const blank = REQUIRED.filter((c) => !String(row[c as keyof ImportRow]).trim())
+    const blank: string[] = REQUIRED.filter((c) => !String(row[c as keyof ImportRow]).trim())
+    // 其余的列按引擎的字段定义:用到的必填项不能空,用不到的列不能有值(填了却被丢掉,导进去的就不是表里那台)。
+    const fields = engineFields(row.engine)
+    const used = new Set(fields.map((f) => f.key))
+    const unused: string[] = []
+    const cell = (key: string) => (key === 'secret' ? row.secret : OPTION_COLUMNS.includes(key) ? get(key) : String(row[key as keyof ImportRow] ?? ''))
+    for (const key of ['host', 'database', 'username', 'password', 'secret', ...OPTION_COLUMNS]) {
+      const usedHere = key === 'secret' ? fields.some((f) => f.store === 'secret') : used.has(key)
+      if (!usedHere && cell(key).trim()) unused.push(key)
+    }
+    for (const f of fields) {
+      const v = f.store === 'secret' ? row.secret : f.store === 'option' ? get(f.key) : cell(f.key)
+      if (f.store === 'option' && v.trim()) row.options[f.key] = v.trim()
+      if (f.required && !v.trim()) blank.push(f.store === 'secret' ? 'secret' : f.key)
+    }
     if (blank.length) {
       errors.push({ line, message: tr('ciRowMissing', { line, cols: blank.join(', ') }) })
+      continue
+    }
+    if (unused.length && row.engine) {
+      errors.push({ line, message: tr('ciUnusedField', { line, engine: get('engine'), cols: unused.join(', ') }) })
       continue
     }
     if (!validEnvs.includes(row.env)) {
@@ -142,6 +170,7 @@ export function parseConnectionImport(text: string, envs?: readonly string[]): I
 export const IMPORT_COLUMNS = KNOWN
 
 import { i18n } from '@/locales'
+import { CATALOGUE, engineFields } from '@/lib/engines'
 
 // Validation messages are read by whoever pasted the sheet, so they follow the
 // console's language. A lib has no component context, so it goes through the

@@ -13,7 +13,8 @@ import { useI18n } from '@/hooks/useI18n'
 import { useUnsavedFlag } from '@/hooks/useUnsavedFlag'
 import { sameForm } from '@/lib/unsavedChanges'
 import { useUIStore } from '@/stores/ui'
-import { blankDraft, dbHint, engineOpts, probe, useEnvOpts, type ConnDraft } from './connectionForm'
+import ConnEngineFields from './ConnEngineFields'
+import { blankDraft, connFieldsBody, dbHint, engineOpts, hasField, hostHint, isRequired, missingFields, probe, useEnvOpts, type ConnDraft } from './connectionForm'
 import './ConnectionsView.scoped.css'
 
 export interface NewModalHandle { open(): void }
@@ -31,7 +32,10 @@ export default function ConnectionNewModal({ ref, reload }: { ref: Ref<NewModalH
   // 点过「测试保存」才标红缺的必填项:一打开表单就满屏红框,是在责备人还没来得及填的东西。
   // 从前留空点下去什么都不发生(黑盒 2026-10 工单 05),人只会以为按钮坏了。
   const [tried, setTried] = useState(false)
-  const missing = { name: !draft.name.trim(), host: !draft.host.trim() }
+  // 必填项按引擎定(ADR 0026):BigQuery 没有地址,却要项目 ID 和服务账号。
+  const missingKeys = [...(draft.name.trim() ? [] : ['name']), ...missingFields(draft)]
+  const missing = { name: missingKeys.includes('name'), host: missingKeys.includes('host'), any: missingKeys.length > 0 }
+  const has = (k: string) => hasField(draft.engine, k)
   const [snap, setSnap] = useState<unknown>(null)
 
   useImperativeHandle(ref, () => ({
@@ -48,13 +52,9 @@ export default function ConnectionNewModal({ ref, reload }: { ref: Ref<NewModalH
 
   async function add() {
     setTried(true)
-    if (missing.name || missing.host) return
+    if (missing.any) return
     const env = envOpts.find((o) => o.label === draft.envLabel)?.env || 'prod'
-    const body = {
-      name: draft.name.trim(), engine: draft.engine,
-      host: draft.host.trim(), env: env as any,
-      username: draft.username.trim(), password: draft.password, database: draft.database.trim(),
-    }
+    const body = { name: draft.name.trim(), engine: draft.engine, env: env as any, ...connFieldsBody(draft) }
     // M14: 失败以 toast 呈现
     setBusy(true)
     try {
@@ -85,12 +85,13 @@ export default function ConnectionNewModal({ ref, reload }: { ref: Ref<NewModalH
             <div><div className="fl">{t('fName')}<span className="req">*</span></div><input value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder="order-cluster-2" className={clsx(tried && missing.name && 'invalid')} data-testid="new-conn-name" /></div>
             <div><div className="fl">{t('fEngine')}</div><VSelect value={draft.engine} onChange={(v) => patch({ engine: v })} options={engineOpts} /></div>
             <div><div className="fl">{t('fEnv')}</div><VSelect value={draft.envLabel} onChange={(v) => patch({ envLabel: v })} options={envOpts.map((o) => o.label)} /></div>
-            <div><div className="fl">{t('fAddr')}<span className="req">*</span></div><input value={draft.host} onChange={(e) => patch({ host: e.target.value })} placeholder="10.20.3.12:3306" className={clsx(tried && missing.host && 'invalid')} data-testid="new-conn-host" /></div>
-            <div><div className="fl">{t('fDatabase')}</div><input value={draft.database} onChange={(e) => patch({ database: e.target.value })} placeholder={dbHint(draft.engine, t)} /></div>
-            <div><div className="fl">{t('fUser')}</div><input value={draft.username} onChange={(e) => patch({ username: e.target.value })} placeholder="app_ro" /></div>
-            <div><div className="fl">{t('fPassword')}</div><input value={draft.password} onChange={(e) => patch({ password: e.target.value })} type="password" placeholder="••••••" /></div>
+            {has('host') && <div><div className="fl">{t('fAddr')}<span className="req">*</span></div><input value={draft.host} onChange={(e) => patch({ host: e.target.value })} placeholder={hostHint(draft.engine)} className={clsx(tried && missing.host && 'invalid')} data-testid="new-conn-host" /></div>}
+            {has('database') && <div><div className="fl">{t('fDatabase')}</div><input value={draft.database} onChange={(e) => patch({ database: e.target.value })} placeholder={dbHint(draft.engine, t)} /></div>}
+            {has('username') && <div><div className="fl">{t('fUser')}{isRequired(draft.engine, 'username') && <span className="req">*</span>}</div><input value={draft.username} onChange={(e) => patch({ username: e.target.value })} placeholder="app_ro" className={clsx(tried && missingKeys.includes('username') && 'invalid')} /></div>}
+            {has('password') && <div><div className="fl">{t('fPassword')}</div><input value={draft.password} onChange={(e) => patch({ password: e.target.value })} type="password" placeholder="••••••" /></div>}
+            <ConnEngineFields draft={draft} patch={patch} invalid={tried ? missingKeys : []} />
           </div>
-          {tried && (missing.name || missing.host) && <div className="reqmsg" data-testid="new-conn-required">{t('connRequiredMissing')}</div>}
+          {tried && missing.any && <div className="reqmsg" data-testid="new-conn-required">{t('connRequiredMissing')}</div>}
           <div className="credhint">{t('connCredHint')}</div>
         </div>
         <div className="ce-foot">

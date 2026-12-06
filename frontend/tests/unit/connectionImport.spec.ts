@@ -173,3 +173,48 @@ test('a sheet saved by Excel as UTF-8 CSV still imports', () => {
   // …and identically without one, so a sheet from any other tool reads the same.
   expect(parseConnectionImport(csv).rows).toEqual(withMark.rows)
 })
+
+// 引擎参数用参数键做列名,凭据用 secret 列(ADR 0026)。四种形状都能导入。
+test('engine parameters and the secret import from their own columns', () => {
+  const bq = '"{""type"":""service_account"",""project_id"":""acme""}"'
+  const { rows, errors } = parseConnectionImport(
+    ['name,engine,env,host,database,username,password,account,warehouse,role,project,region,accesskeyid,httpPath,secret',
+     'sf,snowflake,dev,,ANALYTICS,GW_RO,pw,acme-xy123,COMPUTE_WH,READER,,,,,',
+     `bq,bigquery,dev,,events,,,,,,acme,,,,${bq}`,
+     'ddb,dynamodb,dev,,,,,,,,,ap-southeast-1,AKIAEXAMPLE,,wJalrEXAMPLE',
+     'dbx,databricks,dev,dbc-1.cloud.databricks.com,main,,,,,,,,,/sql/1.0/warehouses/abc,dapi123',
+    ].join('\n'))
+  expect(errors).toEqual([])
+  expect(rows.map((r) => [r.name, r.options, r.secret])).toEqual([
+    ['sf', { account: 'acme-xy123', warehouse: 'COMPUTE_WH', role: 'READER' }, ''],
+    ['bq', { project: 'acme' }, '{"type":"service_account","project_id":"acme"}'],
+    ['ddb', { region: 'ap-southeast-1', accessKeyId: 'AKIAEXAMPLE' }, 'wJalrEXAMPLE'],
+    ['dbx', { httpPath: '/sql/1.0/warehouses/abc' }, 'dapi123'],
+  ])
+})
+
+test('a row missing what its engine requires is reported with the missing columns', () => {
+  const { rows, errors } = parseConnectionImport(
+    ['name,engine,env,host,project,secret',
+     'bq,bigquery,dev,,,',
+     'm,mysql,dev,,,',
+    ].join('\n'))
+  expect(rows).toEqual([])
+  expect(errors.map((e) => e.line)).toEqual([2, 3])
+  expect(errors[0].message).toMatch(/project/)
+  expect(errors[0].message).toMatch(/secret/)
+  expect(errors[1].message).toMatch(/host/)
+})
+
+// 填了这个引擎用不到的列:不能悄悄丢掉,导进去的就不是表里写的那台。
+test('a value in a column the engine does not use is reported', () => {
+  const { rows, errors } = parseConnectionImport(
+    ['name,engine,env,host,region,project,secret',
+     'm,mysql,dev,h:3306,ap-southeast-1,,',
+     'b,bigquery,dev,10.0.0.1,,acme,{}',
+    ].join('\n'))
+  expect(rows).toEqual([])
+  expect(errors).toHaveLength(2)
+  expect(errors[0].message).toMatch(/region/)
+  expect(errors[1].message).toMatch(/host/)
+})

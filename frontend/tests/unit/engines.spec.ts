@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 
-import { ENGINES, engineDisplay, engineFamily, engineLabels, isDrivable } from '../../src/lib/engines'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { catalogue } from '../../src/lib/engineCatalogue'
+import { CATALOGUE, ENGINES, engineDefaultPort, engineDisplay, engineFamily, engineFields, engineLabels, isDrivable, resolveEngine } from '../../src/lib/engines'
 
 // The console must not offer an engine the gateway cannot actually execute
 // against: such a connection saves fine and then silently behaves as a simulated
@@ -65,4 +69,41 @@ test('Aurora and PolarDB editions resolve by protocol and group under their prod
   expect(engineDisplay('Aurora MySQL 3')).toBe('Aurora MySQL')
   expect(engineDisplay('PolarDB MySQL 8.0')).toBe('PolarDB')
   expect(engineDisplay('MySQL 8.0')).toBe('MySQL')
+})
+
+// resolveEngine 必须与后端 engines.Resolve 逐一相同:样例由后端生成(engineCatalogue.ts)。
+test('resolveEngine resolves every backend sample the way the backend does', () => {
+  expect(catalogue.resolve.length).toBeGreaterThan(20)
+  for (const s of catalogue.resolve) {
+    expect(resolveEngine(s.label)?.id ?? '', s.label).toBe(s.id)
+  }
+})
+
+// 目录里有、但还没有驱动的引擎(ADR 0026):字段定义在,下拉里没有。
+test('catalogued engines without a driver are not offered', () => {
+  for (const id of ['snowflake', 'bigquery', 'dynamodb', 'databricks', 'mongodb']) {
+    expect(CATALOGUE.some((e) => e.id === id), id).toBe(true)
+    expect(ENGINES.some((e) => e.id === id), id).toBe(false)
+    expect(isDrivable(id), id).toBe(false)
+  }
+})
+
+// 引擎参数与凭据的输入框按 ef_<key> 取标签:每个键都得有词条,否则界面露出键名。
+test('every engine parameter and secret field has a label', () => {
+  const zh = fs.readFileSync(path.resolve('src/locales/zh.json5'), 'utf8')
+  const en = fs.readFileSync(path.resolve('src/locales/en.json5'), 'utf8')
+  for (const e of CATALOGUE) {
+    for (const f of e.fields.filter((x) => x.store !== 'column')) {
+      expect(zh, `zh ef_${f.key}`).toMatch(new RegExp(`\\bef_${f.key}:`))
+      expect(en, `en ef_${f.key}`).toMatch(new RegExp(`\\bef_${f.key}:`))
+    }
+  }
+})
+
+test('default ports come from the engine', () => {
+  expect(engineDefaultPort('PostgreSQL')).toBe(5432)
+  expect(engineDefaultPort('Oracle 19c')).toBe(1521)
+  expect(engineDefaultPort('TiDB')).toBe(4000)
+  expect(engineDefaultPort('something else')).toBe(3306)
+  expect(engineFields('BigQuery').some((f) => f.key === 'host')).toBe(false)
 })

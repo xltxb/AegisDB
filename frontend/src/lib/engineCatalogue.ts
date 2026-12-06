@@ -1,0 +1,718 @@
+// Generated from backend/internal/engines — do not edit. Regenerate with:
+//
+//	go test ./internal/engines -run TestFrontendCatalogue -update
+//
+// See ADR 0026 and src/lib/engines.ts.
+
+export const catalogue = {
+  "engines": [
+    {
+      "id": "mysql",
+      "label": "MySQL",
+      "family": "mysql",
+      "defaultPort": 3306,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "polardb",
+      "label": "PolarDB",
+      "family": "mysql",
+      "defaultPort": 3306,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "aurora",
+      "label": "Aurora MySQL",
+      "family": "mysql",
+      "defaultPort": 3306,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "tidb",
+      "label": "TiDB",
+      "family": "mysql",
+      "defaultPort": 4000,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "mariadb",
+      "label": "MariaDB",
+      "family": "mysql",
+      "defaultPort": 3306,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "family": "postgres",
+      "defaultPort": 5432,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "dws",
+      "label": "GaussDB (DWS)",
+      "family": "postgres",
+      "defaultPort": 8000,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "oracle",
+      "label": "Oracle",
+      "family": "oracle",
+      "defaultPort": 1521,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "polardb-postgres",
+      "label": "",
+      "family": "postgres",
+      "defaultPort": 5432,
+      "offered": false,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "mongodb",
+      "label": "",
+      "family": "mongo",
+      "defaultPort": 27017,
+      "offered": false,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ]
+    },
+    {
+      "id": "snowflake",
+      "label": "Snowflake",
+      "family": "",
+      "defaultPort": 0,
+      "offered": false,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "account",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "warehouse",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "role",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "id": "bigquery",
+      "label": "BigQuery",
+      "family": "",
+      "defaultPort": 0,
+      "offered": false,
+      "credential": "credentials",
+      "fields": [
+        {
+          "key": "project",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "credentials",
+          "store": "secret",
+          "kind": "json",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "dynamodb",
+      "label": "DynamoDB",
+      "family": "",
+      "defaultPort": 0,
+      "offered": false,
+      "credential": "secretAccessKey",
+      "fields": [
+        {
+          "key": "region",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "endpoint",
+          "store": "option",
+          "kind": "text",
+          "locates": true
+        },
+        {
+          "key": "accessKeyId",
+          "store": "option",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "secretAccessKey",
+          "store": "secret",
+          "kind": "password",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "databricks",
+      "label": "Databricks",
+      "family": "",
+      "defaultPort": 443,
+      "offered": false,
+      "credential": "token",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "httpPath",
+          "store": "option",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "token",
+          "store": "secret",
+          "kind": "password",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "resolve": [
+    {
+      "label": "",
+      "id": ""
+    },
+    {
+      "label": "mysql 8.0",
+      "id": "mysql"
+    },
+    {
+      "label": "Aurora MySQL",
+      "id": "aurora"
+    },
+    {
+      "label": "Aurora PostgreSQL",
+      "id": "postgres"
+    },
+    {
+      "label": "PolarDB MySQL",
+      "id": "polardb"
+    },
+    {
+      "label": "PolarDB for PostgreSQL",
+      "id": "polardb-postgres"
+    },
+    {
+      "label": "PolarDB-PG",
+      "id": "polardb"
+    },
+    {
+      "label": "GaussDB",
+      "id": "dws"
+    },
+    {
+      "label": "GaussDB (DWS)",
+      "id": "dws"
+    },
+    {
+      "label": "MariaDB 10.11",
+      "id": "mariadb"
+    },
+    {
+      "label": "TiDB 7.5",
+      "id": "tidb"
+    },
+    {
+      "label": "Oracle 19c",
+      "id": "oracle"
+    },
+    {
+      "label": "MongoDB 6",
+      "id": "mongodb"
+    },
+    {
+      "label": "Redis 7",
+      "id": ""
+    },
+    {
+      "label": "ClickHouse",
+      "id": ""
+    },
+    {
+      "label": "Snowflake",
+      "id": "snowflake"
+    },
+    {
+      "label": "Google BigQuery",
+      "id": "bigquery"
+    },
+    {
+      "label": "Amazon DynamoDB",
+      "id": "dynamodb"
+    },
+    {
+      "label": "Databricks SQL",
+      "id": "databricks"
+    },
+    {
+      "label": "mysql",
+      "id": "mysql"
+    },
+    {
+      "label": "MySQL",
+      "id": "mysql"
+    },
+    {
+      "label": "polardb",
+      "id": "polardb"
+    },
+    {
+      "label": "PolarDB",
+      "id": "polardb"
+    },
+    {
+      "label": "aurora",
+      "id": "aurora"
+    },
+    {
+      "label": "Aurora MySQL",
+      "id": "aurora"
+    },
+    {
+      "label": "tidb",
+      "id": "tidb"
+    },
+    {
+      "label": "TiDB",
+      "id": "tidb"
+    },
+    {
+      "label": "mariadb",
+      "id": "mariadb"
+    },
+    {
+      "label": "MariaDB",
+      "id": "mariadb"
+    },
+    {
+      "label": "postgres",
+      "id": "postgres"
+    },
+    {
+      "label": "PostgreSQL",
+      "id": "postgres"
+    },
+    {
+      "label": "dws",
+      "id": "dws"
+    },
+    {
+      "label": "GaussDB (DWS)",
+      "id": "dws"
+    },
+    {
+      "label": "oracle",
+      "id": "oracle"
+    },
+    {
+      "label": "Oracle",
+      "id": "oracle"
+    },
+    {
+      "label": "polardb-postgres",
+      "id": "polardb-postgres"
+    },
+    {
+      "label": "mongodb",
+      "id": "mongodb"
+    },
+    {
+      "label": "snowflake",
+      "id": "snowflake"
+    },
+    {
+      "label": "Snowflake",
+      "id": "snowflake"
+    },
+    {
+      "label": "bigquery",
+      "id": "bigquery"
+    },
+    {
+      "label": "BigQuery",
+      "id": "bigquery"
+    },
+    {
+      "label": "dynamodb",
+      "id": "dynamodb"
+    },
+    {
+      "label": "DynamoDB",
+      "id": "dynamodb"
+    },
+    {
+      "label": "databricks",
+      "id": "databricks"
+    },
+    {
+      "label": "Databricks",
+      "id": "databricks"
+    }
+  ]
+}

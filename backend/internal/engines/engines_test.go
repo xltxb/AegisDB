@@ -1,6 +1,8 @@
 package engines
 
 import (
+	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +38,10 @@ func TestResolve(t *testing.T) {
 		{"  ", "", FamilyNone, ReviewGeneric},
 		{"Redis 7", "", FamilyNone, ReviewGeneric},
 		{"ClickHouse", "", FamilyNone, ReviewGeneric},
+		{"Snowflake", Snowflake, FamilyNone, ReviewGeneric},
+		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
+		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
+		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
 	}
 	for _, c := range cases {
 		got := Resolve(c.label)
@@ -85,9 +91,10 @@ func TestCatalogue(t *testing.T) {
 			t.Errorf("id %q empty or repeated", e.ID)
 		}
 		seen[e.ID] = true
-		if e.DefaultPort <= 0 {
-			t.Errorf("%s: no default port", e.ID)
+		if e.Has(FieldPort) != (e.DefaultPort > 0) {
+			t.Errorf("%s: a port field needs a default port, and only then", e.ID)
 		}
+		checkFields(t, e)
 		// 每一项都要能由自己的 id 与显示名解析回自己,否则存进去的标签读不回来。
 		if got := Resolve(e.ID); got.ID != e.ID {
 			t.Errorf("Resolve(id %q) = %q", e.ID, got.ID)
@@ -103,31 +110,79 @@ func TestCatalogue(t *testing.T) {
 	}
 }
 
-// 前端的 frontend/src/lib/engines.ts 是这份目录的镜像:下拉里的 id、显示名、家族与顺序必须一致。
-var tsEntry = regexp.MustCompile(`\{\s*id:\s*'([^']*)',\s*label:\s*'([^']*)',\s*family:\s*'([^']*)'`)
+// 前端读 frontend/src/lib/engineCatalogue.ts:目录(含字段定义)与一组标签解析样例,写成一个
+// JSON 字面量。文件由这个测试生成,与目录不一致就红:
+//
+//	go test ./internal/engines -run TestFrontendCatalogue -update
+var update = flag.Bool("update", false, "rewrite frontend/src/lib/engineCatalogue.ts")
 
-func TestFrontendCatalogueMatches(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "lib", "engines.ts"))
-	if err != nil {
-		t.Skipf("frontend not checked out: %v", err)
+// resolveSamples 是前端 resolveEngine 要与 Resolve 逐一对上的标签(外加目录里每一项的 id 与显示名)。
+var resolveSamples = []string{
+	"", "mysql 8.0", "Aurora MySQL", "Aurora PostgreSQL", "PolarDB MySQL", "PolarDB for PostgreSQL", "PolarDB-PG",
+	"GaussDB", "GaussDB (DWS)", "MariaDB 10.11", "TiDB 7.5", "Oracle 19c", "MongoDB 6", "Redis 7", "ClickHouse",
+	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
+}
+
+type catalogueEntry struct {
+	ID          string  `json:"id"`
+	Label       string  `json:"label"`
+	Family      Family  `json:"family"`
+	DefaultPort int     `json:"defaultPort"`
+	Offered     bool    `json:"offered"`
+	Credential  string  `json:"credential"`
+	Fields      []Field `json:"fields"`
+}
+
+type resolveSample struct {
+	Label string `json:"label"`
+	ID    string `json:"id"`
+}
+
+func frontendCatalogue() []byte {
+	var out struct {
+		Engines []catalogueEntry `json:"engines"`
+		Resolve []resolveSample  `json:"resolve"`
 	}
-	start := strings.Index(string(src), "export const ENGINES")
-	end := strings.Index(string(src)[start:], "]\n")
-	if start < 0 || end < 0 {
-		t.Fatal("ENGINES not found in engines.ts")
-	}
-	var got []string
-	for _, m := range tsEntry.FindAllStringSubmatch(string(src)[start:start+end], -1) {
-		got = append(got, m[1]+"|"+m[2]+"|"+m[3])
-	}
-	var want []string
+	labels := append([]string(nil), resolveSamples...)
 	for _, e := range All() {
-		if e.Offered() {
-			want = append(want, e.ID+"|"+e.Label+"|"+string(e.Family))
+		out.Engines = append(out.Engines, catalogueEntry{e.ID, e.Label, e.Family, e.DefaultPort, e.Offered(), e.CredentialKey(), e.FieldList()})
+		labels = append(labels, e.ID)
+		if e.Label != "" {
+			labels = append(labels, e.Label)
 		}
 	}
-	if strings.Join(got, ", ") != strings.Join(want, ", ") {
-		t.Errorf("engines.ts ENGINES:\n got  %v\n want %v", got, want)
+	for _, l := range labels {
+		out.Resolve = append(out.Resolve, resolveSample{l, Resolve(l).ID})
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	head := "// Generated from backend/internal/engines — do not edit. Regenerate with:\n" +
+		"//\n//\tgo test ./internal/engines -run TestFrontendCatalogue -update\n//\n" +
+		"// See ADR 0026 and src/lib/engines.ts.\n\n"
+	return []byte(head + "export const catalogue = " + string(b) + "\n")
+}
+
+func TestFrontendCatalogueMatches(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "frontend", "src", "lib", "engineCatalogue.ts")
+	want := frontendCatalogue()
+	if *update {
+		if err := os.WriteFile(path, want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		if _, statErr := os.Stat(filepath.Dir(path)); statErr != nil {
+			t.Skipf("frontend not checked out: %v", statErr)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("%s is out of date with the catalogue; regenerate it:\n\tgo test ./internal/engines -run TestFrontendCatalogue -update", path)
 	}
 }
 
@@ -162,5 +217,69 @@ func TestNoOtherPackageReadsEngineLabels(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+var columnKeys = map[string]bool{FieldHost: true, FieldPort: true, FieldUsername: true, FieldPassword: true, FieldDatabase: true}
+
+// checkFields 是字段定义的约束(ADR 0026)。
+func checkFields(t *testing.T, e Engine) {
+	t.Helper()
+	seen, secrets := map[string]bool{}, 0
+	for _, f := range e.FieldList() {
+		if f.Key == "" || seen[f.Key] {
+			t.Errorf("%s: field key %q empty or repeated", e.ID, f.Key)
+		}
+		seen[f.Key] = true
+		switch f.Store {
+		case StoreColumn:
+			if !columnKeys[f.Key] {
+				t.Errorf("%s: %q is not a connection column", e.ID, f.Key)
+			}
+		case StoreOption, StoreSecret:
+			if columnKeys[f.Key] || f.Key == "secret" {
+				t.Errorf("%s: %q would be confused with a column", e.ID, f.Key)
+			}
+			if f.Store == StoreSecret {
+				secrets++
+				if f.Locates {
+					t.Errorf("%s: a secret cannot locate", e.ID)
+				}
+			}
+		default:
+			t.Errorf("%s: %q has no store", e.ID, f.Key)
+		}
+		switch f.Kind {
+		case KindText, KindNumber, KindPassword, KindJSON:
+		default:
+			t.Errorf("%s: %q has kind %q", e.ID, f.Key, f.Kind)
+		}
+		if (f.Kind == KindNumber) != (f.Key == FieldPort) {
+			t.Errorf("%s: only port is a number", e.ID)
+		}
+	}
+	if secrets > 1 {
+		t.Errorf("%s: more than one secret field", e.ID)
+	}
+	if !seen[e.CredentialKey()] {
+		t.Errorf("%s: credential %q is not one of its fields", e.ID, e.CredentialKey())
+	}
+	if seen[FieldPort] && !seen[FieldHost] {
+		t.Errorf("%s: a port without a host", e.ID)
+	}
+}
+
+func TestMarkDrivableForTest(t *testing.T) {
+	if Resolve("Snowflake").Drivable() {
+		t.Fatal("Snowflake drivable before marking")
+	}
+	t.Run("marked", func(t *testing.T) {
+		MarkDrivableForTest(t, Snowflake)
+		if e := Resolve("Snowflake"); !e.Drivable() || !e.Offered() {
+			t.Fatal("not drivable while marked")
+		}
+	})
+	if Resolve("Snowflake").Drivable() {
+		t.Fatal("still drivable after the test ended")
 	}
 }

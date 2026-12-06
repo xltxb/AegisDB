@@ -194,6 +194,10 @@ export interface Connection {
   replicaUsername?: string
   /** 只写:保存从库密码用,服务端不回传;留空 = 保持不变 */
   replicaPassword?: string
+  /** 引擎专属的非机密参数(account、region……),键由引擎目录定义(ADR 0026) */
+  options?: Record<string, string>
+  /** 只写:引擎专属的长凭据(服务账号 JSON、访问密钥、token),服务端不回传;编辑时留空 = 保持不变 */
+  secret?: string
   status: 'online' | 'maint'
   /**
    * 上一次连通性巡检的结论 —— 和 status 是两件事。

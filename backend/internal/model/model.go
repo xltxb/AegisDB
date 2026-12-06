@@ -439,6 +439,12 @@ type Connection struct {
 	ReplicaPort     int    `gorm:"not null;default:0" json:"replicaPort"`
 	ReplicaUsername string `gorm:"size:64;not null;default:''" json:"replicaUsername"`
 	ReplicaPassword string `gorm:"size:255;not null;default:''" json:"-"` // AES 加密,同 Password;空 = 沿用主库
+	// 引擎专属的非机密参数(Snowflake 的 account、DynamoDB 的 region……),键由引擎目录定义
+	// (engines.Engine.Fields,ADR 0026)。迁移 0067。
+	EngineOptions ConnOptions `gorm:"column:engine_options;type:text" json:"options,omitempty"`
+	// 引擎专属的长凭据(BigQuery 服务账号 JSON、DynamoDB 的 Secret Access Key、Databricks token)。
+	// AES 加密,同 Password;永不序列化,审计只记"已设置"。
+	EngineSecret string `gorm:"column:engine_secret;type:text" json:"-"`
 	Status      string    `gorm:"size:16;not null;default:online" json:"status"` // online|maint
 	CreatedAt   time.Time `json:"createdAt"`
 }

@@ -10,11 +10,15 @@
 // a bare "aurora" connected over MySQL but could not load its table tree. Resolve
 // is now the only reader; everything else asks it.
 //
-// The console's frontend/src/lib/engines.ts mirrors this catalogue (ids, labels,
-// families, in order). TestFrontendCatalogueMatches keeps the two in step.
+// The console reads this catalogue from frontend/src/lib/engineCatalogue.ts, which
+// TestFrontendCatalogueMatches generates (-update) and keeps in step. Each entry
+// also says what a connection to it is made of (Fields, ADR 0026).
 package engines
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
 
 // Family is the wire protocol an engine speaks, which decides the driver and most
 // of the gateway's per-engine behaviour. "" means the gateway cannot reach it.
@@ -57,6 +61,12 @@ const (
 	DWS       = "dws"
 	Oracle    = "oracle"
 	MongoDB   = "mongodb"
+	// Catalogued for their connection shapes (ADR 0026); not drivable yet, so not
+	// offered. Each one's own ticket adds the driver and puts it in the dropdown.
+	Snowflake  = "snowflake"
+	BigQuery   = "bigquery"
+	DynamoDB   = "dynamodb"
+	Databricks = "databricks"
 )
 
 // Engine is one catalogue entry.
@@ -69,17 +79,122 @@ type Engine struct {
 	Family Family
 	// Review is the SQL review dialect.
 	Review string
-	// DefaultPort is the port assumed when a connection gives none.
+	// DefaultPort is the port assumed when a connection gives none (0 for an
+	// engine with no port field).
 	DefaultPort int
+	// Fields are what a connection to this engine is made of (ADR 0026). Empty
+	// means StandardFields.
+	Fields []Field
+	// Credential is the key of the field whose presence means credentials are
+	// configured: without it the gateway treats the connection as simulated.
+	// Empty means "username".
+	Credential string
+}
+
+// Store says where a connection field is kept.
+type Store string
+
+const (
+	// StoreColumn: one of the connection's own columns, named by the field key
+	// (host, port, username, password, database).
+	StoreColumn Store = "column"
+	// StoreOption: a non-secret engine parameter in engine_options.
+	StoreOption Store = "option"
+	// StoreSecret: the engine's long credential, encrypted in engine_secret.
+	StoreSecret Store = "secret"
+)
+
+// Field kinds, for the form and for validation.
+const (
+	KindText     = "text"
+	KindNumber   = "number"
+	KindPassword = "password"
+	// KindJSON is a secret that must be a JSON object (a service-account key).
+	KindJSON = "json"
+)
+
+// Column field keys.
+const (
+	FieldHost     = "host"
+	FieldPort     = "port"
+	FieldUsername = "username"
+	FieldPassword = "password"
+	FieldDatabase = "database"
+)
+
+// Field is one input of a connection form.
+type Field struct {
+	Key      string `json:"key"`
+	Store    Store  `json:"store"`
+	Kind     string `json:"kind"`
+	Required bool   `json:"required,omitempty"`
+	// Locates marks a field that says where the credentials are sent: a
+	// connection whose locating fields change must have its password and secret
+	// entered again, or a stored credential could be sent somewhere new
+	// (security audit 2026-10 M4, for host and port).
+	Locates bool `json:"locates,omitempty"`
+}
+
+// StandardFields are host / port / username / password / database, the shape of
+// every engine reached over host and port with a user and password. Host is
+// required; credentials may be left empty (a simulated connection).
+var StandardFields = []Field{
+	{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+	{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+	{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+	{Key: FieldUsername, Store: StoreColumn, Kind: KindText},
+	{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
+}
+
+// FieldList returns the engine's fields (StandardFields when it defines none).
+func (e Engine) FieldList() []Field {
+	if len(e.Fields) == 0 {
+		return StandardFields
+	}
+	return e.Fields
+}
+
+// Field returns the engine's field with the given key.
+func (e Engine) Field(key string) (Field, bool) {
+	for _, f := range e.FieldList() {
+		if f.Key == key {
+			return f, true
+		}
+	}
+	return Field{}, false
+}
+
+// Has reports whether the engine uses the field.
+func (e Engine) Has(key string) bool { _, ok := e.Field(key); return ok }
+
+// SecretField returns the engine's secret field, if it has one.
+func (e Engine) SecretField() (Field, bool) {
+	for _, f := range e.FieldList() {
+		if f.Store == StoreSecret {
+			return f, true
+		}
+	}
+	return Field{}, false
+}
+
+// CredentialKey is the key of the field that says credentials are configured.
+func (e Engine) CredentialKey() string {
+	if e.Credential == "" {
+		return FieldUsername
+	}
+	return e.Credential
 }
 
 // Offered reports whether the console offers this engine for new connections.
 func (e Engine) Offered() bool {
-	return e.Label != "" && e.Family != FamilyNone && e.Family != FamilyMongo
+	return e.Label != "" && e.Drivable()
 }
 
 // Drivable reports whether the gateway can execute against this engine.
 func (e Engine) Drivable() bool {
+	if testDrivable.has(e.ID) {
+		return true
+	}
 	switch e.Family {
 	case FamilyMySQL, FamilyPostgres, FamilyOracle:
 		return true
@@ -100,6 +215,32 @@ var catalogue = []Engine{
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432},
 	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
+	{ID: Snowflake, Label: "Snowflake", Review: ReviewGeneric, Fields: []Field{
+		{Key: "account", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldUsername, Store: StoreColumn, Kind: KindText, Required: true},
+		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
+		{Key: "warehouse", Store: StoreOption, Kind: KindText},
+		{Key: "role", Store: StoreOption, Kind: KindText},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+	}},
+	{ID: BigQuery, Label: "BigQuery", Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
+		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
+	}},
+	{ID: DynamoDB, Label: "DynamoDB", Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
+		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},
+		{Key: "accessKeyId", Store: StoreOption, Kind: KindText, Required: true},
+		{Key: "secretAccessKey", Store: StoreSecret, Kind: KindPassword, Required: true},
+	}},
+	{ID: Databricks, Label: "Databricks", Review: ReviewGeneric, DefaultPort: 443, Credential: "token", Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+		{Key: "httpPath", Store: StoreOption, Kind: KindText, Required: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: "token", Store: StoreSecret, Kind: KindPassword, Required: true},
+	}},
 }
 
 // All returns the catalogue, offered engines first in dropdown order.
@@ -148,6 +289,14 @@ func Resolve(label string) Engine {
 		return pick(Oracle)
 	case has("mongo"):
 		return pick(MongoDB)
+	case has("snowflake"):
+		return pick(Snowflake)
+	case has("bigquery"):
+		return pick(BigQuery)
+	case has("dynamo"):
+		return pick(DynamoDB)
+	case has("databricks"):
+		return pick(Databricks)
 	case has("postgre", "dws", "gauss"):
 		switch {
 		case has("dws", "gauss"):
@@ -175,3 +324,43 @@ func FamilyOf(label string) Family { return Resolve(label).Family }
 
 // Is reports whether a label resolves to the given product id.
 func Is(label, id string) bool { return Resolve(label).ID == id }
+
+// testDrivable lets a test treat a not-yet-drivable engine as drivable, so the
+// connection paths can be exercised for shapes whose driver has not landed.
+var testDrivable = &idSet{}
+
+type idSet struct {
+	mu  sync.RWMutex
+	ids map[string]int
+}
+
+func (s *idSet) has(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.ids[id] > 0
+}
+
+func (s *idSet) add(id string, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ids == nil {
+		s.ids = map[string]int{}
+	}
+	s.ids[id] += n
+}
+
+// Cleanuper is the part of testing.TB that MarkDrivableForTest needs.
+type Cleanuper interface{ Cleanup(func()) }
+
+// MarkDrivableForTest makes the engines with these ids count as drivable (and,
+// having labels, offered) until the test ends. Only tests call it.
+func MarkDrivableForTest(t Cleanuper, ids ...string) {
+	for _, id := range ids {
+		testDrivable.add(id, 1)
+	}
+	t.Cleanup(func() {
+		for _, id := range ids {
+			testDrivable.add(id, -1)
+		}
+	})
+}

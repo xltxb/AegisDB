@@ -83,6 +83,32 @@ func UnsupportedEngineErr(engine string) error {
 // IsAurora:Aurora MySQL —— 只读副本走存储层复制,从库延迟的读法不同(见 osc.AuroraReplicaLagOf)。
 func IsAurora(label string) bool { return engines.Is(label, engines.Aurora) }
 
+// HasCredentials 报告连接配没配凭据,看的是引擎目录指定的那个字段(engines.Engine.Credential,
+// ADR 0026):MySQL / PostgreSQL / Oracle 看用户名,BigQuery、DynamoDB、Databricks 看 secret。
+// 没配凭据的连接走模拟。
+func HasCredentials(conn *model.Connection) bool {
+	e := engines.Resolve(conn.Engine)
+	f, ok := e.Field(e.CredentialKey())
+	if !ok {
+		return conn.Username != ""
+	}
+	switch f.Store {
+	case engines.StoreSecret:
+		return conn.EngineSecret != ""
+	case engines.StoreOption:
+		return conn.EngineOptions[f.Key] != ""
+	}
+	switch f.Key {
+	case engines.FieldPassword:
+		return conn.Password != ""
+	case engines.FieldDatabase:
+		return conn.Database != ""
+	case engines.FieldHost:
+		return conn.Host != ""
+	}
+	return conn.Username != ""
+}
+
 func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 	e := strings.ToLower(conn.Engine)
 	pw, err := crypto.DecryptSecret(conn.Password)
@@ -121,7 +147,7 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 		// sent in the clear. AllowMultiStatements stays false so the approval
 		// gate's one-statement guarantee cannot be bypassed via the DSN.
 		cfg.TLSConfig = "preferred"
-		return "mysql", cfg.FormatDSN(), conn.Username != ""
+		return "mysql", cfg.FormatDSN(), HasCredentials(conn)
 	case familyPostgres:
 		// PostgreSQL must connect to a specific database. When none is configured,
 		// default to "postgres" (the maintenance DB that almost always exists) —
@@ -136,7 +162,7 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 		// has no SSL — emulating "prefer": TLS if available, else plaintext.
 		dsn = fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=require connect_timeout=8",
 			pqEscape(conn.Host), conn.Port, pqEscape(conn.Username), pqEscape(pw), pqEscape(dbName))
-		return "postgres", dsn, conn.Username != ""
+		return "postgres", dsn, HasCredentials(conn)
 	case familyOracle:
 		// Oracle identifies the target DB by a SERVICE NAME (go-ora default) or a
 		// SID. The "数据库名" field carries it; prefix "sid/" (or "sid:") to connect
@@ -148,7 +174,7 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		svc, opts := oracleTarget(conn.Database)
-		return "oracle", goora.BuildUrl(conn.Host, conn.Port, svc, conn.Username, pw, opts), conn.Username != ""
+		return "oracle", goora.BuildUrl(conn.Host, conn.Port, svc, conn.Username, pw, opts), HasCredentials(conn)
 	}
 	return "", "", false
 }
