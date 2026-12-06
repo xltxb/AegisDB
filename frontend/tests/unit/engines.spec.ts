@@ -38,10 +38,20 @@ test('engine ids resolve to the same families the backend uses', () => {
 // Anything the gateway cannot speak must be reported as such rather than being
 // quietly attached to the nearest driver.
 test('engines the gateway cannot drive are not drivable', () => {
-  for (const e of ['mongodb', 'redis', '']) {
+  for (const e of ['redis', '']) {
     expect(engineFamily(e), e).toBe('')
     expect(isDrivable(e), e).toBe(false)
   }
+})
+
+// MongoDB 接入之后可以驱动(#257):命令由网关按 mongosh 的写法解析、判定后执行
+test('MongoDB is drivable', () => {
+  for (const e of ['mongodb', 'MongoDB 7.0', 'mongo']) {
+    expect(engineFamily(e), e).toBe('mongo')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'mongodb')).toBe(true)
+  expect(engineDefaultPort('mongodb')).toBe(27017)
 })
 
 // ClickHouse 接入之后可以驱动(#243);标签里带着兼容端口的 mysql / postgres 也认成 ClickHouse
@@ -128,7 +138,7 @@ test('resolveEngine resolves every backend sample the way the backend does', () 
 
 // 目录里有、但还没有驱动的引擎(ADR 0026):字段定义在,下拉里没有。
 test('catalogued engines without a driver are not offered', () => {
-  for (const id of ['dynamodb', 'mongodb']) {
+  for (const id of ['dynamodb']) {
     expect(CATALOGUE.some((e) => e.id === id), id).toBe(true)
     expect(ENGINES.some((e) => e.id === id), id).toBe(false)
     expect(isDrivable(id), id).toBe(false)

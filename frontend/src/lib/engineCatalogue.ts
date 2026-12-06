@@ -1014,6 +1014,66 @@ export const catalogue = {
       ]
     },
     {
+      "id": "mongodb",
+      "label": "MongoDB",
+      "family": "mongo",
+      "defaultPort": 27017,
+      "offered": true,
+      "credential": "host",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "authSource",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "tls",
+          "store": "option",
+          "kind": "text",
+          "locates": true
+        },
+        {
+          "key": "replicaSet",
+          "store": "option",
+          "kind": "text"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1063,45 +1123,6 @@ export const catalogue = {
         "execWindow",
         "readOnly"
       ]
-    },
-    {
-      "id": "mongodb",
-      "label": "",
-      "family": "mongo",
-      "defaultPort": 27017,
-      "offered": false,
-      "credential": "username",
-      "fields": [
-        {
-          "key": "host",
-          "store": "column",
-          "kind": "text",
-          "required": true,
-          "locates": true
-        },
-        {
-          "key": "port",
-          "store": "column",
-          "kind": "number",
-          "locates": true
-        },
-        {
-          "key": "database",
-          "store": "column",
-          "kind": "text"
-        },
-        {
-          "key": "username",
-          "store": "column",
-          "kind": "text"
-        },
-        {
-          "key": "password",
-          "store": "column",
-          "kind": "password"
-        }
-      ],
-      "features": []
     },
     {
       "id": "dynamodb",
@@ -1508,12 +1529,16 @@ export const catalogue = {
       "id": "bigquery"
     },
     {
-      "label": "polardb-postgres",
-      "id": "polardb-postgres"
-    },
-    {
       "label": "mongodb",
       "id": "mongodb"
+    },
+    {
+      "label": "MongoDB",
+      "id": "mongodb"
+    },
+    {
+      "label": "polardb-postgres",
+      "id": "polardb-postgres"
     },
     {
       "label": "dynamodb",

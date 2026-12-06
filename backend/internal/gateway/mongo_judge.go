@@ -290,3 +290,37 @@ func mongoReadOnlyCmd(c *mongoCmd) bool {
 	}
 	return true
 }
+
+// mongoReferencedNames:一条 MongoDB 命令可能涉及的集合名(小写):集合本身,以及参数里出现的每个字符串
+// ($lookup / $unionWith / $graphLookup 的 from、$out / $merge 的目标……)。不是 MongoDB 命令时为空。
+func mongoReferencedNames(cmd string) map[string]bool {
+	c, err := mongoParse(cmd)
+	if err != nil {
+		return nil
+	}
+	out := map[string]bool{}
+	if c.Coll != "" {
+		out[strings.ToLower(c.Coll)] = true
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			out[strings.ToLower(x)] = true
+		case bson.D:
+			for _, e := range x {
+				walk(e.Value)
+			}
+		case bson.A:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	for _, call := range c.Calls {
+		for _, a := range call.Args {
+			walk(a)
+		}
+	}
+	return out
+}

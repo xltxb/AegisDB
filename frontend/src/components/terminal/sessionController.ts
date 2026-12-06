@@ -34,6 +34,7 @@ import { makeBundle, resolveIn, normPath, checkIncludes, expandScript, MAX_DEPTH
 import { parseSqlPlusCommand, parseVariable, declareBind, bindsUsedIn, type BindVar, newDefineState, parseDefineArg, parseAcceptArg, substitute, applySubstSet, showSubstSetting, createdUnit, showErrorsFor, elapsedText, type SqlPlusCommand, type CreatedUnit, type Timer } from '@/lib/sqlplus'
 import { WsTerminal, type WsStatus } from '@/lib/wsTerminal'
 import { translateMetaSql, translateDescribe, type NoticeRef } from '@/lib/metaCommand'
+import { mongoStatementComplete, mongoComplete } from '@/lib/mongoShell'
 import { Transcript, stripAnsi } from '@/lib/transcript'
 import { dispWidth } from '@/lib/textWidth'
 import { parseClientCommand, parsePager, mysqlClientComplete, teeFilename, toMysqlAscii, PAGER_COMMANDS, type ClientCommand, type Pager } from '@/lib/mysqlClient'
@@ -159,6 +160,7 @@ export function createSession(initial: SessionProps) {
     const isHive = engineFamily(engine) === 'hive'
     const isDBX = engineFamily(engine) === 'databricks'
     if (isPG || isMS || isCH || isSF || isTR || isHive || isBQ || isDBX) m.push('\\df')
+    if (engineFamily(engine) === 'mongo') m.push('\\du', '\\dg')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }
@@ -539,9 +541,11 @@ export function createSession(initial: SessionProps) {
       highlight: highlightSqlAnsi,
       // Oracle 按 SQL*Plus 的习惯判断语句结束:SET / EXEC 回车即执行,PL/SQL 块等到 END; 或 /。
       // MySQL 的客户端命令(pager / tee / status …)同样回车即执行,不用等分号。
-      isComplete: (s) => mysqlClientComplete(s, props.conn.engine) ?? oracleStatementComplete(s, props.conn.engine),
+      isComplete: (s) => mongoStatementComplete(s, props.conn.engine) ?? mysqlClientComplete(s, props.conn.engine) ?? oracleStatementComplete(s, props.conn.engine),
       // Tab 补全:关键字、元命令、库、表、列(见 lib/sqlComplete、lib/termCompletion)
-      complete: (stmt, cursor) => complete(stmt, completion, cursor),
+      complete: async (stmt, cursor) => engineFamily(props.conn.engine) === 'mongo'
+        ? (await mongoComplete(stmt, completion, cursor)) ?? (await complete(stmt, completion, cursor))
+        : complete(stmt, completion, cursor),
     })
 
     ws = new WsTerminal({
@@ -907,7 +911,7 @@ export function createSession(initial: SessionProps) {
     lines.push(line('\\dv', 'metaHelpDv'))
     lines.push(line('\\dn', 'metaHelpDn'))
     lines.push(line('\\di', 'metaHelpDi'))
-    if (isPG || isOra) lines.push(line('\\du', 'metaHelpDu'))
+    if (isPG || isOra || engineFamily(engine) === 'mongo') lines.push(line('\\du', 'metaHelpDu'))
     if (isPG || isOra || engineFamily(engine) === 'spanner') lines.push(line('\\ds', 'metaHelpDs'))
     if (isPG) lines.push(line('\\df', 'metaHelpDf'))
     lines.push(line('\\d <obj>', 'metaHelpD'))

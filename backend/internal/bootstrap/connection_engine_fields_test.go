@@ -52,6 +52,13 @@ func engineShapes() []engineShape {
 				"options": map[string]string{"httpPath": "/sql/1.0/warehouses/abc123"}, "secret": "dapi0123456789abcdef"},
 			secret: "dapi0123456789abcdef", option: "httpPath", locates: "host",
 		},
+		{
+			// 地址是副本集成员,原样存下
+			engine: "MongoDB",
+			body: map[string]any{"host": "m1.example.com:27017, m2.example.com:27018", "username": "app", "password": "mongo-pw-1", "database": "aegis",
+				"options": map[string]string{"authSource": "admin", "replicaSet": "rs0"}},
+			option: "replicaSet", locates: "host",
+		},
 	}
 }
 
@@ -101,6 +108,10 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			}
 
 			c := app.storedConn(got.ID)
+			if sh.engine == "MongoDB" {
+				eq(t, c.Host, "m1.example.com:27017,m2.example.com:27018", "副本集成员原样存")
+				eq(t, c.Port, 27017, "MongoDB 的默认端口")
+			}
 			if sh.secret != "" {
 				if c.EngineSecret == "" || c.EngineSecret == sh.secret {
 					t.Fatalf("secret 没有加密存:%q", c.EngineSecret)
@@ -246,6 +257,14 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
+		{"MongoDB 缺地址", map[string]any{"engine": "MongoDB", "database": "aegis"}},
+		{"MongoDB 成员地址带路径", map[string]any{"engine": "MongoDB", "host": "a.example.com,b.example.com/x"}},
+		{"MongoDB 成员端口不对", map[string]any{"engine": "MongoDB", "host": "a.example.com:1,b.example.com:99999"}},
+		{"MongoDB 地址带参数", map[string]any{"engine": "MongoDB", "host": "a.example.com?authMechanism=PLAIN"}},
+		{"MongoDB tls 不是真假", map[string]any{"engine": "MongoDB", "host": "a.example.com", "options": map[string]string{"tls": "maybe"}}},
+		{"MongoDB 认证库写法不对", map[string]any{"engine": "MongoDB", "host": "a.example.com", "options": map[string]string{"authSource": "a/b"}}},
+		{"MongoDB 库名写法不对", map[string]any{"engine": "MongoDB", "host": "a.example.com", "database": "a b"}},
+		{"MongoDB 没有 secret", map[string]any{"engine": "MongoDB", "host": "a.example.com", "secret": "x"}},
 		{"secret 超长", map[string]any{"engine": "Databricks", "host": "h.example.com", "options": map[string]string{"httpPath": "/p"}, "secret": strings.Repeat("t", 32<<10+1)}},
 	}
 	for _, c := range cases {

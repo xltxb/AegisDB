@@ -74,6 +74,44 @@ func mongoHosts(host string, port int) ([]string, error) {
 	return out, nil
 }
 
+// CheckMongoHost 检查地址字段(保存连接时与连接时)。
+func CheckMongoHost(host string) error {
+	_, err := mongoHosts(host, 27017)
+	return err
+}
+
+// CheckMongoDatabase 检查库字段(可以不填)。
+func CheckMongoDatabase(db string) error {
+	if db != "" && !mongoNameRe.MatchString(db) {
+		return apimsg.Errorf("MongoDB 库名写法不对:%s", db)
+	}
+	return nil
+}
+
+// CheckMongoOptions 检查引擎参数:认证库、副本集名的写法,tls 只能是 true / false。
+func CheckMongoOptions(opts map[string]string) error {
+	if s := strings.TrimSpace(opts["authSource"]); s != "" && !mongoNameRe.MatchString(s) {
+		return apimsg.Errorf("MongoDB 认证库写法不对:%s", s)
+	}
+	if s := strings.TrimSpace(opts["replicaSet"]); s != "" && !mongoNameRe.MatchString(s) {
+		return apimsg.Errorf("MongoDB 副本集名写法不对:%s", s)
+	}
+	if _, err := mongoTLS(opts["tls"]); err != nil {
+		return err
+	}
+	return nil
+}
+
+func mongoTLS(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "false", "0", "no", "off":
+		return false, nil
+	case "true", "1", "yes", "on":
+		return true, nil
+	}
+	return false, apimsg.Errorf("MongoDB 的 tls 只能填 true 或 false")
+}
+
 func newMongoRunner(conn *model.Connection) (Runner, error) {
 	pw, _, err := ConnCredentials(conn)
 	if err != nil {
@@ -84,8 +122,11 @@ func newMongoRunner(conn *model.Connection) (Runner, error) {
 		return nil, err
 	}
 	db := strings.TrimSpace(conn.Database)
-	if db != "" && !mongoNameRe.MatchString(db) {
-		return nil, apimsg.Errorf("MongoDB 库名写法不对:%s", db)
+	if err := CheckMongoDatabase(db); err != nil {
+		return nil, err
+	}
+	if err := CheckMongoOptions(conn.EngineOptions); err != nil {
+		return nil, err
 	}
 	opts := options.Client().SetHosts(hosts).SetAppName("aegisdb").
 		SetConnectTimeout(10 * time.Second).SetServerSelectionTimeout(10 * time.Second).SetMaxPoolSize(20)
@@ -94,22 +135,12 @@ func newMongoRunner(conn *model.Connection) (Runner, error) {
 		if src == "" {
 			src = "admin"
 		}
-		if !mongoNameRe.MatchString(src) {
-			return nil, apimsg.Errorf("MongoDB 认证库写法不对:%s", src)
-		}
 		opts.SetAuth(options.Credential{Username: conn.Username, Password: pw, PasswordSet: true, AuthSource: src})
 	}
-	switch strings.ToLower(strings.TrimSpace(conn.EngineOptions["tls"])) {
-	case "", "false", "0", "no", "off":
-	case "true", "1", "yes", "on":
+	if useTLS, _ := mongoTLS(conn.EngineOptions["tls"]); useTLS {
 		opts.SetTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})
-	default:
-		return nil, apimsg.Errorf("MongoDB 的 tls 只能填 true 或 false")
 	}
 	if rs := strings.TrimSpace(conn.EngineOptions["replicaSet"]); rs != "" {
-		if !mongoNameRe.MatchString(rs) {
-			return nil, apimsg.Errorf("MongoDB 副本集名写法不对:%s", rs)
-		}
 		opts.SetReplicaSet(rs)
 	} else if len(hosts) == 1 {
 		opts.SetDirect(true) // 单个地址又没写副本集名:就连这一台(不去发现别的成员)
@@ -746,7 +777,7 @@ func (x *mongoCtl) collMethod(ctx context.Context, c *mongoCmd) (RunResult, erro
 	case "stats":
 		return x.replyCmd(ctx, x.db, bson.D{{Key: "collStats", Value: coll}}, "")
 	}
-	return RunResult{}, mongoUnsupported("db.集合." + call.Name + "()")
+	return RunResult{}, mongoUnsupported("db.<collection>." + call.Name + "()")
 }
 
 // mongoIndexName:与服务器 / mongosh 同样的默认索引名(a_1_b_-1)。

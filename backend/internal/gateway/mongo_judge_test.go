@@ -283,3 +283,56 @@ func joinComma(s []string) string {
 	}
 	return out
 }
+
+// 按集合限定的敏感字段:集合名写在字符串里(getCollection('t')、$lookup 的 from)也要认得。
+func TestMongo_SensitiveCollections(t *testing.T) {
+	rules := []SensitiveRule{{Table: "t_person", Column: "phone"}}
+	for _, cmd := range []string{
+		`db.t_person.find()`,
+		`db.getCollection('t_person').find()`,
+		`db['t_person'].find()`,
+		`db.orders.aggregate([{$lookup: {from: 't_person', localField: 'p', foreignField: '_id', as: 'x'}}])`,
+	} {
+		if plan := sensitiveMaskPlan(cmd, []string{"_id", "phone"}, rules); plan[1] == "" {
+			t.Errorf("%s: phone 没有打码", cmd)
+		}
+	}
+	if plan := sensitiveMaskPlan(`db.orders.find()`, []string{"_id", "phone"}, rules); len(plan) != 0 {
+		t.Errorf("别的集合不该打码: %v", plan)
+	}
+}
+
+// 文档型结果的打码补充:字段路径引用了敏感字段、引用整份文档、嵌套在文档里的敏感字段。
+func TestMongo_MaskPlan(t *testing.T) {
+	rules := []SensitiveRule{{Table: "t_person", Column: "phone", Style: MaskFull}}
+	cols := []string{"_id", "x", "addr"}
+	data := [][]string{{"1", "a", `{"city":"bj","phone":"138"}`}}
+	for cmd, want := range map[string][]int{
+		`db.t_person.aggregate([{$project: {x: "$phone"}}])`:      {0, 1, 2},
+		`db.t_person.aggregate([{$group: {_id: "$addr.phone"}}])`: {0, 1, 2},
+		`db.t_person.find({}, {x: "$$ROOT"})`:                     {0, 1, 2},
+		`db.t_person.find({}, {addr: 1})`:                         {2},
+		`db.t_person.distinct("addr.phone")`:                      {2}, // 嵌套的那一列
+		`db.orders.aggregate([{$project: {x: "$phone"}}])`:        nil, // 规则限定在 t_person
+		`db.t_person.aggregate([{$project: {x: "$city"}}])`:       {2},
+	} {
+		plan := mongoMaskPlan(cmd, cols, data, rules)
+		var got []int
+		for i := range cols {
+			if _, ok := plan[i]; ok {
+				got = append(got, i)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: 打码 %v,应为 %v", cmd, got, want)
+		}
+	}
+	kv := mongoMaskPlan(`db.t_person.aggregate([{$project: {x: {$objectToArray: "$addr"}}}])`, []string{"_id", "x"},
+		[][]string{{"1", `[{"k":"city","v":"bj"},{"k":"phone","v":"138"}]`}}, rules)
+	if _, ok := kv[1]; !ok {
+		t.Errorf("k / v 形式: %v", kv)
+	}
+	if plan := mongoMaskPlan(`db.t_person.distinct("phone")`, []string{"addr.phone"}, nil, rules); plan[0] != MaskFull {
+		t.Errorf("带点的列名: %v", plan)
+	}
+}
