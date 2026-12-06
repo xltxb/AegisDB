@@ -42,6 +42,10 @@ func TestResolve(t *testing.T) {
 		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
+		{"OceanBase", OceanBase, FamilyMySQL, ReviewMySQL},
+		{"OceanBase 4.2 (MySQL 模式)", OceanBase, FamilyMySQL, ReviewMySQL},
+		{"oceanbase mysql", OceanBase, FamilyMySQL, ReviewMySQL},
+		{"OceanBase Oracle 模式", "", FamilyNone, ReviewGeneric}, // 私有协议,两个驱动都连不上
 	}
 	for _, c := range cases {
 		got := Resolve(c.label)
@@ -121,6 +125,7 @@ var resolveSamples = []string{
 	"", "mysql 8.0", "Aurora MySQL", "Aurora PostgreSQL", "PolarDB MySQL", "PolarDB for PostgreSQL", "PolarDB-PG",
 	"GaussDB", "GaussDB (DWS)", "MariaDB 10.11", "TiDB 7.5", "Oracle 19c", "MongoDB 6", "Redis 7", "ClickHouse",
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
+	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式",
 }
 
 type catalogueEntry struct {

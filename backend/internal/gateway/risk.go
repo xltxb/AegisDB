@@ -758,7 +758,11 @@ func MapVerbToCapability(verb string) string {
 		return "select"
 	case "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE":
 		return "write"
-	case "DROP", "ALTER", "TRUNCATE", "RENAME", "CREATE":
+	case "DROP", "ALTER", "TRUNCATE", "RENAME", "CREATE",
+		// 回收站:FLASHBACK TABLE … TO BEFORE DROP 把删掉的表救回来,PURGE 把它永久清掉
+		// (OceanBase、Oracle;TiDB 也有 FLASHBACK TABLE)。都是改结构,与 sqlparse 的归类一致。
+		// 以前落到"其他 → write",写权限就能永久清掉回收站里的表。
+		"FLASHBACK", "PURGE":
 		return "ddl"
 	case "GRANT", "REVOKE":
 		return "grant"

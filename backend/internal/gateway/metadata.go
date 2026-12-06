@@ -95,11 +95,13 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 // ---------------------------------------------------------------- MySQL 家族
 
 // mysqlSystemSchemas 是不入清单的库。它们是服务器自己的东西,不是用户的数据 ——
-// 收进来只会让搜索结果里永远混着几百张 performance_schema 的表。metrics_schema 是 TiDB 的。
+// 收进来只会让搜索结果里永远混着几百张 performance_schema 的表。metrics_schema 是 TiDB 的;
+// oceanbase 是 OceanBase 租户的内部视图(含账号表),__recyclebin 是它的回收站。一台真 MySQL
+// 上叫 oceanbase 的用户库会因此不进清单 —— 为这个罕见的名字把租户内部表摆进树里不值得。
 //
 // 比较前要先 LOWER:TiDB 的系统库名是大写的,库名比较又区分大小写,不转就一个也滤不掉
 // (issue #92)。
-const mysqlSystemSchemas = `('information_schema','performance_schema','mysql','sys','metrics_schema')`
+const mysqlSystemSchemas = `('information_schema','performance_schema','mysql','sys','metrics_schema','oceanbase','__recyclebin')`
 
 func realMetadataMySQL(ctx context.Context, db *sql.DB) ([]MetaTableRow, []MetaColumnRow, error) {
 	started := time.Now()
