@@ -215,6 +215,9 @@ func oracleTarget(field string) (service string, opts map[string]string) {
 
 // RealExecSupported reports whether the connection is set up for real execution.
 func RealExecSupported(conn *model.Connection) bool {
+	if usesRunner(conn) {
+		return HasCredentials(conn)
+	}
 	_, _, ok := engineDriver(conn)
 	return ok
 }
@@ -232,6 +235,9 @@ var (
 func openConn(conn *model.Connection) (*sql.DB, func(), error) {
 	if err := UnsupportedEngineErr(conn.Engine); err != nil {
 		return nil, nil, err
+	}
+	if usesRunner(conn) {
+		return nil, nil, errRunnerOnlyExec(conn) // 只有 database/sql 才有的功能(ADR 0027)
 	}
 	driver, dsn, ok := engineDriver(conn)
 	if !ok {
@@ -398,6 +404,11 @@ func RealRun(ctx context.Context, conn *model.Connection, query string, timeout 
 	started := time.Now()
 	ph := &phaseRec{}
 	ctx = context.WithValue(ctx, phaseKey{}, ph)
+	if usesRunner(conn) { // 没有 database/sql 驱动的引擎(ADR 0027)
+		res, err := runViaRunner(ctx, conn, query, timeout)
+		ph.fill(&res, started)
+		return res, err
+	}
 	// 这次执行开了专用连接(一批语句、审批单、脚本)就用它,整个执行同一个会话;否则走连接池。
 	db := sessionDB(ctx, conn)
 	var lease *termLease
@@ -678,90 +689,7 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
-		data := [][]string{}
-		truncated := false
-		// Web 命令行(带 WithResultPaging)最多读 maxCachedRows 行 / maxCachedBytes 字节,第一批之外的
-		// 暂存给"加载更多"(见 result_cache.go);别的调用方照旧只读 maxResultRows 行。
-		paging, paged := pagingFrom(ctx)
-		limit := maxResultRows
-		if paged {
-			limit = maxCachedRows
-		}
-		bytes := 0
-		// Web 命令行读到一半撞上执行超时:把已经读到的行交出去,并说明是被超时截断的。从前(fbe10b8 起
-		// 读取上限从 200 提到 5 万行)整条报错、一行不返回 —— Oracle 上不带条件的 SELECT * 以前秒出
-		// 200 行,改成要读满才返回后就可能什么都看不到(2026-10-26 讨论 13)。只认超时;人为取消、
-		// 驱动报错照旧报错。驱动在超时那一刻可能从 Scan 报,也可能从 rows.Err() 报,两处都认。
-		timedOut := false
-		partialOnTimeout := func() bool {
-			if paged && len(data) > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				timedOut, truncated = true, true
-				return true
-			}
-			return false
-		}
-		for rows.Next() {
-			if len(data) >= limit || (paged && bytes >= maxCachedBytes) {
-				truncated = true
-				break
-			}
-			if err := rows.Scan(ptrs...); err != nil {
-				if partialOnTimeout() {
-					break
-				}
-				return ExecResult{}, err
-			}
-			rec := make([]string, len(cols))
-			for i, v := range vals {
-				rec[i] = cellString(v)
-			}
-			bytes += rowMemSize(rec) // 按实际占用估算,不只是文本(见 result_cache.go)
-			data = append(data, rec)
-		}
-		if err := rows.Err(); err != nil && !timedOut && !partialOnTimeout() {
-			return ExecResult{}, err
-		}
-		// 敏感字段在**离开网关之前**打码。放在这里而不是让上层各自处理:整个网关
-		// 只有 RealRun 与 RealQueryEach 两处把行读出来,在这里做,新加的调用路径也
-		// 天然被覆盖 —— 不会有人"忘了加脱敏"。
-		fetched := time.Now()
-		phaseMark(ctx, func(p *phaseRec) { p.fetched = fetched })
-		var masked []string
-		if !maskingOff(ctx) { // 分层关掉了脱敏(masking_switch.go)
-			masked = maskResultSet(query, cols, data) // 打码在暂存之前:暂存里没有原值
-		}
-		if paged {
-			// 读到的全部行数;超出读取上限(beyondCap)时真实总数更多,只能说"至少这么多"
-			total, beyondCap := len(data), truncated
-			res := ExecResult{Columns: cols, Notice: notice, NoticeRef: noticeRef, MaskedColumns: masked,
-				TotalRows: total, BeyondCap: beyondCap}
-			if total > paging.pageSize {
-				res.ResultID = storeResult(paging.userID, cols, data[paging.pageSize:], paging.pageSize)
-				data = data[:paging.pageSize]
-			}
-			res.Data, res.Rows = data, len(data)
-			res.Truncated = res.ResultID != "" || beyondCap
-			res.Output = fmt.Sprintf("+ %s rows", thousands(total))
-			if beyondCap {
-				res.Output = fmt.Sprintf("+ %s+ rows", thousands(total))
-			}
-			if timedOut {
-				msg := fmt.Sprintf("读取结果时达到执行超时,只返回已读到的 %s 行;需要完整结果请加条件缩小范围,或用数据导出", thousands(total))
-				if res.Notice != "" {
-					res.Notice += ";" + msg // 已有一条提示(会话重连等):原样保留它的 ref,这句只进原文
-				} else {
-					res.Notice = msg
-					res.NoticeRef = model.NewRuleRef("termReadTimeout", "n", thousands(total))
-				}
-			}
-			return res, nil
-		}
-		out := fmt.Sprintf("+ %s rows", thousands(len(data)))
-		if truncated {
-			out = fmt.Sprintf("+ %s+ rows (显示前 %d)", thousands(maxResultRows), maxResultRows)
-		}
-		return ExecResult{Output: out, Rows: len(data), Columns: cols, Data: data, Notice: notice, NoticeRef: noticeRef,
-			Truncated: truncated, MaskedColumns: masked}, nil
+		return collectRows(ctx, query, cols, &sqlRowSource{rows: rows, vals: vals, ptrs: ptrs}, notice, noticeRef)
 	}
 	res, err := runner.ExecContext(ctx, query, bp.execArgs()...)
 	if err != nil {
@@ -782,6 +710,118 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 		out.Binds = bp.updated()
 	}
 	return out, nil
+}
+
+// rowSource 是一个结果集的逐行读取:Next 前进一行(false = 读完或出错),Scan 取出当前行的文本,
+// 读完后 Err 报告途中的错误。与 *sql.Rows 的三步一一对应,database/sql 与 Runner 两条路共用
+// collectRows(ADR 0027)。
+type rowSource interface {
+	Next() bool
+	Scan() ([]string, error)
+	Err() error
+}
+
+type sqlRowSource struct {
+	rows       *sql.Rows
+	vals, ptrs []any
+}
+
+func (s *sqlRowSource) Next() bool { return s.rows.Next() }
+func (s *sqlRowSource) Err() error { return s.rows.Err() }
+func (s *sqlRowSource) Scan() ([]string, error) {
+	if err := s.rows.Scan(s.ptrs...); err != nil {
+		return nil, err
+	}
+	rec := make([]string, len(s.vals))
+	for i, v := range s.vals {
+		rec[i] = cellString(v)
+	}
+	return rec, nil
+}
+
+// collectRows 读一个结果集交给终端:行数上限、终端分页暂存、敏感字段打码、超时只返回已读到的行。
+func collectRows(ctx context.Context, query string, cols []string, src rowSource, notice string, noticeRef *model.RuleRef) (ExecResult, error) {
+	data := [][]string{}
+	truncated := false
+	// Web 命令行(带 WithResultPaging)最多读 maxCachedRows 行 / maxCachedBytes 字节,第一批之外的
+	// 暂存给"加载更多"(见 result_cache.go);别的调用方照旧只读 maxResultRows 行。
+	paging, paged := pagingFrom(ctx)
+	limit := maxResultRows
+	if paged {
+		limit = maxCachedRows
+	}
+	bytes := 0
+	// Web 命令行读到一半撞上执行超时:把已经读到的行交出去,并说明是被超时截断的。从前(fbe10b8 起
+	// 读取上限从 200 提到 5 万行)整条报错、一行不返回 —— Oracle 上不带条件的 SELECT * 以前秒出
+	// 200 行,改成要读满才返回后就可能什么都看不到(2026-10-26 讨论 13)。只认超时;人为取消、
+	// 驱动报错照旧报错。驱动在超时那一刻可能从 Scan 报,也可能从 rows.Err() 报,两处都认。
+	timedOut := false
+	partialOnTimeout := func() bool {
+		if paged && len(data) > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			timedOut, truncated = true, true
+			return true
+		}
+		return false
+	}
+	for src.Next() {
+		if len(data) >= limit || (paged && bytes >= maxCachedBytes) {
+			truncated = true
+			break
+		}
+		rec, err := src.Scan()
+		if err != nil {
+			if partialOnTimeout() {
+				break
+			}
+			return ExecResult{}, err
+		}
+		bytes += rowMemSize(rec) // 按实际占用估算,不只是文本(见 result_cache.go)
+		data = append(data, rec)
+	}
+	if err := src.Err(); err != nil && !timedOut && !partialOnTimeout() {
+		return ExecResult{}, err
+	}
+	// 敏感字段在**离开网关之前**打码。放在这里而不是让上层各自处理:整个网关
+	// 只有 RealRun 与 RealQueryEach 两处把行读出来,在这里做,新加的调用路径也
+	// 天然被覆盖 —— 不会有人"忘了加脱敏"。
+	fetched := time.Now()
+	phaseMark(ctx, func(p *phaseRec) { p.fetched = fetched })
+	var masked []string
+	if !maskingOff(ctx) { // 分层关掉了脱敏(masking_switch.go)
+		masked = maskResultSet(query, cols, data) // 打码在暂存之前:暂存里没有原值
+	}
+	if paged {
+		// 读到的全部行数;超出读取上限(beyondCap)时真实总数更多,只能说"至少这么多"
+		total, beyondCap := len(data), truncated
+		res := ExecResult{Columns: cols, Notice: notice, NoticeRef: noticeRef, MaskedColumns: masked,
+			TotalRows: total, BeyondCap: beyondCap}
+		if total > paging.pageSize {
+			res.ResultID = storeResult(paging.userID, cols, data[paging.pageSize:], paging.pageSize)
+			data = data[:paging.pageSize]
+		}
+		res.Data, res.Rows = data, len(data)
+		res.Truncated = res.ResultID != "" || beyondCap
+		res.Output = fmt.Sprintf("+ %s rows", thousands(total))
+		if beyondCap {
+			res.Output = fmt.Sprintf("+ %s+ rows", thousands(total))
+		}
+		if timedOut {
+			msg := fmt.Sprintf("读取结果时达到执行超时,只返回已读到的 %s 行;需要完整结果请加条件缩小范围,或用数据导出", thousands(total))
+			if res.Notice != "" {
+				res.Notice += ";" + msg // 已有一条提示(会话重连等):原样保留它的 ref,这句只进原文
+			} else {
+				res.Notice = msg
+				res.NoticeRef = model.NewRuleRef("termReadTimeout", "n", thousands(total))
+			}
+		}
+		return res, nil
+	}
+	out := fmt.Sprintf("+ %s rows", thousands(len(data)))
+	if truncated {
+		out = fmt.Sprintf("+ %s+ rows (显示前 %d)", thousands(maxResultRows), maxResultRows)
+	}
+	return ExecResult{Output: out, Rows: len(data), Columns: cols, Data: data, Notice: notice, NoticeRef: noticeRef,
+		Truncated: truncated, MaskedColumns: masked}, nil
 }
 
 // RealQueryEach streams the real result set: onHeader is called once with the
@@ -977,6 +1017,12 @@ func RealRunAsync(conn *model.Connection, query string, timeout time.Duration, o
 func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Duration, onNotice func(string), readOnly bool) (int64, error) {
 	if err := UnsupportedEngineErr(conn.Engine); err != nil {
 		return 0, err
+	}
+	if usesRunner(conn) {
+		if !RealExecSupported(conn) {
+			return 0, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
+		}
+		return runAsyncViaRunner(conn, query, timeout, readOnly)
 	}
 	drv, dsn, ok := engineDriver(conn)
 	if !ok {

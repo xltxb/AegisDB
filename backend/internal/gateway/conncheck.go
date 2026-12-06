@@ -66,6 +66,9 @@ func Check(conn *model.Connection) CheckResult {
 		// 没有远端可探。这**不是**"连不上":连不上说的是远端,而这里缺的是我们的凭据。
 		return CheckResult{Kind: CheckNoCredentials, Msg: "未配置真实执行凭据,无法验证可连性"}
 	}
+	if usesRunner(conn) {
+		return checkViaRunner(conn)
+	}
 	fresh := !poolCached(conn)
 	db, release, err := openConn(conn)
 	if err != nil {
