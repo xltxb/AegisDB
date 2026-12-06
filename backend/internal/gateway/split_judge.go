@@ -44,6 +44,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isTrino(engine) { // 反斜杠不转义、SQL 函数体整块(trino_split.go)
 		return trJudgeUnits(sql)
 	}
+	if isHive(engine) { // 反斜杠转义、双引号字符串、反引号标识符(hive_split.go)
+		return hiveJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

@@ -83,6 +83,12 @@ var trinoFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
 }
 
+// hiveFeatures:Hive(ADR 0038)。暂不声明的:业务查询与执行窗口(扫描与改写按 MySQL / PG 的词法写的)、
+// 结构对比、在线变更。
+var hiveFeatures = []Feature{
+	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
+}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

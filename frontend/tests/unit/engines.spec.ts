@@ -76,6 +76,21 @@ test('Trino is drivable', () => {
   }
 })
 
+// Hive 接入之后可以驱动(#249)
+test('Hive is drivable', () => {
+  for (const e of ['hive', 'Apache Hive 4.0']) {
+    expect(engineFamily(e), e).toBe('hive')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'hive')).toBe(true)
+  for (const f of ['bizQuery', 'schemaDiff', 'execWindow', 'osc'] as const) {
+    expect(engineSupports('Hive', f), f).toBe(false)
+  }
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
+    expect(engineSupports('Hive', f), f).toBe(true)
+  }
+})
+
 // A stored connection may carry any historical label; grouping and driver choice
 // must still work for those.
 test('free-text labels are recognised, not just canonical ids', () => {

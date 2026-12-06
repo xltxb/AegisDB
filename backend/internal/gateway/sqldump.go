@@ -77,6 +77,9 @@ func SQLLiteral(engine string, c Cell) string {
 	if fam == familyTrino {
 		return trLiteral(c)
 	}
+	if fam == familyHive {
+		return hiveLiteral(c)
+	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
 		switch c.Kind {
@@ -188,7 +191,7 @@ func QuoteTableName(engine, name string) string {
 	switch engineFamily(engine) {
 	case familyOracle, familySnowflake:
 		name = strings.ToUpper(name)
-	case familyPostgres, familyTrino:
+	case familyPostgres, familyTrino, familyHive:
 		name = strings.ToLower(name)
 	}
 	return QuoteIdent(engine, name)
@@ -201,7 +204,7 @@ func quoteIdentPart(fam, p string) string {
 	if fam == familyClickHouse {
 		return chQuoteIdent(p)
 	}
-	if fam == familyMySQL {
+	if fam == familyMySQL || fam == familyHive {
 		return "`" + strings.ReplaceAll(p, "`", "``") + "`"
 	}
 	return `"` + strings.ReplaceAll(p, `"`, `""`) + `"`

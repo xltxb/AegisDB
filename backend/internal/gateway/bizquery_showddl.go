@@ -104,6 +104,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 		return sfDefaultSchema(ctx, conn)
 	case familyTrino:
 		return trDefaultSchema(ctx, conn)
+	case familyHive:
+		return hiveDefaultSchema(ctx, conn)
 	}
 	return "", nil
 }

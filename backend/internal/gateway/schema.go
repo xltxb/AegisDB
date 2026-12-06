@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyHive {
+		return hiveSchema(conn) // 没有 information_schema:SHOW DATABASES / SHOW TABLES(hive.go)
+	}
 	query := schemaIntrospectQuery(conn)
 	if query == "" {
 		return nil, apimsg.Errorf("引擎 %q 暂不支持库表加载", conn.Engine)

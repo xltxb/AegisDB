@@ -42,6 +42,8 @@ func TestResolve(t *testing.T) {
 		{"Trino", Trino, FamilyTrino, ReviewGeneric},
 		{"Trino 470 (PostgreSQL connector)", Trino, FamilyTrino, ReviewGeneric},
 		{"Starburst Galaxy", Trino, FamilyTrino, ReviewGeneric},
+		{"Hive", Hive, FamilyHive, ReviewGeneric},
+		{"Apache Hive 4.0", Hive, FamilyHive, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
@@ -98,6 +100,9 @@ func legacyFamily(engine string) Family {
 	case strings.Contains(e, "trino"), strings.Contains(e, "starburst"):
 		// 有意的变化:Trino 接入前没有家族;标签里同时有 mysql / postgres 时也是 Trino(#247)
 		return FamilyTrino
+	case strings.Contains(e, "hive"):
+		// 有意的变化:Hive 接入前没有家族(#249)
+		return FamilyHive
 	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
 		return FamilyPostgres
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
@@ -163,7 +168,7 @@ var resolveSamples = []string{
 	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)", "Redshift Serverless (PostgreSQL 8.0.2)",
 	"Microsoft SQL Server 2022", "Azure SQL Database", "MySQL Server", "PostgreSQL Server",
 	"ClickHouse Cloud", "ClickHouse (MySQL 兼容端口)", "Snowflake (AWS us-east-1)",
-	"Trino 470", "Trino (PostgreSQL connector)", "Starburst Galaxy",
+	"Trino 470", "Trino (PostgreSQL connector)", "Starburst Galaxy", "Apache Hive 4.0",
 }
 
 type catalogueEntry struct {

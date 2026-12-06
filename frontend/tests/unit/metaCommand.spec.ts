@@ -275,3 +275,15 @@ test('Trino 的 \\ 命令', () => {
   expect(translateMetaSql('\\du', 'Trino')).toBeNull()
   expect(translateDescribe('desc orders', 'Trino')).toBeNull()
 })
+
+// Hive(#249):没有 information_schema,\\ 命令翻成 SHOW / DESCRIBE;DESC 是它自己的语法
+test('Hive 的 \\ 命令', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\df', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'Hive'), cmd).not.toBeNull()
+  }
+  expect(translateMetaSql('\\l', 'Hive')!.sql).toBe('SHOW DATABASES')
+  expect(translateMetaSql('\\d sales.orders', 'Hive')!.sql).toBe('DESCRIBE `sales`.`orders`')
+  expect(translateMetaSql("\\d o'rd`ers;drop", 'Hive')!.sql).toBe('DESCRIBE `ordersdrop`')
+  expect(translateMetaSql('\\du', 'Hive')).toBeNull()
+  expect(translateDescribe('desc orders', 'Hive')).toBeNull()
+})

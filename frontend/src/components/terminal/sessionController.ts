@@ -154,7 +154,8 @@ export function createSession(initial: SessionProps) {
     const isSF = engineFamily(engine) === 'snowflake'
     if (isCH || isSF) m.push('\\du', '\\dg')
     const isTR = engineFamily(engine) === 'trino'
-    if (isPG || isMS || isCH || isSF || isTR) m.push('\\df')
+    const isHive = engineFamily(engine) === 'hive'
+    if (isPG || isMS || isCH || isSF || isTR || isHive) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }

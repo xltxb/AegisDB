@@ -68,6 +68,9 @@ func SyntaxCheckable(engine, sql string) bool {
 	case familyTrino:
 		// EXPLAIN (TYPE VALIDATE) 只做分析、不执行;一次一条(trino.go)
 		return trSyntaxCheckable(sql)
+	case familyHive:
+		// EXPLAIN 只编译、不执行;一次一条(hive.go)
+		return hiveSyntaxCheckable(sql)
 	case familyMSSQL:
 		// SHOWPLAN 下只编译、不执行(mssql_exec.go);一个批次只认一条语句
 		units := mssqlJudgeUnits(sql)
@@ -109,6 +112,9 @@ func CheckSyntax(conn *model.Connection, sql string) error {
 	}
 	if isTrino(conn.Engine) {
 		return trCheckSyntax(ctx, db, sql)
+	}
+	if isHive(conn.Engine) {
+		return hiveCheckSyntax(ctx, db, sql)
 	}
 	if isMSSQL(conn.Engine) {
 		sc, err := db.Conn(ctx)

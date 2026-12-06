@@ -51,6 +51,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isCH = engineFamily(engine) === 'clickhouse'
   const isSF = engineFamily(engine) === 'snowflake'
   const isTR = engineFamily(engine) === 'trino'
+  const isHive = engineFamily(engine) === 'hive'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -164,6 +165,19 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
     return null
   }
 
+  if (isHive) {
+    // Hive:没有 information_schema;SHOW / DESCRIBE 本身就是只读的目录命令。名字里只留字母数字下划线与点
+    const bq = (s: string) => ident(s).split('.').filter(Boolean).map((p) => '`' + p + '`').join('.')
+    switch (verb) {
+      case 'l': case 'list': case 'dn': return q('SHOW DATABASES')
+      case 'dt': case 'd': return arg && bq(arg) ? q(`DESCRIBE ${bq(arg)}`) : q('SHOW TABLES')
+      case 'dv': return q('SHOW VIEWS')
+      case 'df': return q('SHOW FUNCTIONS')
+      case 'conninfo': return q('SELECT current_database() AS `Database`, current_user() AS `User`, version() AS `Version`')
+    }
+    return null
+  }
+
   if (isTR) {
     // Trino:库是 catalog;information_schema 是当前 catalog 的。不加引号的名字折成小写。没有索引、序列
     const notSys = `<> 'information_schema'`
@@ -218,8 +232,8 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   return null
 }
 
-/** MySQL 家族、ClickHouse 与 Trino 把 DESC 当作合法 SQL,其余引擎不认。 */
-const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino'].includes(engineFamily(engine))
+/** MySQL 家族、ClickHouse、Trino 与 Hive 把 DESC 当作合法 SQL,其余引擎不认。 */
+const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive'].includes(engineFamily(engine))
 
 /**
  * translateDescribe — DESC / DESCRIBE。

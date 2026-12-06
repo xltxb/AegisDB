@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"context"
-	"errors"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -56,6 +56,7 @@ const (
 	familyClickHouse = string(engines.FamilyClickHouse)
 	familySnowflake  = string(engines.FamilySnowflake)
 	familyTrino      = string(engines.FamilyTrino)
+	familyHive       = string(engines.FamilyHive)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -212,6 +213,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return "trino", dsn, conn.Username != ""
+	case familyHive:
+		dsn, ok := hiveDSN(conn, pw)
+		if !ok {
+			return "", "", false
+		}
+		return hiveDriverName, dsn, true
 	}
 	return "", "", false
 }
@@ -691,6 +698,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	if isTrino(conn.Engine) {
 		return trRun(ctx, runner, query)
 	}
+	// Hive:一次一条,去掉结尾分号再下发;服务器不报影响行数(hive.go)
+	if isHive(conn.Engine) {
+		return hiveRun(ctx, runner, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -898,7 +909,7 @@ func RealQueryEach(ctx context.Context, conn *model.Connection, query string, ti
 }
 
 // RealQueryEachCells is RealQueryEach with each value TYPED (see Cell): NULL kept
-// apart from '', numbers, times and binary told apart — what an SQL export needs
+// apart from ”, numbers, times and binary told apart — what an SQL export needs
 // to write literals that read back as the original data. Masking is the same.
 func RealQueryEachCells(ctx context.Context, conn *model.Connection, query string, timeout time.Duration, onHeader func([]string) error, onRow func([]Cell) error) error {
 	return realQueryEach(ctx, conn, query, timeout, false, onHeader, onRow)
@@ -1006,6 +1017,13 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 			if us := trExecUnits(query); len(us) == 1 {
 				query = us[0]
 			}
+		}
+		if isHive(conn.Engine) {
+			q, err := hiveSingle(query) // 一次一条、不收结尾分号(hive.go)
+			if err != nil {
+				return err
+			}
+			query = q
 		}
 		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
@@ -1134,6 +1152,13 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		if us := trExecUnits(query); len(us) == 1 {
 			query = us[0] // 服务器不收结尾的分号
 		}
+	}
+	if isHive(conn.Engine) {
+		q, err := hiveSingle(query)
+		if err != nil {
+			return 0, err
+		}
+		query = q
 	}
 	drv, dsn, ok := engineDriver(conn)
 	if !ok {
