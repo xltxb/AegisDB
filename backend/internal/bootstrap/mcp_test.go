@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 )
 
@@ -228,5 +229,40 @@ func TestMCP_ScopeAndVisibility(t *testing.T) {
 	_, missing := callJSON(t, s, "describe_table", map[string]any{"instance": "no-such", "table": "orders"}, nil)
 	if !strings.Contains(hidden, "不存在或无权访问") || strings.Replace(hidden, "mcp-pg", "X", 1) != strings.Replace(missing, "no-such", "X", 1) {
 		t.Fatalf("看不到与不存在应同一句话: %q / %q", hidden, missing)
+	}
+}
+
+// 功能矩阵(ADR 0028):引擎不支持浏览库表时,读元数据缓存的两个工具与控制台的元数据接口一样拒绝 ——
+// 哪怕缓存里还留着它以前的行。
+func TestMCP_BrowseToolsFollowTheFeatureMatrix(t *testing.T) {
+	e := newMCPEnv(t)
+	s, err := e.app.mcpSession(t, e.token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, _ := e.app.repo.GetConnection(e.conn)
+	id := engines.Resolve(conn.Engine).ID
+	engines.SetFeaturesForTest(t, id, engines.FeatExec, engines.FeatCancel, engines.FeatReview)
+
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"list_tables", map[string]any{"instance": "mcp-pg"}},
+		{"describe_table", map[string]any{"instance": "mcp-pg", "table": "orders"}},
+	} {
+		isErr, text := callJSON(t, s, tc.tool, tc.args, nil)
+		if !isErr || !strings.Contains(text, "不支持浏览库表结构") {
+			t.Fatalf("%s 应按功能矩阵拒绝: %v %q", tc.tool, isErr, text)
+		}
+	}
+	// 控制台的同一个问题,同一个回答
+	if r := e.app.do(http.MethodGet, "/api/v1/connections/"+itoa(e.conn)+"/metadata", e.admin, nil); r.Code != 42700 {
+		t.Fatalf("控制台的元数据接口应报 42700: %+v", r)
+	}
+	// 不读元数据的工具照常
+	var rev struct{ Passed bool }
+	if isErr, text := callJSON(t, s, "review_sql", map[string]any{"instance": "mcp-pg", "sql": "SELECT 1;"}, &rev); isErr {
+		t.Fatalf("review_sql 不受浏览功能影响: %s", text)
 	}
 }
