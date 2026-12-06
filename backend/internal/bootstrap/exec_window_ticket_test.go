@@ -150,12 +150,15 @@ func TestWindowStatements_RequireInstanceAccess(t *testing.T) {
 	app := newTestApp(t)
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
 	l2 := app.login("chenhao@aegisdb.io", "aegisdb123")
-	analytics := app.connIDByName(admin, "analytics-ro")
+	// 一台 l2 够不到(标签 analytics)、又支持执行窗口的实例
+	analytics := app.newMySQLConn(admin, "analytics-mysql")
+	eq(t, app.do(http.MethodPatch, "/api/v1/connections/"+itoa(analytics), admin,
+		map[string]any{"tags": "analytics"}).Code, 0, "贴上 l2 够不到的标签")
 	id := app.openWindow(admin, analytics, "analytics", time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
 
 	r := app.do(http.MethodGet, "/api/v1/exec-windows/"+itoa(id)+"/statements", l2, nil)
 	if r.Code == 0 {
-		t.Fatal("l2 够不到 analytics-ro,不该看得到那扇门的回看")
+		t.Fatal("l2 够不到 analytics-mysql,不该看得到那扇门的回看")
 	}
 	none := app.do(http.MethodGet, "/api/v1/exec-windows/999999/statements", l2, nil)
 	eq(t, r.Code, none.Code, "够不到与不存在应回同一个错误码")
