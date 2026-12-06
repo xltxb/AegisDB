@@ -302,3 +302,20 @@ test('Spanner 的 \\ 命令', () => {
   expect(translateMetaSql('\\df', 'Cloud Spanner')).toBeNull()
   expect(translateDescribe('desc orders', 'Cloud Spanner')!.sql).toContain('INFORMATION_SCHEMA.COLUMNS')
 })
+
+// BigQuery(#253):当前数据集的 INFORMATION_SCHEMA;带数据集时查那个数据集的;名字区分大小写。
+// \l 与 \dn 要按区域限定,在终端本地列,这里不翻译
+test('BigQuery 的 \\ 命令', () => {
+  for (const cmd of ['\\dt', '\\dv', '\\di', '\\df', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'BigQuery'), cmd).not.toBeNull()
+  }
+  for (const cmd of ['\\l', '\\dn', '\\du', '\\ds']) {
+    expect(translateMetaSql(cmd, 'BigQuery'), cmd).toBeNull()
+  }
+  expect(translateMetaSql('\\dt', 'BigQuery')!.sql).toContain("FROM INFORMATION_SCHEMA.TABLES WHERE table_type IN ('BASE TABLE'")
+  const d = translateMetaSql('\\d sales.Orders', 'BigQuery')!
+  expect(d.sql).toContain("FROM `sales`.INFORMATION_SCHEMA.COLUMNS WHERE table_name = 'Orders'")
+  expect(d.emptyNotice).toBeTruthy()
+  expect(translateMetaSql("\\d o'rd`ers;drop", 'BigQuery')!.sql).toContain("FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = 'ordersdrop'")
+  expect(translateDescribe('desc orders', 'BigQuery')!.sql).toContain('INFORMATION_SCHEMA.COLUMNS')
+})

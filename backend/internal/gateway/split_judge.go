@@ -50,6 +50,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isSpanner(engine) { // GoogleSQL:三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)
 		return spJudgeUnits(sql)
 	}
+	if isBigQuery(engine) { // GoogleSQL 词法;脚本按控制结构剥开逐条判(bigquery_split.go)
+		return bqJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

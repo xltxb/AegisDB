@@ -100,6 +100,14 @@ test('哪些语句会改变表结构(执行后作废缓存)', () => {
   }
 })
 
+// BigQuery(#253):库是数据集,数据集 → 表;反引号
+test('BigQuery:当前数据集的表、`数据集.` 的表', async () => {
+  const { src } = setup('BigQuery', MYSQL, 'shop')
+  expect(await src.tables('')).toEqual(['orders', 'customers'])
+  expect(await src.tables('hr')).toEqual(['staff'])
+  expect(src.quote).toBe('`')
+})
+
 // Spanner(#251):库 → schema → 表,默认 schema 的名字是空串;反引号
 test('Spanner:不限定落在默认 schema,`schema.` 的表', async () => {
   const SP: ConnectionSchema = { connectionId: 1, databases: [

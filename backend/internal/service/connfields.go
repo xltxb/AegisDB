@@ -114,6 +114,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 			return nil, invalidf("缺少必填项:%s", f.Key)
 		}
 	}
+	if e.ID == engines.BigQuery {
+		// 区域与单次扫描上限的写法(gateway.CheckBigQueryOptions)
+		if err := gateway.CheckBigQueryOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
 	if len(out) == 0 {
 		return nil, nil
 	}
@@ -150,7 +156,7 @@ func encryptConnSecret(e engines.Engine, label, in string) (string, error) {
 			return "", invalidf("%s 必须是一个 JSON 对象", f.Key)
 		}
 	}
-	if e.ID == engines.Spanner {
+	if e.ID == engines.Spanner || e.ID == engines.BigQuery {
 		// 只认服务账号密钥:别的凭据类型会让网关读本机文件、访问任意地址(gateway.CheckGoogleServiceAccount)
 		if err := gateway.CheckGoogleServiceAccount(in); err != nil {
 			return "", asInputError(err)

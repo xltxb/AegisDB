@@ -151,12 +151,13 @@ export function createSession(initial: SessionProps) {
     const isMS = engineFamily(engine) === 'mssql'
     if (isPG || isOra || isMS) m.push('\\du', '\\ds')
     if (engineFamily(engine) === 'spanner') m.push('\\ds')
+    const isBQ = engineFamily(engine) === 'bigquery'
     const isCH = engineFamily(engine) === 'clickhouse'
     const isSF = engineFamily(engine) === 'snowflake'
     if (isCH || isSF) m.push('\\du', '\\dg')
     const isTR = engineFamily(engine) === 'trino'
     const isHive = engineFamily(engine) === 'hive'
-    if (isPG || isMS || isCH || isSF || isTR || isHive) m.push('\\df')
+    if (isPG || isMS || isCH || isSF || isTR || isHive || isBQ) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }
@@ -869,6 +870,9 @@ export function createSession(initial: SessionProps) {
       outLines(props.conns.map((cn) => `  ${String(cn.id).padStart(3)}  ${cn.env}-${cn.name}  ${c(ANSI.gray, cn.defaultRole)}`))
     } else if (cmd === 'clear') {
       term.clear()
+    } else if ((cmd === 'l' || cmd === 'list' || cmd === 'dn') && engineFamily(props.conn.engine) === 'bigquery') {
+      // BigQuery 列数据集要按区域限定:用浏览树取到的数据集名单
+      outLines(dbOptions.value.length ? dbOptions.value.map((d) => '  ' + d) : [c(ANSI.gray, t('termNoDatasets'))])
     } else if (cmd === 'c' || cmd === 'connect' || cmd === 'u' || cmd === 'use') {
       // psql \c <db> / MySQL-client \u <db>: switch the target database; no arg = clear.
       if (arg) void switchDb(arg)

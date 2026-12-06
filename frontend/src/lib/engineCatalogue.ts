@@ -966,6 +966,54 @@ export const catalogue = {
       ]
     },
     {
+      "id": "bigquery",
+      "label": "BigQuery",
+      "family": "bigquery",
+      "defaultPort": 0,
+      "offered": true,
+      "credential": "credentials",
+      "fields": [
+        {
+          "key": "project",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "location",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "maxBilledGiB",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "credentials",
+          "store": "secret",
+          "kind": "json",
+          "required": true
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1054,39 +1102,6 @@ export const catalogue = {
         }
       ],
       "features": []
-    },
-    {
-      "id": "bigquery",
-      "label": "BigQuery",
-      "family": "",
-      "defaultPort": 0,
-      "offered": false,
-      "credential": "credentials",
-      "fields": [
-        {
-          "key": "project",
-          "store": "option",
-          "kind": "text",
-          "required": true,
-          "locates": true
-        },
-        {
-          "key": "database",
-          "store": "column",
-          "kind": "text"
-        },
-        {
-          "key": "credentials",
-          "store": "secret",
-          "kind": "json",
-          "required": true
-        }
-      ],
-      "features": [
-        "exec",
-        "cancel",
-        "review"
-      ]
     },
     {
       "id": "dynamodb",
@@ -1480,20 +1495,20 @@ export const catalogue = {
       "id": "spanner"
     },
     {
-      "label": "polardb-postgres",
-      "id": "polardb-postgres"
-    },
-    {
-      "label": "mongodb",
-      "id": "mongodb"
-    },
-    {
       "label": "bigquery",
       "id": "bigquery"
     },
     {
       "label": "BigQuery",
       "id": "bigquery"
+    },
+    {
+      "label": "polardb-postgres",
+      "id": "polardb-postgres"
+    },
+    {
+      "label": "mongodb",
+      "id": "mongodb"
     },
     {
       "label": "dynamodb",

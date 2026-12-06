@@ -2,7 +2,7 @@ package bootstrap
 
 // 连接的引擎专属参数与长凭据(#220,ADR 0026)。
 //
-// BigQuery、DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
+// DynamoDB、Databricks 还没有驱动,不在下拉里;这里用
 // engines.MarkDrivableForTest 临时放行,钉住它们的连接形状:能建、能改,secret 加密存、
 // 永不回传、不进审计,改了决定凭据去向的参数就得重新输入凭据。
 
@@ -177,7 +177,7 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			if sh.secret != "" {
 				newSecret = sh.secret + "-rotated"
 				if sh.engine == "BigQuery" {
-					newSecret = `{"type":"service_account","project_id":"other"}`
+					newSecret = strings.Replace(bqKey, "acme-analytics", "other", 1)
 				}
 				over["secret"] = newSecret
 			} else {
@@ -216,10 +216,15 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"MySQL 没有 secret", map[string]any{"engine": "MySQL", "host": "10.1.1.1", "secret": "tok"}},
 		{"MySQL 缺地址", map[string]any{"engine": "MySQL"}},
 		{"BigQuery 缺 project", map[string]any{"engine": "BigQuery", "secret": bqKey}},
-		{"BigQuery 缺服务账号", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "p"}}},
-		{"BigQuery 服务账号不是 JSON", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "p"}, "secret": "not-json-secret"}},
-		{"BigQuery 没有地址", map[string]any{"engine": "BigQuery", "host": "10.1.1.1", "options": map[string]string{"project": "p"}, "secret": bqKey}},
-		{"BigQuery 没有用户名", map[string]any{"engine": "BigQuery", "username": "u", "options": map[string]string{"project": "p"}, "secret": bqKey}},
+		{"BigQuery 缺服务账号", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics"}}},
+		{"BigQuery 服务账号不是 JSON", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics"}, "secret": "not-json-secret"}},
+		{"BigQuery 没有地址", map[string]any{"engine": "BigQuery", "host": "10.1.1.1", "options": map[string]string{"project": "acme-analytics"}, "secret": bqKey}},
+		{"BigQuery 凭据不是服务账号", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics"},
+			"secret": `{"type":"authorized_user","client_id":"x","client_secret":"y","refresh_token":"z"}`}},
+		{"BigQuery 区域写法不对", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics", "location": "us east"}, "secret": bqKey}},
+		{"BigQuery 扫描上限不是正整数", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics", "maxBilledGiB": "1.5"}, "secret": bqKey}},
+		{"BigQuery project 写法不对", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "Bad/Project"}, "secret": bqKey}},
+		{"BigQuery 没有用户名", map[string]any{"engine": "BigQuery", "username": "u", "options": map[string]string{"project": "acme-analytics"}, "secret": bqKey}},
 		{"DynamoDB 不认识的参数", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "r", "accessKeyId": "a", "bogus": "x"}, "secret": "s"}},
 		{"Snowflake 缺用户名", map[string]any{"engine": "Snowflake", "options": map[string]string{"account": "a"}}},
 		{"参数里有控制字符", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": "a\nb"}}},

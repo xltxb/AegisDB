@@ -1031,7 +1031,8 @@ func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verd
 	// Trino 同理:反斜杠不转义、SQL 函数体整块(trino_split.go)。
 	// Hive 同理:反斜杠转义、双引号字符串、反引号标识符(hive_split.go)。
 	// Spanner 同理:GoogleSQL 的三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)。
-	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) {
+	// BigQuery 同理,脚本里的控制结构剥开,EXECUTE IMMEDIATE 的字符串展开(bigquery_split.go)。
+	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) || isBigQuery(engine) {
 		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
@@ -1116,7 +1117,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
 	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
-		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql)) || (isHive(engine) && hiveWritesFile(sql))) {
+		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql)) || (isHive(engine) && hiveWritesFile(sql)) || (isBigQuery(engine) && bqWritesFile(sql))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
@@ -1270,6 +1271,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := HiveHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleHiveHighRisk, "op", op)
+		}
+	}
+	// BigQuery 上越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置):至少高危审批
+	if isBigQuery(engine) && ref == nil && lvl != model.RiskHigh {
+		if op := BigQueryHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleBigQueryHighRisk, "op", op)
 		}
 	}
 	// Spanner 上越出这次查询的操作(库外的模型调用、推进序列、停别人的查询):至少高危审批

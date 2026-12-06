@@ -83,6 +83,9 @@ func SQLLiteral(engine string, c Cell) string {
 	if fam == familySpanner {
 		return spLiteral(c)
 	}
+	if fam == familyBigQuery {
+		return bqLiteral(c)
+	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
 		switch c.Kind {
@@ -207,7 +210,7 @@ func quoteIdentPart(fam, p string) string {
 	if fam == familyClickHouse {
 		return chQuoteIdent(p)
 	}
-	if fam == familySpanner {
+	if fam == familySpanner || fam == familyBigQuery {
 		return spQuoteIdent(p) // 反引号,里面反斜杠转义
 	}
 	if fam == familyMySQL || fam == familyHive {
