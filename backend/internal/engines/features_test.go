@@ -43,6 +43,19 @@ func TestFeatures_ClickHouse(t *testing.T) {
 	}
 }
 
+func TestFeatures_Snowflake(t *testing.T) {
+	e, _ := ByID(Snowflake)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("snowflake supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+	if !e.Drivable() || !e.Offered() {
+		t.Error("snowflake should be drivable and offered")
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {
@@ -63,7 +76,7 @@ func TestFeatures_Declared(t *testing.T) {
 		t.Error("an unrecognised engine supports nothing")
 	}
 	// 经 Runner 接入的引擎起点只有执行、取消、审核(ADR 0027 / 0028)。
-	for _, id := range []string{Snowflake, BigQuery, DynamoDB, Databricks} {
+	for _, id := range []string{BigQuery, DynamoDB, Databricks} {
 		e, _ := ByID(id)
 		if !e.Supports(FeatExec) || !e.Supports(FeatCancel) || e.Supports(FeatBrowse) || e.Supports(FeatExport) || e.Supports(FeatReadOnly) {
 			t.Errorf("%s: %v", id, e.Features)

@@ -769,6 +769,59 @@ export const catalogue = {
       ]
     },
     {
+      "id": "snowflake",
+      "label": "Snowflake",
+      "family": "snowflake",
+      "defaultPort": 0,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "account",
+          "store": "option",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "warehouse",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "role",
+          "store": "option",
+          "kind": "text"
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -857,54 +910,6 @@ export const catalogue = {
         }
       ],
       "features": []
-    },
-    {
-      "id": "snowflake",
-      "label": "Snowflake",
-      "family": "",
-      "defaultPort": 0,
-      "offered": false,
-      "credential": "username",
-      "fields": [
-        {
-          "key": "account",
-          "store": "option",
-          "kind": "text",
-          "required": true,
-          "locates": true
-        },
-        {
-          "key": "username",
-          "store": "column",
-          "kind": "text",
-          "required": true
-        },
-        {
-          "key": "password",
-          "store": "column",
-          "kind": "password"
-        },
-        {
-          "key": "warehouse",
-          "store": "option",
-          "kind": "text"
-        },
-        {
-          "key": "role",
-          "store": "option",
-          "kind": "text"
-        },
-        {
-          "key": "database",
-          "store": "column",
-          "kind": "text"
-        }
-      ],
-      "features": [
-        "exec",
-        "cancel",
-        "review"
-      ]
     },
     {
       "id": "bigquery",
@@ -1155,6 +1160,10 @@ export const catalogue = {
       "id": "clickhouse"
     },
     {
+      "label": "Snowflake (AWS us-east-1)",
+      "id": "snowflake"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -1275,20 +1284,20 @@ export const catalogue = {
       "id": "clickhouse"
     },
     {
-      "label": "polardb-postgres",
-      "id": "polardb-postgres"
-    },
-    {
-      "label": "mongodb",
-      "id": "mongodb"
-    },
-    {
       "label": "snowflake",
       "id": "snowflake"
     },
     {
       "label": "Snowflake",
       "id": "snowflake"
+    },
+    {
+      "label": "polardb-postgres",
+      "id": "polardb-postgres"
+    },
+    {
+      "label": "mongodb",
+      "id": "mongodb"
     },
     {
       "label": "bigquery",

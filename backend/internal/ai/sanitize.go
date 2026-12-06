@@ -27,8 +27,10 @@ func Sanitize(engine, sql string) string {
 		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
 	// ClickHouse:'…' 里反斜杠是转义符,`# ` 是注释,$tag$…$tag$ 是字符串
 	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse
+	// Snowflake:'…' 里反斜杠是转义符,// 是注释,$$…$$ 是字符串(由下面 PG 的 $tag$ 分支处理)
+	sfish := engines.FamilyOf(engine) == engines.FamilySnowflake
 	hashComment := mysqlish || chish
-	backslash := mysqlish || chish
+	backslash := mysqlish || chish || sfish
 
 	r := []rune(sql)
 	n := len(r)
@@ -61,6 +63,11 @@ func Sanitize(engine, sql string) string {
 		switch {
 		// 注释
 		case c == '-' && i+1 < n && r[i+1] == '-':
+			for i < n && r[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+		case c == '/' && sfish && i+1 < n && r[i+1] == '/':
 			for i < n && r[i] != '\n' {
 				i++
 			}

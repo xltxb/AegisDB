@@ -412,8 +412,9 @@ cd frontend && npm run test:e2e
 - `AEGISDB_TEST_STORE_PG`（libpq `key=value` 串，不含 dbname）可指向一台可随意使用的 PostgreSQL，此时不再启动临时实例；
   测试只在其上创建并删除自己的 `aegis_t_*` 库。
 - 其余需要真实外部数据库的用例仍默认跳过，设置 `AEGISDB_TEST_MYSQL`、`AEGISDB_TEST_PG`、
-  `AEGISDB_TEST_ORACLE`、`AEGISDB_TEST_OCEANBASE`、`AEGISDB_TEST_STARROCKS`、`AEGISDB_TEST_DORIS`、`AEGISDB_TEST_COCKROACH`、`AEGISDB_TEST_REDSHIFT`、`AEGISDB_TEST_MSSQL`、`AEGISDB_TEST_CLICKHOUSE`、`AEGISDB_OSC_TEST_DSN` 等变量后启用
-  （OceanBase、StarRocks、Doris、SQL Server、ClickHouse 的本地容器见 `backend/internal/gateway/` 下对应 `*_test.go` 的文件头）。
+  `AEGISDB_TEST_ORACLE`、`AEGISDB_TEST_OCEANBASE`、`AEGISDB_TEST_STARROCKS`、`AEGISDB_TEST_DORIS`、`AEGISDB_TEST_COCKROACH`、`AEGISDB_TEST_REDSHIFT`、`AEGISDB_TEST_MSSQL`、`AEGISDB_TEST_CLICKHOUSE`、`AEGISDB_TEST_SNOWFLAKE`、`AEGISDB_OSC_TEST_DSN` 等变量后启用
+  （OceanBase、StarRocks、Doris、SQL Server、ClickHouse 的本地容器见 `backend/internal/gateway/` 下对应 `*_test.go` 的文件头；
+  Snowflake 没有账号时可用本地模拟服务 fakesnow，另设 `AEGISDB_TEST_SNOWFLAKE_URL`，见 `snowflake_test.go` 的文件头）。
 
 ### 开发约定
 

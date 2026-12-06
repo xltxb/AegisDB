@@ -37,7 +37,8 @@ func TestResolve(t *testing.T) {
 		{"", "", FamilyNone, ReviewGeneric},
 		{"  ", "", FamilyNone, ReviewGeneric},
 		{"Redis 7", "", FamilyNone, ReviewGeneric},
-		{"Snowflake", Snowflake, FamilyNone, ReviewGeneric},
+		{"Snowflake", Snowflake, FamilySnowflake, ReviewGeneric},
+		{"Snowflake (AWS us-east-1)", Snowflake, FamilySnowflake, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
@@ -88,6 +89,9 @@ func legacyFamily(engine string) Family {
 	case strings.Contains(e, "clickhouse"):
 		// 有意的变化:ClickHouse 接入前认不出;标签里同时有 mysql / postgres 时也是 ClickHouse(#243)
 		return FamilyClickHouse
+	case strings.Contains(e, "snowflake"):
+		// 有意的变化:Snowflake 接入前没有家族(#245)
+		return FamilySnowflake
 	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
 		return FamilyPostgres
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),
@@ -152,7 +156,7 @@ var resolveSamples = []string{
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
 	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB", "CockroachDB 25.2 (PostgreSQL 协议)", "Redshift Serverless (PostgreSQL 8.0.2)",
 	"Microsoft SQL Server 2022", "Azure SQL Database", "MySQL Server", "PostgreSQL Server",
-	"ClickHouse Cloud", "ClickHouse (MySQL 兼容端口)",
+	"ClickHouse Cloud", "ClickHouse (MySQL 兼容端口)", "Snowflake (AWS us-east-1)",
 }
 
 type catalogueEntry struct {
@@ -309,16 +313,16 @@ func checkFields(t *testing.T, e Engine) {
 }
 
 func TestMarkDrivableForTest(t *testing.T) {
-	if Resolve("Snowflake").Drivable() {
-		t.Fatal("Snowflake drivable before marking")
+	if Resolve("BigQuery").Drivable() {
+		t.Fatal("BigQuery drivable before marking")
 	}
 	t.Run("marked", func(t *testing.T) {
-		MarkDrivableForTest(t, Snowflake)
-		if e := Resolve("Snowflake"); !e.Drivable() || !e.Offered() {
+		MarkDrivableForTest(t, BigQuery)
+		if e := Resolve("BigQuery"); !e.Drivable() || !e.Offered() {
 			t.Fatal("not drivable while marked")
 		}
 	})
-	if Resolve("Snowflake").Drivable() {
+	if Resolve("BigQuery").Drivable() {
 		t.Fatal("still drivable after the test ended")
 	}
 }

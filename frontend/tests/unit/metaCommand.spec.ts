@@ -247,3 +247,17 @@ test('ClickHouse 的 \\ 命令翻成 system 目录查询', () => {
   expect(translateMetaSql("\\d o'rd`ers", 'ClickHouse')!.sql).toBe('DESCRIBE TABLE `orders`')
   expect(translateDescribe('desc orders', 'ClickHouse')).toBeNull()
 })
+
+// Snowflake(#245):\ 命令翻成 SHOW;DESC 要跟对象类型,desc t 翻成 DESCRIBE TABLE
+test('Snowflake 的 \\ 命令翻成 SHOW', () => {
+  for (const cmd of ['\\l', '\\dn', '\\dt', '\\dv', '\\df', '\\du', '\\dg', '\\conninfo', '\\d']) {
+    expect(translateMetaSql(cmd, 'Snowflake'), cmd).not.toBeNull()
+  }
+  expect(translateMetaSql('\\dt', 'Snowflake')!.sql).toBe('SHOW TABLES')
+  expect(translateMetaSql('\\d db.aegis.orders', 'Snowflake')!.sql).toBe('DESCRIBE TABLE db.aegis.orders')
+  // 名字里的引号与分号去掉,拼不出第二条语句
+  expect(translateMetaSql("\\d o'rd\"ers;drop", 'Snowflake')!.sql).toBe('DESCRIBE TABLE ordersdrop')
+  expect(translateDescribe('desc orders', 'Snowflake')!.sql).toBe('DESCRIBE TABLE orders')
+  // 已经写了对象类型的 DESC 是合法语法,原样交给服务端
+  expect(translateDescribe('desc table orders', 'Snowflake')).toBeNull()
+})

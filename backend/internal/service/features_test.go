@@ -12,6 +12,7 @@ import (
 
 func TestPrecheck_EngineWithoutPrecheckIsNotChecked(t *testing.T) {
 	engines.MarkDrivableForTest(t, engines.Snowflake)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec)
 	conn := &model.Connection{Engine: "Snowflake", Username: "GW"}
 	res := (&Services{}).precheckRelease(conn, []string{"ALTER TABLE t ADD c INT"})
 	if len(res.Issues) != 1 || res.Issues[0].Kind != PrecheckSkipped || res.Issues[0].Ref.Code != model.PreEngineUnsupported {

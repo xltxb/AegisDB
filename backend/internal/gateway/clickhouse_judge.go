@@ -273,10 +273,16 @@ func chEffectful(stmt string) string {
 	return ""
 }
 
-// EffectfulCallFor 是带引擎的 EffectfulCall:ClickHouse 另外认库外表函数。
+// EffectfulCallFor 是带引擎的 EffectfulCall:ClickHouse 另外认库外表函数,Snowflake 另外认
+// SYSTEM$ 函数与序列的 .NEXTVAL。
 func EffectfulCallFor(engine, sql string) string {
 	if isClickHouse(engine) {
 		if fn := chEffectful(sql); fn != "" {
+			return fn
+		}
+	}
+	if isSnowflake(engine) {
+		if fn := sfEffectful(sql); fn != "" {
 			return fn
 		}
 	}

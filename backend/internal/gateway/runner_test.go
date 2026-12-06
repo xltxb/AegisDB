@@ -74,10 +74,12 @@ func (f *fakeRunner) lastOpts() RunOptions {
 	return f.opts[len(f.opts)-1]
 }
 
-// withFakeRunner 把 Snowflake 当成一个经 Runner 执行的引擎,返回一个配好凭据的连接。
+// withFakeRunner 把 Snowflake 当成一个经 Runner 执行、矩阵只声明执行 / 取消 / 审核的引擎(假 Runner 挂上去,
+// 盖过它真的驱动与声明),返回一个配好凭据的连接。
 func withFakeRunner(t *testing.T, f *fakeRunner) (*model.Connection, *atomic.Int32) {
 	t.Helper()
 	engines.MarkDrivableForTest(t, engines.Snowflake)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec, engines.FeatCancel, engines.FeatReview)
 	made := &atomic.Int32{}
 	RegisterRunnerForTest(t, engines.Snowflake, func(*model.Connection) (Runner, error) {
 		made.Add(1)

@@ -30,9 +30,9 @@ export interface TermCompletionSource extends CompletionSource {
   invalidate(): void
 }
 
-// SQL Server 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo
-const isPg = (e: string) => engineFamily(e) === 'postgres' || engineFamily(e) === 'mssql'
-const defaultSchema = (e: string) => (engineFamily(e) === 'mssql' ? 'dbo' : 'public')
+// SQL Server、Snowflake 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo / PUBLIC
+const isPg = (e: string) => ['postgres', 'mssql', 'snowflake'].includes(engineFamily(e))
+const defaultSchema = (e: string) => ({ mssql: 'dbo', snowflake: 'PUBLIC' } as Record<string, string>)[engineFamily(e)] ?? 'public'
 const isMySQL = (e: string) => engineFamily(e) === 'mysql'
 
 const names = (xs: { name: string }[] | undefined) => (xs || []).map((t) => t.name)

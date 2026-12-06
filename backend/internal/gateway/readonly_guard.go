@@ -15,6 +15,7 @@ package gateway
 //   - SQL Server:没有会话级只读;查当前库里有没有能带出副作用的函数(mssql.go)。
 //   - ClickHouse:每条语句带 readonly = 1,服务器拒绝写、改设置与表函数;另查实例上有没有可执行的
 //     自定义函数与字典(clickhouse.go)。
+//   - Snowflake:没有会话级只读;查账号下有没有外部函数、带外部访问集成的函数(snowflake.go)。
 //   - Oracle:普通函数在查询里本来就做不了 DML(ORA-14551);剩下的自治事务函数与 UTL_HTTP 这类
 //     库外副作用,下发前查一遍依赖(oracleHiddenEffect)。
 //
@@ -158,6 +159,16 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 	case fam == familyClickHouse:
 		// 语句本身带 readonly = 1(clickhouse.go 的 chCtx);它管不到的是服务器上的可执行函数与可执行字典
 		ref, err := chHiddenEffect(ctx, runner)
+		if err != nil {
+			return runner, noop, err
+		}
+		if ref != nil {
+			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
+		}
+		return runner, noop, nil
+	case fam == familySnowflake:
+		// 没有会话级只读;账号下没有外部函数、能联网的函数,读就真的只是读(snowflake.go)
+		ref, err := sfHiddenEffect(ctx, runner)
 		if err != nil {
 			return runner, noop, err
 		}

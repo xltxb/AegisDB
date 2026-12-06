@@ -52,6 +52,15 @@ test('ClickHouse is drivable', () => {
   }
 })
 
+// Snowflake 接入之后可以驱动(#245),下拉里有它
+test('Snowflake is drivable', () => {
+  for (const e of ['snowflake', 'Snowflake', 'Snowflake (AWS us-east-1)']) {
+    expect(engineFamily(e), e).toBe('snowflake')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'snowflake')).toBe(true)
+})
+
 // A stored connection may carry any historical label; grouping and driver choice
 // must still work for those.
 test('free-text labels are recognised, not just canonical ids', () => {
@@ -89,7 +98,7 @@ test('resolveEngine resolves every backend sample the way the backend does', () 
 
 // 目录里有、但还没有驱动的引擎(ADR 0026):字段定义在,下拉里没有。
 test('catalogued engines without a driver are not offered', () => {
-  for (const id of ['snowflake', 'bigquery', 'dynamodb', 'databricks', 'mongodb']) {
+  for (const id of ['bigquery', 'dynamodb', 'databricks', 'mongodb']) {
     expect(CATALOGUE.some((e) => e.id === id), id).toBe(true)
     expect(ENGINES.some((e) => e.id === id), id).toBe(false)
     expect(isDrivable(id), id).toBe(false)
@@ -127,11 +136,13 @@ test('the feature matrix hides what an engine cannot do', () => {
   expect(engineSupports('MySQL', 'osc')).toBe(true)
   expect(engineSupports('TiDB', 'osc')).toBe(false)
   expect(engineSupports('PostgreSQL', 'osc')).toBe(false)
-  for (const f of ['browse', 'export', 'bizQuery', 'schemaDiff', 'execWindow', 'readOnly'] as const) {
+  // Snowflake 逐项声明(#245):库表树、导出、只读有;业务查询、结构对比、执行窗口没有
+  for (const f of ['bizQuery', 'schemaDiff', 'execWindow', 'osc'] as const) {
     expect(engineSupports('Snowflake', f), f).toBe(false)
   }
-  expect(engineSupports('Snowflake', 'exec')).toBe(true)
-  expect(engineSupports('Snowflake', 'cancel')).toBe(true)
+  for (const f of ['exec', 'cancel', 'browse', 'explain', 'export', 'readOnly'] as const) {
+    expect(engineSupports('Snowflake', f), f).toBe(true)
+  }
   expect(engineSupports('ClickHouse', 'export')).toBe(true)
   expect(engineSupports('', 'browse')).toBe(true)
 })

@@ -2,7 +2,7 @@ package bootstrap
 
 // 没有 database/sql 驱动的引擎经 Runner 接入执行层(#224,ADR 0027)。
 //
-// 一个假的非 SQL Runner 挂在 Snowflake 上(它还没有真驱动),走完整的 HTTP 路径:判定 → 执行 →
+// 一个假的非 SQL Runner 挂在 Snowflake 上(盖过它的真驱动),走完整的 HTTP 路径:判定 → 执行 →
 // 打码 → 审计;只读用户在没有只读手段的 Runner 上被拒。取消与超时在 gateway 的 runner_test.go。
 
 import (

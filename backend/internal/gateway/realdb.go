@@ -54,6 +54,7 @@ const (
 	familyMongo      = string(engines.FamilyMongo)
 	familyMSSQL      = string(engines.FamilyMSSQL)
 	familyClickHouse = string(engines.FamilyClickHouse)
+	familySnowflake  = string(engines.FamilySnowflake)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -198,6 +199,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return "clickhouse", chDSN(conn, pw), HasCredentials(conn)
+	case familySnowflake:
+		dsn, ok := sfDSN(conn, pw)
+		if !ok {
+			return "", "", false
+		}
+		return "snowflake", dsn, HasCredentials(conn)
 	}
 	return "", "", false
 }
@@ -465,6 +472,7 @@ func RealRun(ctx context.Context, conn *model.Connection, query string, timeout 
 		}
 		defer release()
 		db = pooled
+		ctx = withSharedPool(ctx)
 	}
 	if timeout <= 0 {
 		timeout = 30 * time.Second
@@ -667,6 +675,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	// ClickHouse:只有返回行的走 Query,带 query_id 以便取消(clickhouse.go)
 	if isClickHouse(conn.Engine) {
 		return chRun(ctx, runner, conn, query)
+	}
+	// Snowflake:一次一条,请求上限定一条语句;改会话的语句不把连接还回共享池(snowflake.go)
+	if isSnowflake(conn.Engine) {
+		return sfRun(ctx, runner, query)
 	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
@@ -972,6 +984,9 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 			defer stop()
 			qctx = c
 		}
+		if isSnowflake(conn.Engine) {
+			qctx = sfCtx(ctx) // 一次只许一条语句(snowflake.go)
+		}
 		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
 			return err
@@ -1004,7 +1019,11 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 		var typeNames []string
 		if cts, cerr := rows.ColumnTypes(); cerr == nil {
 			for _, ct := range cts {
-				typeNames = append(typeNames, strings.ToUpper(ct.DatabaseTypeName()))
+				tn := strings.ToUpper(ct.DatabaseTypeName())
+				if isSnowflake(conn.Engine) {
+					tn = sfTypeTag + tn // FIXED、VARIANT 这些类型名只有 Snowflake 有(snowflake.go)
+				}
+				typeNames = append(typeNames, tn)
 			}
 		}
 		rec := make([]string, len(cols))
@@ -1079,6 +1098,11 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		}
 		return runAsyncViaRunner(conn, query, timeout, readOnly)
 	}
+	if isSnowflake(conn.Engine) {
+		if err := sfRefuse(query); err != nil {
+			return 0, err
+		}
+	}
 	drv, dsn, ok := engineDriver(conn)
 	if !ok {
 		return 0, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
@@ -1143,6 +1167,9 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		defer stop()
 		ectx = c
 	}
+	if isSnowflake(conn.Engine) {
+		ectx = sfCtx(ctx)
+	}
 	res, err := sc.ExecContext(ectx, query)
 	if readOnly {
 		err = explainReadOnly(err)
@@ -1174,6 +1201,9 @@ func cellString(v any) string {
 // 16 个字节(前三段小端),按 SQL Server 自己显示的样子写。
 func typedCellString(v any, typeName string) string {
 	v = chDeref(v) // ClickHouse 的 Nullable 列交来的是指针
+	if s, ok := sfCellString(v, typeName); ok {
+		return s
+	}
 	if s, ok := chCellString(v, typeName); ok {
 		return s
 	}
@@ -1189,6 +1219,9 @@ func typedCellString(v any, typeName string) string {
 // name — the MySQL driver hands numbers over as []byte. A wrong guess toward
 // "number" is caught later: SQLLiteral quotes anything that does not parse as one.
 func cellKind(v any, typeName string) CellKind {
+	if k, ok := sfCellKind(typeName); ok {
+		return k
+	}
 	v = chDeref(v)
 	switch v.(type) {
 	case time.Time:

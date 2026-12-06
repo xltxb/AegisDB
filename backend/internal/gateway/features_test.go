@@ -23,13 +23,14 @@ func TestRequireFeature(t *testing.T) {
 		t.Error("postgres has no online schema change")
 	}
 	// 矩阵只管网关能驱动的引擎:没填引擎的老连接、驱动不了的引擎照原来的路走
-	for _, c := range []*model.Connection{nil, {Engine: ""}, {Engine: "ClickHouse"}, {Engine: "Snowflake"}} {
+	for _, c := range []*model.Connection{nil, {Engine: ""}, {Engine: "ClickHouse"}, {Engine: "BigQuery"}} {
 		if err := RequireFeature(c, engines.FeatExport); err != nil {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
 
 	engines.MarkDrivableForTest(t, engines.Snowflake)
+	engines.SetFeaturesForTest(t, engines.Snowflake, engines.FeatExec)
 	err := RequireFeature(&model.Connection{Engine: "Snowflake"}, engines.FeatExport)
 	var fe *FeatureError
 	if !errors.As(err, &fe) || fe.Feature != engines.FeatExport || fe.RespCode() != resp.CodeEngineUnsupported {

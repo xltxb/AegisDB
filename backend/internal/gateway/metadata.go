@@ -92,6 +92,8 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 		return realMetadataMSSQL(ctx, db) // 只探查连接上的库(mssql.go)
 	case familyClickHouse:
 		return realMetadataCH(ctx, db)
+	case familySnowflake:
+		return realMetadataSF(ctx, db) // 只探查连接上的库(snowflake.go)
 	}
 	return nil, nil, apimsg.Errorf("引擎 %q 暂不支持元数据探查", conn.Engine)
 }

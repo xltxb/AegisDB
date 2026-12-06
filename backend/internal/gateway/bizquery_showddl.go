@@ -100,6 +100,8 @@ func defaultTableScope(ctx context.Context, conn *model.Connection, name string)
 		return oracleCurrentSchema(ctx, conn)
 	case familyMSSQL:
 		return mssqlDefaultSchema(ctx, conn)
+	case familySnowflake:
+		return sfDefaultSchema(ctx, conn)
 	}
 	return "", nil
 }

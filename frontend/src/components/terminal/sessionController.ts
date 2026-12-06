@@ -151,8 +151,9 @@ export function createSession(initial: SessionProps) {
     const isMS = engineFamily(engine) === 'mssql'
     if (isPG || isOra || isMS) m.push('\\du', '\\ds')
     const isCH = engineFamily(engine) === 'clickhouse'
-    if (isCH) m.push('\\du', '\\dg')
-    if (isPG || isMS || isCH) m.push('\\df')
+    const isSF = engineFamily(engine) === 'snowflake'
+    if (isCH || isSF) m.push('\\du', '\\dg')
+    if (isPG || isMS || isCH || isSF) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }

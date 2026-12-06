@@ -57,8 +57,9 @@ func exportSQLReadOnly(sql string, engine ...string) bool {
 	if gateway.IsMSSQL(eng) && (!gateway.ReadOnlyStatements(eng, stmts[0]) || gateway.ExportReadSideEffect(eng, stmts[0]) != nil) {
 		return false
 	}
-	// ClickHouse:按它自己的词法(嵌套注释、heredoc、反斜杠转义)只能是一条读;写文件的表函数另看
-	if gateway.IsClickHouse(eng) && (!gateway.SingleStatement(eng, sql) || !gateway.ReadOnlyStatements(eng, sql) ||
+	// ClickHouse / Snowflake:按它们自己的词法(嵌套注释、heredoc、$$ 字符串、// 注释、反斜杠转义)只能是
+	// 一条读;写文件的表函数、有副作用的 SYSTEM$ 函数另看
+	if (gateway.IsClickHouse(eng) || gateway.IsSnowflake(eng)) && (!gateway.SingleStatement(eng, sql) || !gateway.ReadOnlyStatements(eng, sql) ||
 		gateway.ExportReadSideEffect(eng, sql) != nil) {
 		return false
 	}
