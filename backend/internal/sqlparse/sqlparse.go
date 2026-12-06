@@ -170,7 +170,7 @@ func kindOf(verb string) Kind {
 		return KindDelete
 	case "MERGE":
 		return KindMerge
-	case "CREATE", "ALTER", "DROP", "RENAME", "TRUNCATE", "FLASHBACK", "PURGE":
+	case "CREATE", "ALTER", "DROP", "RENAME", "TRUNCATE", "FLASHBACK", "PURGE", "RECOVER":
 		return KindDDL
 	case "GRANT", "REVOKE":
 		return KindDCL

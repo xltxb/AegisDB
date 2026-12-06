@@ -7,8 +7,10 @@ import (
 
 // 功能矩阵(ADR 0028)。现有引擎的能力一项不少:矩阵是把各功能里散着的判断收拢,不是收紧。
 func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
+	// 能驱动的 SQL 引擎:矩阵之前就有的,以及之后接入、功能与它们一样的。
+	existing := []string{MySQL, PolarDB, Aurora, TiDB, MariaDB, OceanBase, StarRocks, Postgres, DWS, Oracle, PolarDBPG}
 	for _, e := range All() {
-		if e.Family == FamilyNone || e.Family == FamilyMongo {
+		if !slices.Contains(existing, e.ID) {
 			continue
 		}
 		for _, f := range AllFeatures {

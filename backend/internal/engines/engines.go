@@ -59,6 +59,9 @@ const (
 	// OceanBase in MySQL mode. Its Oracle mode speaks a protocol neither the
 	// MySQL nor the Oracle driver can, so a label naming it resolves to nothing.
 	OceanBase = "oceanbase"
+	// StarRocks speaks the MySQL protocol on its FE port but has no transactions:
+	// a read-only session or transaction is not enforced (see gateway/starrocks_udf.go).
+	StarRocks = "starrocks"
 	Postgres  = "postgres"
 	PolarDBPG = "polardb-postgres"
 	DWS       = "dws"
@@ -215,6 +218,9 @@ var catalogue = []Engine{
 	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlFeatures},
 	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlFeatures},
 	{ID: OceanBase, Label: "OceanBase", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 2881, Features: sqlFeatures},
+	// StarRocks:审核用通用方言 —— MySQL 方言的建议(ENGINE=InnoDB、utf8mb4)在它上面是错的。
+	// 没有事务,只读执行靠"实例上没有自定义函数"保证(gateway/starrocks_udf.go,ADR 0030)。
+	{ID: StarRocks, Label: "StarRocks", Family: FamilyMySQL, Review: ReviewGeneric, DefaultPort: 9030, Features: sqlFeatures},
 	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
 	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
@@ -323,6 +329,8 @@ func Resolve(label string) Engine {
 		return pick(TiDB)
 	case has("mariadb"):
 		return pick(MariaDB)
+	case has("starrocks"):
+		return pick(StarRocks)
 	case has("aurora"):
 		return pick(Aurora)
 	case has("polardb"):

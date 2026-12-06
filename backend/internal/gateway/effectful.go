@@ -34,6 +34,8 @@ var effectfulFuncs = []string{
 	"query_to_xml", "query_to_xml_and_xmlschema", "cursor_to_xml",
 	// MySQL
 	"load_file", "sys_exec", "sys_eval",
+	// StarRocks 的表函数 FILES('path'='file:///etc/passwd' …):读 BE 本机或对象存储上的文件(实测 3.3)
+	"files",
 	// SQL Server
 	"openrowset", "opendatasource", "openquery", "xp_cmdshell",
 }
@@ -47,6 +49,21 @@ var effectfulPackages = []string{
 var effectfulFuncRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])(` +
 	strings.Join(effectfulFuncs, "|") + `)\s*\(|(?:^|[^\pL\pN_$#])(` +
 	strings.Join(effectfulPackages, "|") + `)\s*\.`)
+
+// filesFuncRe:FILES 后面紧跟引号的参数才是 StarRocks 的表函数 —— MySQL 上 INSERT INTO files (id)
+// 是一张叫 files 的表。
+var filesFuncRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])files\s*\(\s*['"]`)
+
+// FilesTableFunc 报告语句是否调用了 StarRocks 的 FILES(…) 表函数(读写库外的文件)。
+// 标识符引号去掉(`files`(…) 照样算),字面量的内容抹掉、引号留着;每种读法都看。
+func FilesTableFunc(sql string) bool {
+	for _, r := range judgeReadings(sql) {
+		if filesFuncRe.MatchString(blankQuoted(strings.ReplaceAll(StripComments(r), "`", " "))) {
+			return true
+		}
+	}
+	return false
+}
 
 // EffectfulCall returns the name of a side-effecting built-in the statement calls
 // ("" when none). String literals are blanked first — 'pg_terminate_backend(1)'

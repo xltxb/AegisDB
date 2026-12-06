@@ -316,7 +316,8 @@ func mysqlSnapshot(ctx context.Context, db *sql.DB, schema string, b *snapBuilde
 	}
 	err := queryEach(ctx, db, `SELECT table_name, index_name, non_unique, column_name, expression FROM information_schema.statistics
 		WHERE table_schema = ? ORDER BY table_name, index_name, seq_in_index`, args, scanIndex)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "unknown column") {
+	if m := strings.ToLower(fmt.Sprint(err)); err != nil && (strings.Contains(m, "unknown column") ||
+		strings.Contains(m, "'expression' cannot be resolved")) { // 后者是 StarRocks 的说法
 		// 没有 expression 列的版本也没有函数索引,取列名就够了
 		return queryEach(ctx, db, `SELECT table_name, index_name, non_unique, column_name, NULL FROM information_schema.statistics
 			WHERE table_schema = ? ORDER BY table_name, index_name, seq_in_index`, args, scanIndex)
