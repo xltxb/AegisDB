@@ -105,6 +105,9 @@ test('不是客户端命令的,一律不接', () => {
   expect(parseClientCommand('delimiter', MY)).toBeNull()
   expect(parseClientCommand('pager less', 'PostgreSQL 16')).toBeNull() // 只对 MySQL 系
   expect(parseClientCommand('pager less', 'Oracle 19c')).toBeNull()
+  // 引擎族由 lib/engines 认:PolarDB(PostgreSQL 版)不是 MySQL 系,只写 aurora 的是
+  expect(parseClientCommand('pager less', 'PolarDB for PostgreSQL')).toBeNull()
+  expect(parseClientCommand('pager less', 'aurora')).not.toBeNull()
 })
 
 test('tee 的文件名只留名字本身', () => {

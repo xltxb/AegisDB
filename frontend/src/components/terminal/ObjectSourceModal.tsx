@@ -11,6 +11,7 @@ import { useI18n } from '@/hooks/useI18n'
 import { useStateRef } from '@/hooks/useStateRef'
 import type { Connection } from '@/types'
 import './DbTree.scoped.css'
+import { engineFamily } from '@/lib/engines'
 
 export interface ObjectSourceHandle {
   open: (cid: number, scope: string, type: string, name: string, database?: string) => Promise<void>
@@ -73,7 +74,7 @@ export default function ObjectSourceModal({ connections, onCompiled, ref }: Prop
   const [cmpMfa, setCmpMfa] = useState(false)
   const [cmpCode, setCmpCode, cmpCodeRef] = useStateRef('')
   const srcConn = connections.find((x) => x.id === src.cid) || null
-  const isOracleSrc = !!srcConn && /oracle/i.test(srcConn.engine)
+  const isOracleSrc = !!srcConn && engineFamily(srcConn.engine) === 'oracle'
   const canCompile = isOracleSrc && COMPILABLE.includes(src.type)
 
   // 连续问号 = 库里存的就是问号,不是这一页显示坏了。

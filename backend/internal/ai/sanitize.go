@@ -3,6 +3,8 @@ package ai
 import (
 	"strings"
 	"unicode"
+
+	"aegisdb/internal/engines"
 )
 
 // Sanitize 是发给模型之前必过的一道:把 SQL 里可能是业务数据的东西抹掉,只留结构。
@@ -19,8 +21,10 @@ import (
 // 抹不干净的边角(例如引擎的非标准字面量写法)宁可多抹:输出只给模型看,不会被执行。
 func Sanitize(engine, sql string) string {
 	e := strings.ToLower(engine)
-	mysqlish := strings.Contains(e, "mysql") || strings.Contains(e, "tidb") || strings.Contains(e, "mariadb") ||
-		strings.Contains(e, "polardb") || strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
+	// OceanBase / Doris / StarRocks speak MySQL's lexical rules too but are not in the engine
+	// catalogue yet; a label naming them is still read the MySQL way.
+	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL ||
+		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
 	hashComment := mysqlish
 	backslash := mysqlish
 

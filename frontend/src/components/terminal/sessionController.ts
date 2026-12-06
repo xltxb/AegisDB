@@ -42,6 +42,7 @@ import { highlightSqlAnsi } from '@/lib/sqlHighlight'
 import { complete } from '@/lib/sqlComplete'
 import { makeCompletionSource, isSchemaChange } from '@/lib/termCompletion'
 import type { Connection, Member, ScriptProgress, ScriptScanResp, ScriptUpload, TerminalSnippet } from '@/types'
+import { engineFamily } from '@/lib/engines'
 
 // One fully-isolated terminal session bound to a single connection. Each tab
 // mounts its own instance → its own xterm, readline history, websocket, and
@@ -118,7 +119,7 @@ export function createSession(initial: SessionProps) {
     // Oracle 的"数据库"字段是服务名 / SID,不是 schema:不把它当成一个可选的库,也不当默认值
     // (否则每条语句都会去 ALTER SESSION SET CURRENT_SCHEMA = 服务名)。不选 schema 就在登录用户
     // 自己的 schema 里执行,和 SQL*Plus 一样。
-    const oracle = /oracle/i.test(props.conn.engine)
+    const oracle = engineFamily(props.conn.engine) === 'oracle'
     if (!oracle && props.conn.database && !names.includes(props.conn.database)) names.unshift(props.conn.database)
     dbOptions.value = names
     if (oracle) {
@@ -140,14 +141,14 @@ export function createSession(initial: SessionProps) {
   })
   // 与 \? 列出的元命令一致(见 printMetaHelp),补全出来的都是能用的。
   function completionMetas(engine: string): string[] {
-    const isPG = /postgre|dws|gauss/i.test(engine)
-    const isOra = /oracle/i.test(engine)
+    const isPG = engineFamily(engine) === 'postgres'
+    const isOra = engineFamily(engine) === 'oracle'
     const m = ['\\?', '\\conns', '\\c', '\\clear', '\\l', '\\dt', '\\dv', '\\dn', '\\di', '\\d', '\\x', '\\conninfo']
     if (isPG || isOra) m.push('\\du', '\\ds')
     if (isPG) m.push('\\df')
     return m
   }
-  function isMySQL(engine: string) { return /mysql|mariadb|tidb|polardb/i.test(engine) }
+  function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }
 
   // ---- xterm + readline + resilient websocket ----
   let termEl: HTMLElement | undefined
@@ -874,8 +875,8 @@ export function createSession(initial: SessionProps) {
   // so they dodge the i18n message escaping; only the descriptions are translated.
   function printMetaHelp() {
     const engine = props.conn.engine
-    const isPG = /postgre|dws|gauss/i.test(engine)
-    const isOra = /oracle/i.test(engine)
+    const isPG = engineFamily(engine) === 'postgres'
+    const isOra = engineFamily(engine) === 'oracle'
     const pad = (s: string) => (s + '            ').slice(0, 12)
     const line = (token: string, descKey: string) => '  ' + c(ANSI.cyan, pad(token)) + c(ANSI.gray, t(descKey as any))
     const lines = [c(ANSI.bold, t('termMetaTitle'))]
@@ -988,7 +989,7 @@ export function createSession(initial: SessionProps) {
   let pendingStart: Extract<SqlPlusCommand, { kind: 'start' }> | null = null
   let startFileRef: HTMLInputElement | undefined
 
-  const isOracleConn = () => /oracle/i.test(props.conn.engine)
+  const isOracleConn = () => engineFamily(props.conn.engine) === 'oracle'
 
   // SPOOL 文件 / SPOOL OFF:与 mysql 客户端的 tee / notee 同一套(浏览器里没有真文件,关掉时下载)
   function spoolCommand(arg: string) {

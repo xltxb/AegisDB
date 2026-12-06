@@ -1,11 +1,17 @@
 // engines — the database types the console offers, and the wire protocol each
 // one speaks.
 //
-// This mirrors the backend's engineFamily (internal/gateway/realdb.go). Keeping
-// the two in step matters: the console must never offer an engine the gateway
-// cannot execute against, because such a connection saves without complaint and
-// then behaves as a SIMULATED one — the operator believes an instance is
-// attached when nothing is.
+// This mirrors the backend's engine catalogue (backend/internal/engines): the
+// offered entries, their ids, labels, families and order, and the way a stored
+// label resolves to a family. The backend test TestFrontendCatalogueMatches reads
+// this file and fails when ENGINES drifts. Keeping the two in step matters: the
+// console must never offer an engine the gateway cannot execute against, because
+// such a connection saves without complaint and then behaves as a SIMULATED one
+// — the operator believes an instance is attached when nothing is.
+//
+// Code that needs to know an engine's protocol asks engineFamily() rather than
+// matching the label itself: hand-written regexes drifted (PolarDB for
+// PostgreSQL was "MySQL" to the terminal, a bare "aurora" was not).
 //
 // Deliberately absent: MongoDB, Redis, ClickHouse. They are not reachable over
 // the gateway's database/sql layer, and more importantly the risk engine parses

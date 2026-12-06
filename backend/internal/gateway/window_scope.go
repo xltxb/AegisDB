@@ -49,6 +49,7 @@ import (
 	"regexp"
 	"strings"
 
+	"aegisdb/internal/engines"
 	"aegisdb/pkg/sqlutil"
 )
 
@@ -350,7 +351,7 @@ type scopeCheck struct {
 	raw    string
 }
 
-func isTiDBEngine(engine string) bool { return strings.Contains(strings.ToLower(engine), "tidb") }
+func isTiDBEngine(engine string) bool { return engines.Is(engine, engines.TiDB) }
 
 // 语句头的白名单。不在这里的(USE、PREPARE、EXECUTE、GRANT、FLUSH、KILL、XA……)一律不放行。
 var windowHeads = map[string]bool{

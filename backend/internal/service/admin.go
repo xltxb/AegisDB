@@ -12,6 +12,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -455,18 +456,17 @@ func objectSourceText(conn *model.Connection, scope, typ, name string) (string, 
 // simulatedObjects is the demo object set for a credential-less connection,
 // shaped to what the engine family would really have.
 func simulatedObjects(engine string) dto.DbObjectsResp {
-	e := strings.ToLower(engine)
 	out := dto.DbObjectsResp{
 		Functions:  []string{"fn_order_total", "fn_user_level"},
 		Procedures: []string{"sp_archive_orders", "sp_rebuild_index"},
 		Packages:   []string{},
 		Triggers:   []string{"trg_orders_audit"},
 	}
-	switch {
-	case strings.Contains(e, "oracle"):
+	switch engines.FamilyOf(engine) {
+	case engines.FamilyOracle:
 		out.Packages = []string{"pkg_billing"}
 		out.Triggers = []string{}
-	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
+	case engines.FamilyPostgres:
 		out.Triggers = []string{}
 	}
 	return out
@@ -477,7 +477,7 @@ func simulatedObjects(engine string) dto.DbObjectsResp {
 // simulatedObjectSource synthesises a plausible body for a demo object.
 func simulatedObjectSource(engine, typ, name string) string {
 	head := "-- 模拟连接(未配置真实凭据),以下为演示内容\n"
-	e := strings.ToLower(engine)
+	pg := engines.FamilyOf(engine) == engines.FamilyPostgres
 	switch typ {
 	case "table":
 		return head + fmt.Sprintf("CREATE TABLE %s (\n  id BIGINT NOT NULL,\n  name VARCHAR(128),\n  status VARCHAR(16) DEFAULT 'active',\n  created_at TIMESTAMP,\n  PRIMARY KEY (id)\n);\n\nCREATE INDEX idx_%s_status ON %s (status);", name, name, name)
@@ -486,12 +486,12 @@ func simulatedObjectSource(engine, typ, name string) string {
 	case "trigger":
 		return head + fmt.Sprintf("CREATE TRIGGER %s AFTER UPDATE ON orders\nFOR EACH ROW\nBEGIN\n  INSERT INTO orders_audit(order_id, changed_at) VALUES (OLD.id, NOW());\nEND", name)
 	case "procedure":
-		if strings.Contains(e, "postgre") || strings.Contains(e, "dws") || strings.Contains(e, "gauss") {
+		if pg {
 			return head + fmt.Sprintf("CREATE OR REPLACE PROCEDURE %s()\nLANGUAGE plpgsql\nAS $$\nBEGIN\n  RAISE NOTICE 'archiving…';\nEND;\n$$;", name)
 		}
 		return head + fmt.Sprintf("CREATE PROCEDURE %s()\nBEGIN\n  -- archive rows older than 90 days\n  DELETE FROM orders WHERE created_at < NOW() - INTERVAL 90 DAY;\nEND", name)
 	default: // function
-		if strings.Contains(e, "postgre") || strings.Contains(e, "dws") || strings.Contains(e, "gauss") {
+		if pg {
 			return head + fmt.Sprintf("CREATE OR REPLACE FUNCTION %s(uid BIGINT)\nRETURNS INTEGER\nLANGUAGE sql\nAS $$ SELECT 1 $$;", name)
 		}
 		return head + fmt.Sprintf("CREATE FUNCTION %s(uid BIGINT)\nRETURNS INT\nDETERMINISTIC\nBEGIN\n  RETURN 1;\nEND", name)

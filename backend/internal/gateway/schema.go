@@ -39,8 +39,8 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// per-database, so it can't be introspected in one pass like MySQL. Without a
 	// database, list the SERVER's databases (like SHOW DATABASES); with one, list
 	// that database's tables — giving the tree a database → tables shape.
-	e := strings.ToLower(conn.Engine)
-	if strings.Contains(e, "postgre") || strings.Contains(e, "dws") || strings.Contains(e, "gauss") {
+	fam := engineFamily(conn.Engine)
+	if fam == familyPostgres {
 		if strings.TrimSpace(conn.Database) == "" {
 			return pgListDatabases(conn)
 		}
@@ -55,7 +55,7 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// database: information_schema is global, so a missing/empty/nonexistent
 	// conn.Database must not make the connect fail with "Unknown database".
 	target := conn
-	if strings.Contains(e, "mysql") || strings.Contains(e, "tidb") || strings.Contains(e, "mariadb") {
+	if fam == familyMySQL {
 		c := *conn
 		c.Database = ""
 		target = &c
@@ -218,19 +218,18 @@ func pgListTables(conn *model.Connection) ([]SchemaGroup, error) {
 // schemaIntrospectQuery returns the engine-appropriate introspection SQL; every
 // query yields (database-or-owner, table) rows.
 func schemaIntrospectQuery(conn *model.Connection) string {
-	e := strings.ToLower(conn.Engine)
-	switch {
-	case strings.Contains(e, "tidb") || strings.Contains(e, "mysql") || strings.Contains(e, "mariadb"):
+	switch engineFamily(conn.Engine) {
+	case familyMySQL:
 		return `SELECT table_schema, table_name FROM information_schema.tables ` +
 			`WHERE table_type IN ('BASE TABLE','VIEW') ` +
 			`AND LOWER(table_schema) NOT IN ` + mysqlSystemSchemas + ` ` +
 			`ORDER BY table_schema, table_name`
-	case strings.Contains(e, "postgre") || strings.Contains(e, "dws") || strings.Contains(e, "gauss"):
+	case familyPostgres:
 		return `SELECT table_schema, table_name FROM information_schema.tables ` +
 			`WHERE table_type IN ('BASE TABLE','VIEW') ` +
 			`AND table_schema NOT IN ('pg_catalog','information_schema') ` +
 			`ORDER BY table_schema, table_name`
-	case strings.Contains(e, "oracle"):
+	case familyOracle:
 		return `SELECT owner, table_name FROM all_tables ` +
 			`WHERE owner NOT IN ('SYS','SYSTEM','OUTLN','XDB','MDSYS','CTXSYS','DBSNMP','APPQOSSYS','ORDSYS','WMSYS','LBACSYS','DVSYS','GSMADMIN_INTERNAL') ` +
 			`ORDER BY owner, table_name`

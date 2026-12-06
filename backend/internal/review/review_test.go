@@ -213,6 +213,9 @@ func TestDialectFor(t *testing.T) {
 	cases := map[string]string{
 		"MySQL 8.0": DialectMySQL, "TiDB 5.7": DialectTiDB, "tidb-cluster": DialectTiDB,
 		"GaussDB(DWS)": DialectDWS, "Oracle 19c": DialectOracle, "redis": DialectGeneric, "": DialectGeneric,
+		// 与驱动认的是同一个产品(internal/engines):PolarDB(PostgreSQL 版)不按 MySQL 审,Aurora MySQL 按 MySQL 审。
+		"PolarDB for PostgreSQL": DialectGeneric, "PolarDB": DialectMySQL, "Aurora MySQL": DialectMySQL, "aurora": DialectMySQL,
+		"MariaDB": DialectMySQL, "PostgreSQL": DialectGeneric,
 	}
 	for engine, want := range cases {
 		if got := DialectFor(engine); got != want {

@@ -9,6 +9,8 @@
 // columns you can see" — real psql reports `Did not find any relation named "…"`.
 // So a translation carries a NoticeRef for that case — an i18n id, never text.
 
+import { engineFamily } from './engines'
+
 /** A message to display, as an i18n id plus its parameters. This module holds no
  *  human-language text: it cannot know the active locale, and returning a literal
  *  made the terminal print Chinese after the UI was switched to English. */
@@ -43,8 +45,8 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   if (!m) return null
   const verb = m[1].toLowerCase()
   const arg = m[2].trim().replace(/;$/, '')
-  const isPG = /postgre|dws|gauss/i.test(engine)
-  const isOra = /oracle/i.test(engine)
+  const isPG = engineFamily(engine) === 'postgres'
+  const isOra = engineFamily(engine) === 'oracle'
   const q = (sql: string): MetaTranslation => ({ sql })
 
   if (isPG) {
@@ -136,7 +138,7 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
 }
 
 /** MySQL 家族把 DESC 当作合法 SQL,其余引擎不认。 */
-const isMySQLFamily = (engine: string) => /mysql|tidb|mariadb|polardb/i.test(engine)
+const isMySQLFamily = (engine: string) => engineFamily(engine) === 'mysql'
 
 /**
  * translateDescribe — DESC / DESCRIBE。
@@ -215,7 +217,7 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
   const owner = parts.pop() || ''
   if (!name) return null
 
-  if (/oracle/i.test(engine)) {
+  if (engineFamily(engine) === 'oracle') {
     const typeExpr =
       `c.data_type || CASE ` +
       `WHEN c.data_type IN ('VARCHAR2','NVARCHAR2','CHAR','NCHAR','RAW') THEN '(' || c.char_length || ')' ` +
@@ -231,7 +233,7 @@ function describeSql(engine: string, arg: string): MetaTranslation | null {
     }
   }
 
-  if (/postgre|dws|gauss/i.test(engine)) {
+  if (engineFamily(engine) === 'postgres') {
     const sch = owner ? ` AND table_schema = '${owner}'` : ''
     return {
       sql:

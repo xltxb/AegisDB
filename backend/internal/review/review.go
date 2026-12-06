@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/pkg/sqlutil"
@@ -56,22 +57,11 @@ var Dialects = []string{DialectMySQL, DialectTiDB, DialectDWS, DialectOracle}
 // engines resolve to generic, which still runs every "all" rule — a review that
 // checked nothing because the label was unfamiliar would be worse than one that
 // checks only the universal rules.
-func DialectFor(engine string) string {
-	e := strings.ToLower(strings.TrimSpace(engine))
-	switch {
-	case e == "":
-		return DialectGeneric
-	case strings.Contains(e, "tidb"):
-		return DialectTiDB
-	case strings.Contains(e, "oracle"):
-		return DialectOracle
-	case strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
-		return DialectDWS
-	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"), strings.Contains(e, "polardb"):
-		return DialectMySQL
-	}
-	return DialectGeneric
-}
+//
+// The label is read by the engine catalogue (internal/engines), so a review
+// picks the same product the driver connects to: PolarDB for PostgreSQL is not
+// reviewed with MySQL rules, and Aurora MySQL is.
+func DialectFor(engine string) string { return engines.Resolve(engine).Review }
 
 // Rule is one library entry as the engine sees it (model.SQLReviewRule without
 // its storage concerns).

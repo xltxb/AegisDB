@@ -11,6 +11,7 @@
 import type { ConnectionSchema, SchemaDB } from '@/types'
 import type { CompletionSource } from './sqlComplete'
 import { SQL_KEYWORDS } from './sqlHighlight'
+import { engineFamily } from './engines'
 
 const TTL_MS = 5 * 60 * 1000
 
@@ -29,8 +30,8 @@ export interface TermCompletionSource extends CompletionSource {
   invalidate(): void
 }
 
-const isPg = (e: string) => /postgre|dws|gauss/i.test(e)
-const isMySQL = (e: string) => /mysql|mariadb|tidb|polardb/i.test(e)
+const isPg = (e: string) => engineFamily(e) === 'postgres'
+const isMySQL = (e: string) => engineFamily(e) === 'mysql'
 
 const names = (xs: { name: string }[] | undefined) => (xs || []).map((t) => t.name)
 

@@ -8,8 +8,9 @@
 // 那种整段交给服务端逐条处理,替换变量在本地逐行展开(substitute)。
 
 import { DISPLAY_SHOW } from './sqlplusDisplay'
+import { engineFamily } from './engines'
 
-const isOracle = (engine: string) => /oracle/i.test(engine)
+const isOracle = (engine: string) => engineFamily(engine) === 'oracle'
 
 /** 拒绝的原因分类,对应 i18n 的 sqlplusWhy* */
 export type RefuseWhy = 'Account' | 'Host' | 'Instance' | 'Password' | 'Copy' | 'Edit' | 'Exit' | 'NoSuch'
