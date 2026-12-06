@@ -3,6 +3,8 @@ module aegisdb
 go 1.27.0
 
 require (
+	cloud.google.com/go v0.123.0
+	cloud.google.com/go/bigquery v1.86.4
 	cloud.google.com/go/spanner v1.96.1
 	github.com/ClickHouse/clickhouse-go/v2 v2.52.0
 	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
@@ -39,7 +41,6 @@ require (
 
 require (
 	cel.dev/expr v0.25.3 // indirect
-	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.24.4 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect

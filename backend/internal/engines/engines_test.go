@@ -46,7 +46,7 @@ func TestResolve(t *testing.T) {
 		{"Apache Hive 4.0", Hive, FamilyHive, ReviewGeneric},
 		{"Cloud Spanner", Spanner, FamilySpanner, ReviewGeneric},
 		{"Google Cloud Spanner (GoogleSQL)", Spanner, FamilySpanner, ReviewGeneric},
-		{"Google BigQuery", BigQuery, FamilyNone, ReviewGeneric},
+		{"Google BigQuery", BigQuery, FamilyBigQuery, ReviewGeneric},
 		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyNone, ReviewGeneric},
 		{"OceanBase", OceanBase, FamilyMySQL, ReviewMySQL},
@@ -331,16 +331,16 @@ func checkFields(t *testing.T, e Engine) {
 }
 
 func TestMarkDrivableForTest(t *testing.T) {
-	if Resolve("BigQuery").Drivable() {
+	if Resolve("DynamoDB").Drivable() {
 		t.Fatal("BigQuery drivable before marking")
 	}
 	t.Run("marked", func(t *testing.T) {
-		MarkDrivableForTest(t, BigQuery)
-		if e := Resolve("BigQuery"); !e.Drivable() || !e.Offered() {
+		MarkDrivableForTest(t, DynamoDB)
+		if e := Resolve("DynamoDB"); !e.Drivable() || !e.Offered() {
 			t.Fatal("not drivable while marked")
 		}
 	})
-	if Resolve("BigQuery").Drivable() {
+	if Resolve("DynamoDB").Drivable() {
 		t.Fatal("still drivable after the test ended")
 	}
 }

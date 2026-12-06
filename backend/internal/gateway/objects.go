@@ -57,6 +57,8 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return hiveObjects()
 	case familySpanner:
 		return spObjects()
+	case familyBigQuery:
+		return bqObjects(conn)
 	}
 	return nil, apimsg.Errorf("引擎 %q 暂不支持对象浏览", conn.Engine)
 }
@@ -97,6 +99,8 @@ func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (stri
 		return trObjectSource(conn, scope, typ, name)
 	case familyHive:
 		return hiveObjectSource(conn, scope, typ, name)
+	case familyBigQuery:
+		return bqObjectSource(conn, scope, typ, name) // 由表的元数据拼出(bigquery.go)
 	case familySpanner:
 		return spObjectSource(conn, scope, typ, name) // 管理接口 GetDatabaseDdl(spanner.go)
 	}

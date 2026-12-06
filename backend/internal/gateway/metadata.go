@@ -100,6 +100,8 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 		return realMetadataHive(ctx, db, conn) // SHOW TABLES / DESCRIBE(hive.go)
 	case familySpanner:
 		return realMetadataSpanner(ctx, db, conn) // INFORMATION_SCHEMA(spanner.go)
+	case familyBigQuery:
+		return realMetadataBigQuery(ctx, conn) // 表的元数据经 API 取(bigquery.go)
 	}
 	return nil, nil, apimsg.Errorf("引擎 %q 暂不支持元数据探查", conn.Engine)
 }

@@ -301,5 +301,10 @@ func EffectfulCallFor(engine, sql string) string {
 			return fn
 		}
 	}
+	if isBigQuery(engine) {
+		if fn := bqEffectful(sql); fn != "" {
+			return fn
+		}
+	}
 	return EffectfulCall(sql)
 }

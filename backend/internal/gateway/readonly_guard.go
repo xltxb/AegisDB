@@ -185,6 +185,10 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 	case fam == familyTrino:
 		// 只读事务:任何 connector 上的写与 DDL 都由服务器拒绝;透传到数据源的表函数直接拒绝(trino.go)
 		return trReadOnlyTx(ctx, db, runner, query)
+	case fam == familyBigQuery:
+		// 没有只读事务:脚本、库外的模型 / 服务调用直接拒绝;其余执行前 dry-run,服务器认定是 SELECT、
+		// 不引用远程函数才执行(bigquery.go、bigquery_driver.go)
+		return bqReadOnlyGuard(runner, query)
 	case fam == familySpanner:
 		// 只读事务:DML、推进序列由服务器拒绝;ML.PREDICT 这类库外调用直接拒绝(spanner.go)
 		return spReadOnlyTx(ctx, db, runner, query)

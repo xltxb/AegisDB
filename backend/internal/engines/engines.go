@@ -241,7 +241,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery:
 		return true
 	}
 	return false
@@ -301,14 +301,17 @@ var catalogue = []Engine{
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText, Required: true},
 		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
 	}},
+	// BigQuery(ADR 0040):库字段是默认数据集;location 是作业运行的区域;maxBilledGiB 是单个查询作业的扫描上限
+	{ID: BigQuery, Label: "BigQuery", Family: FamilyBigQuery, Features: bigqueryFeatures, Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
+		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
+		{Key: "location", Store: StoreOption, Kind: KindText},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: "maxBilledGiB", Store: StoreOption, Kind: KindText},
+		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
+	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
 	{ID: MongoDB, Family: FamilyMongo, Review: ReviewGeneric, DefaultPort: 27017},
-	{ID: BigQuery, Label: "BigQuery", Features: runnerFeatures, Review: ReviewGeneric, Credential: "credentials", Fields: []Field{
-		{Key: "project", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
-		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
-		{Key: "credentials", Store: StoreSecret, Kind: KindJSON, Required: true},
-	}},
 	{ID: DynamoDB, Label: "DynamoDB", Features: runnerFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
 		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},

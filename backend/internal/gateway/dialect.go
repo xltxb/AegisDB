@@ -57,6 +57,8 @@ func DialectFor(engine string) Dialect {
 		return hiveDialect{}
 	case familySpanner:
 		return spDialect{}
+	case familyBigQuery:
+		return bqDialect{}
 	}
 	return sqlDialect{}
 }

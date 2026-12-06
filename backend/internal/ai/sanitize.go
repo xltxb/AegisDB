@@ -26,7 +26,7 @@ func Sanitize(engine, sql string) string {
 	// Hive 的字面量规则与 MySQL 一样:"…" 也是字符串、反斜杠转义、反引号标识符(# 不是注释,多抹无妨)。
 	// Spanner(GoogleSQL)也是:"…" 是字符串、反斜杠转义、反引号标识符、# 是注释;三引号串按几段单引号串抹。
 	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL || engines.FamilyOf(engine) == engines.FamilyHive ||
-		engines.FamilyOf(engine) == engines.FamilySpanner ||
+		engines.FamilyOf(engine) == engines.FamilySpanner || engines.FamilyOf(engine) == engines.FamilyBigQuery ||
 		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
 	// ClickHouse:'…' 里反斜杠是转义符,`# ` 是注释,$tag$…$tag$ 是字符串
 	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse
