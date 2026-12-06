@@ -19,8 +19,8 @@ func (f *fakeStore) CapabilityLevel(_ int64, capability, env string) (string, er
 	}
 	return model.LevelAllow, nil
 }
-func (f *fakeStore) RiskCommands() ([]model.RiskCommand, error)  { return f.cmds, nil }
-func (f *fakeStore) StrictNoWhere(string) (bool, error)          { return f.strict, nil }
+func (f *fakeStore) RiskCommands() ([]model.RiskCommand, error) { return f.cmds, nil }
+func (f *fakeStore) StrictNoWhere(string) (bool, error)         { return f.strict, nil }
 
 func lower(s string) string { // tiny local helper to keep the fake honest
 	b := []byte(s)

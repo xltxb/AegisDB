@@ -192,6 +192,17 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 	case fam == familySpanner:
 		// 只读事务:DML、推进序列由服务器拒绝;ML.PREDICT 这类库外调用直接拒绝(spanner.go)
 		return spReadOnlyTx(ctx, db, runner, query)
+	case fam == familyDatabricks:
+		// 没有只读事务:复合语句、动态语句、库外的模型 / 服务调用、自定义函数直接拒绝;其余语句里只调
+		// 内置的、没有副作用的函数,读就真的只是读(databricks.go)
+		ref, err := dbxHiddenEffect(ctx, runner, query)
+		if err != nil {
+			return runner, noop, err
+		}
+		if ref != nil {
+			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
+		}
+		return runner, noop, nil
 	case fam == familyHive:
 		// 没有只读事务:语句里只调内置的、没有副作用的函数,读就真的只是读(hive.go)
 		ref, err := hiveHiddenEffect(ctx, runner, query)

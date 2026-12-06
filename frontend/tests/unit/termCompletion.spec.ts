@@ -100,6 +100,17 @@ test('哪些语句会改变表结构(执行后作废缓存)', () => {
   }
 })
 
+// Databricks(#255):catalog → schema → 表,库字段是 catalog.schema,只填 catalog 时是 default;反引号
+test('Databricks:不限定是库字段里的 schema', async () => {
+  const DB: ConnectionSchema = { connectionId: 1, databases: [
+    { name: 'main', schemas: [{ name: 'default', tables: [{ name: 'd1' }] }, { name: 'sales', tables: [{ name: 'orders' }] }] },
+  ] } as ConnectionSchema
+  expect(await setup('Databricks', DB, 'main.sales').src.tables('')).toEqual(['orders'])
+  expect(await setup('Databricks', DB, 'main').src.tables('')).toEqual(['d1'])
+  expect(await setup('Databricks', DB, 'main').src.tables('sales')).toEqual(['orders'])
+  expect(setup('Databricks', DB, 'main').src.quote).toBe('`')
+})
+
 // BigQuery(#253):库是数据集,数据集 → 表;反引号
 test('BigQuery:当前数据集的表、`数据集.` 的表', async () => {
   const { src } = setup('BigQuery', MYSQL, 'shop')

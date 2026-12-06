@@ -77,14 +77,14 @@ func TestAudit_SessionScopedSettingsAreNotWrites(t *testing.T) {
 // 这条是上一条的对照面:放宽只能放宽到会话边界为止。
 func TestAudit_ServerWideAndPrivilegeSettingsStayGated(t *testing.T) {
 	notSessionScoped := []struct{ engine, sql string }{
-		{"MySQL", `SET GLOBAL read_only = 0`},                    // 全服务器
-		{"MySQL", `SET PERSIST max_connections = 1000`},          // 写进配置文件
-		{"MySQL", `SET PERSIST_ONLY max_connections = 1000`},     // 同上
-		{"MySQL", `SET PASSWORD FOR 'app'@'%' = 'x'`},            // 改口令
-		{"PG/DWS", `SET ROLE dba_admin`},                         // 提权
-		{"PG/DWS", `SET SESSION AUTHORIZATION postgres`},         // 换身份
-		{"Oracle", `ALTER SYSTEM SET processes = 500`},           // 全实例
-		{"PG/DWS", `ALTER SYSTEM SET shared_buffers = '8GB'`},    // 全实例
+		{"MySQL", `SET GLOBAL read_only = 0`},                 // 全服务器
+		{"MySQL", `SET PERSIST max_connections = 1000`},       // 写进配置文件
+		{"MySQL", `SET PERSIST_ONLY max_connections = 1000`},  // 同上
+		{"MySQL", `SET PASSWORD FOR 'app'@'%' = 'x'`},         // 改口令
+		{"PG/DWS", `SET ROLE dba_admin`},                      // 提权
+		{"PG/DWS", `SET SESSION AUTHORIZATION postgres`},      // 换身份
+		{"Oracle", `ALTER SYSTEM SET processes = 500`},        // 全实例
+		{"PG/DWS", `ALTER SYSTEM SET shared_buffers = '8GB'`}, // 全实例
 	}
 	for _, c := range notSessionScoped {
 		if SessionScoped(c.sql) {

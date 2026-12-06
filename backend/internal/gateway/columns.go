@@ -92,6 +92,8 @@ func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
 		return hiveColumns(conn, qual, table) // DESCRIBE(hive.go)
 	case familyBigQuery:
 		return bqColumns(conn, qual, table) // 表的元数据(bigquery.go)
+	case familyDatabricks:
+		return dbxColumns(conn, qual, table) // DESCRIBE TABLE(databricks.go)
 	case familySpanner:
 		return spColumns(conn, qual, table) // INFORMATION_SCHEMA.COLUMNS(spanner.go)
 	case familyTrino:

@@ -42,9 +42,9 @@ func TestDictionary_IgnoresKeywordsInsideLiterals(t *testing.T) {
 func TestDictionary_StillMatchesRealStatements(t *testing.T) {
 	e := dictEngine()
 	for sql, want := range map[string]string{
-		`DROP TABLE orders`:                    "DROP",
-		`delete from orders where id = 1`:      "DELETE",
-		`TRUNCATE TABLE audit_tmp`:             "TRUNCATE",
+		`DROP TABLE orders`:                                     "DROP",
+		`delete from orders where id = 1`:                       "DELETE",
+		`TRUNCATE TABLE audit_tmp`:                              "TRUNCATE",
 		`WITH d AS (DELETE FROM t RETURNING 1) SELECT * FROM d`: "DELETE",
 	} {
 		cmd, _, err := e.matchCommand(sql, "prod")

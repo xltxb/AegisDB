@@ -59,6 +59,7 @@ const (
 	familyHive       = string(engines.FamilyHive)
 	familySpanner    = string(engines.FamilySpanner)
 	familyBigQuery   = string(engines.FamilyBigQuery)
+	familyDatabricks = string(engines.FamilyDatabricks)
 )
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -221,6 +222,12 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			return "", "", false
 		}
 		return hiveDriverName, dsn, true
+	case familyDatabricks:
+		dsn, ok := dbxDSN(conn) // 地址 / HTTP 路径 / catalog.schema 与令牌(databricks.go)
+		if !ok {
+			return "", "", false
+		}
+		return dbxDriverName, dsn, true
 	case familyBigQuery:
 		dsn, ok := bqDSN(conn) // project / 默认数据集 / 区域 / 扫描上限与服务账号密钥(bigquery.go)
 		if !ok {
@@ -724,6 +731,10 @@ func runStatement(ctx context.Context, runner sqlRunner, conn *model.Connection,
 	if isBigQuery(conn.Engine) {
 		return bqRun(ctx, runner, query)
 	}
+	// Databricks:一次一条语句(或一整段复合语句);DML 取影响行数(databricks.go)
+	if isDatabricks(conn.Engine) {
+		return dbxRun(ctx, runner, query)
+	}
 	// EXPLAIN 只取执行计划,绝不真的执行被解释的语句(见 explain_plan.go)。判定看的仍是原文
 	// —— 判定之后才改写,所以 EXPLAIN ANALYZE DELETE 照样按 DELETE 审批,只是最终只取计划。
 	if engineFamily(conn.Engine) == familyOracle && isOracleExplainPlan(query) {
@@ -1061,6 +1072,13 @@ func realQueryEach(parent context.Context, conn *model.Connection, query string,
 			}
 			query = q
 		}
+		if isDatabricks(conn.Engine) {
+			q, err := dbxSingle(query) // 一次一条(databricks.go)
+			if err != nil {
+				return err
+			}
+			query = q
+		}
 		rows, err := runner.QueryContext(qctx, query)
 		if err != nil {
 			return err
@@ -1210,6 +1228,13 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		}
 		query = q
 	}
+	if isDatabricks(conn.Engine) {
+		q, err := dbxSingle(query)
+		if err != nil {
+			return 0, err
+		}
+		query = q
+	}
 	drv, dsn, ok := engineDriver(conn)
 	if !ok {
 		return 0, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
@@ -1323,6 +1348,9 @@ func typedCellString(v any, typeName string) string {
 	if s, ok := bqCellString(v, typeName); ok {
 		return s
 	}
+	if s, ok := dbxCellString(v, typeName); ok {
+		return s
+	}
 	if s, ok := chCellString(v, typeName); ok {
 		return s
 	}
@@ -1348,6 +1376,9 @@ func cellKind(v any, typeName string) CellKind {
 		return k
 	}
 	if k, ok := bqCellKind(typeName); ok {
+		return k
+	}
+	if k, ok := dbxCellKind(typeName); ok {
 		return k
 	}
 	v = chDeref(v)
@@ -1380,12 +1411,15 @@ func cellKind(v any, typeName string) CellKind {
 	return KindText
 }
 
-// cellLiteral:扫描时就能按列类型写好的字面量(Trino、Spanner、BigQuery);别的引擎为空,导出时按 Kind 写。
+// cellLiteral:扫描时就能按列类型写好的字面量(Trino、Spanner、BigQuery、Databricks);别的引擎为空,导出时按 Kind 写。
 func cellLiteral(v any, typeName string) string {
 	if s := trCellLiteral(v, typeName); s != "" {
 		return s
 	}
 	if s := bqCellLiteral(v, typeName); s != "" {
+		return s
+	}
+	if s := dbxCellLiteral(v, typeName); s != "" {
 		return s
 	}
 	return spCellLiteral(v, typeName)

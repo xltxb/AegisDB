@@ -30,11 +30,11 @@ export interface TermCompletionSource extends CompletionSource {
   invalidate(): void
 }
 
-// SQL Server、Snowflake、Trino 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo / PUBLIC;
-// Trino 的"库"是 catalog,库字段写成 catalog.schema 时落在那个 schema;Spanner 的默认 schema 名字是空串
-const isPg = (e: string) => ['postgres', 'mssql', 'snowflake', 'trino', 'spanner'].includes(engineFamily(e))
+// SQL Server、Snowflake、Trino、Databricks 与 PostgreSQL 一样是"库 → schema → 表",不限定时落在 dbo / PUBLIC;
+// Trino、Databricks 的"库"是 catalog,库字段写成 catalog.schema 时落在那个 schema;Spanner 的默认 schema 名字是空串
+const isPg = (e: string) => ['postgres', 'mssql', 'snowflake', 'trino', 'spanner', 'databricks'].includes(engineFamily(e))
 const defaultSchema = (e: string, db: string) =>
-  engineFamily(e) === 'trino'
+  ['trino', 'databricks'].includes(engineFamily(e))
     ? db.split('.')[1] ?? 'default'
     : ({ mssql: 'dbo', snowflake: 'PUBLIC', spanner: '' } as Record<string, string>)[engineFamily(e)] ?? 'public'
 // Hive、BigQuery 与 MySQL 一样是"库 → 表"(BigQuery 的库是数据集),限定名是库;反引号标识符
@@ -89,7 +89,7 @@ export function makeCompletionSource(d: CompletionDeps): TermCompletionSource {
     keywords: SQL_KEYWORDS,
     metas: d.metas,
     get databases() { return d.databases() },
-    quote: isMySQL(d.engine) || ['clickhouse', 'spanner'].includes(engineFamily(d.engine)) ? '`' : '"',
+    quote: isMySQL(d.engine) || ['clickhouse', 'spanner', 'databricks'].includes(engineFamily(d.engine)) ? '`' : '"',
     tables,
     columns,
     invalidate() {

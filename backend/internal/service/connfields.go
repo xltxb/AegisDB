@@ -85,6 +85,12 @@ func checkConnColumns(e engines.Engine, label, username, password, database stri
 			return invalidf("缺少必填项:%s", c.key)
 		}
 	}
+	if e.ID == engines.Databricks {
+		// 库字段是 catalog,或 catalog.schema(gateway.CheckDatabricksDatabase)
+		if err := gateway.CheckDatabricksDatabase(strings.TrimSpace(database)); err != nil {
+			return asInputError(err)
+		}
+	}
 	return nil
 }
 
@@ -112,6 +118,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 	for _, f := range e.FieldList() {
 		if f.Store == engines.StoreOption && f.Required && out[f.Key] == "" {
 			return nil, invalidf("缺少必填项:%s", f.Key)
+		}
+	}
+	if e.ID == engines.Databricks {
+		// HTTP 路径的写法(gateway.CheckDatabricksOptions)
+		if err := gateway.CheckDatabricksOptions(out); err != nil {
+			return nil, asInputError(err)
 		}
 	}
 	if e.ID == engines.BigQuery {

@@ -276,11 +276,11 @@ func TestStaysInDatabase_RestoredEverydayStatements(t *testing.T) {
 		}
 	}
 	for _, sql := range []string{
-		"UPDATE hr.emp SET v = pk_util.f(1)",              // 表位置照旧
-		"BEGIN hr.pkg.run; END;",                          // 三段名照旧
-		"EXECUTE IMMEDIATE 'UPDATE hr.emp SET sal = 1'",   // 动态 SQL
-		"ALTER SESSION SET CURRENT_SCHEMA = HR",           // 换 schema
-		"ALTER SESSION SET CONTAINER = PDB2",              // 换 PDB
+		"UPDATE hr.emp SET v = pk_util.f(1)",            // 表位置照旧
+		"BEGIN hr.pkg.run; END;",                        // 三段名照旧
+		"EXECUTE IMMEDIATE 'UPDATE hr.emp SET sal = 1'", // 动态 SQL
+		"ALTER SESSION SET CURRENT_SCHEMA = HR",         // 换 schema
+		"ALTER SESSION SET CONTAINER = PDB2",            // 换 PDB
 		"ALTER SESSION SET NLS_DATE_FORMAT = 'x' CURRENT_SCHEMA = HR",
 		"EXEC hr.pkg.run(1)",
 		"SELECT * FROM hr.emp e WHERE e.id = pk_util.f(1)",
@@ -398,7 +398,7 @@ END pk;`,
 	}
 	for _, sql := range []string{
 		"CREATE PROCEDURE p() BEGIN PREPARE st FROM @s; EXECUTE st; UPDATE other.t SET v = 1; END", // 写明的别库照判
-		"PREPARE st FROM 'DELETE FROM t'",                                                          // 直接执行照旧
+		"PREPARE st FROM 'DELETE FROM t'", // 直接执行照旧
 		"EXECUTE st",
 		"CREATE TRIGGER trg BEFORE INSERT ON t FOR EACH ROW BEGIN PREPARE st FROM @s; END", // 只放过程 / 函数 / 事件
 	} {

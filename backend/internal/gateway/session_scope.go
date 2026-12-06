@@ -80,7 +80,7 @@ func SessionScoped(sql string) bool {
 // setStatementInners 解开 SET STATEMENT … FOR <语句>,返回要判的内层语句(不是这种写法时为空)。
 //
 // 判定必须按内层来:它是真正要执行的东西,外层只是给这一条语句临时改几个变量。两种字面量理解
-// (backslash.go)都解,边界可能不同:a='\'' FOR DROP TABLE t #' 在 MySQL 默认模式下 FOR 不在字符串里。
+// (backslash.go)都解,边界可能不同:a='\” FOR DROP TABLE t #' 在 MySQL 默认模式下 FOR 不在字符串里。
 // 没有顶层 FOR 时返回空,调用方按原来的动词(SET → write)判。
 func setStatementInners(sql string) []string {
 	var out []string

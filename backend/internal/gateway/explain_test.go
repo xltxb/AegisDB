@@ -70,11 +70,11 @@ func TestPlanOnly_AnalyzeHiddenInTheOptionListStillExecutes(t *testing.T) {
 // Oracle wraps differently: EXPLAIN PLAN [SET STATEMENT_ID = 'x'] FOR <stmt>.
 func TestParseVerb_UnwrapsOracleExplainPlanFor(t *testing.T) {
 	cases := map[string]string{
-		`EXPLAIN PLAN FOR SELECT * FROM orders`:                              "SELECT",
-		`EXPLAIN PLAN FOR DELETE FROM orders`:                                "DELETE",
-		`EXPLAIN PLAN SET STATEMENT_ID = 'q3' FOR UPDATE t SET x = 1`:        "UPDATE",
+		`EXPLAIN PLAN FOR SELECT * FROM orders`:                       "SELECT",
+		`EXPLAIN PLAN FOR DELETE FROM orders`:                         "DELETE",
+		`EXPLAIN PLAN SET STATEMENT_ID = 'q3' FOR UPDATE t SET x = 1`: "UPDATE",
 		// The literal contains the word FOR — cutting there would leave nonsense.
-		`EXPLAIN PLAN SET STATEMENT_ID = 'plan for q3' FOR DELETE FROM t`:    "DELETE",
+		`EXPLAIN PLAN SET STATEMENT_ID = 'plan for q3' FOR DELETE FROM t`: "DELETE",
 	}
 	for sql, want := range cases {
 		if got := ParseVerb(sql); got != want {
@@ -90,9 +90,9 @@ func TestParseVerb_UnwrapsOracleExplainPlanFor(t *testing.T) {
 // operator explained a DELETE, not that they ran an "EXPLAIN".
 func TestParseVerb_ReportsTheWrappedVerb(t *testing.T) {
 	for sql, want := range map[string]string{
-		`EXPLAIN DELETE FROM t`:                "DELETE",
-		`EXPLAIN ANALYZE DELETE FROM t`:        "DELETE",
-		`EXPLAIN (FORMAT JSON) INSERT INTO t`:  "INSERT",
+		`EXPLAIN DELETE FROM t`:               "DELETE",
+		`EXPLAIN ANALYZE DELETE FROM t`:       "DELETE",
+		`EXPLAIN (FORMAT JSON) INSERT INTO t`: "INSERT",
 	} {
 		if got := ParseVerb(sql); got != want {
 			t.Errorf("ParseVerb(%q) = %q, want %q", sql, got, want)

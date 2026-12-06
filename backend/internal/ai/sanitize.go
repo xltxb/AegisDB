@@ -27,6 +27,7 @@ func Sanitize(engine, sql string) string {
 	// Spanner(GoogleSQL)也是:"…" 是字符串、反斜杠转义、反引号标识符、# 是注释;三引号串按几段单引号串抹。
 	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL || engines.FamilyOf(engine) == engines.FamilyHive ||
 		engines.FamilyOf(engine) == engines.FamilySpanner || engines.FamilyOf(engine) == engines.FamilyBigQuery ||
+		engines.FamilyOf(engine) == engines.FamilyDatabricks ||
 		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
 	// ClickHouse:'…' 里反斜杠是转义符,`# ` 是注释,$tag$…$tag$ 是字符串
 	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse
@@ -39,7 +40,9 @@ func Sanitize(engine, sql string) string {
 	n := len(r)
 	var b strings.Builder
 	b.Grow(len(sql))
-	identChar := func(c rune) bool { return c == '_' || c == '$' || c == '#' || unicode.IsLetter(c) || unicode.IsDigit(c) }
+	identChar := func(c rune) bool {
+		return c == '_' || c == '$' || c == '#' || unicode.IsLetter(c) || unicode.IsDigit(c)
+	}
 	prevIdent := func(i int) bool { return i > 0 && identChar(r[i-1]) }
 
 	// skipQuoted 从 r[i](开引号)起找配对的 q,返回闭引号之后的位置。'' 与(MySQL 的)\' 都是转义。

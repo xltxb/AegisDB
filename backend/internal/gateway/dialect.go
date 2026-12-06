@@ -59,6 +59,8 @@ func DialectFor(engine string) Dialect {
 		return spDialect{}
 	case familyBigQuery:
 		return bqDialect{}
+	case familyDatabricks:
+		return dbxDialect{}
 	}
 	return sqlDialect{}
 }
@@ -69,12 +71,12 @@ func DialectFor(engine string) Dialect {
 // interface so SQL and MongoDB are judged by the same engine code.
 type sqlDialect struct{}
 
-func (sqlDialect) Name() string                    { return "sql" }
-func (sqlDialect) Split(cmd string) []string       { return sqlutil.SplitStatements(cmd) }
-func (sqlDialect) Verb(cmd string) string          { return ParseVerb(cmd) }
-func (sqlDialect) Capability(verb string) string   { return MapVerbToCapability(verb) }
-func (sqlDialect) IsRead(cmd string) bool          { return IsRead(cmd) }
-func (sqlDialect) UnscopedMutation(c string) bool  { return NoWhere(c) }
+func (sqlDialect) Name() string                   { return "sql" }
+func (sqlDialect) Split(cmd string) []string      { return sqlutil.SplitStatements(cmd) }
+func (sqlDialect) Verb(cmd string) string         { return ParseVerb(cmd) }
+func (sqlDialect) Capability(verb string) string  { return MapVerbToCapability(verb) }
+func (sqlDialect) IsRead(cmd string) bool         { return IsRead(cmd) }
+func (sqlDialect) UnscopedMutation(c string) bool { return NoWhere(c) }
 
 // ---------------------------------------------------------------- MongoDB
 

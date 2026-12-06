@@ -64,7 +64,7 @@ func TestEvaluate_BackslashHidesWhereUnderStrict(t *testing.T) {
 	}
 }
 
-// SELECT 'a\'', load_file(…) -- ':MySQL 读到的 load_file 是真调用(MySQL 8.0 实测读到文件)。
+// SELECT 'a\”, load_file(…) -- ':MySQL 读到的 load_file 是真调用(MySQL 8.0 实测读到文件)。
 func TestEffectfulCall_ReadingsHideCall(t *testing.T) {
 	for s, want := range map[string]string{
 		`SELECT 'a\'', load_file('/etc/passwd') -- '`:        "LOAD_FILE",

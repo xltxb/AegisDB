@@ -102,6 +102,17 @@ func ExportReadSideEffect(engine, st string) *model.RuleRef {
 		}
 		return nil
 	}
+	if isDatabricks(engine) { // Databricks 逐条按 Spark SQL 的词法规范化、复合语句剥开(databricks_split.go),外加库外的模型 / 服务调用
+		for _, u := range dbxJudgeUnits(st) {
+			if fn := dbxEffectful(u); fn != "" {
+				return model.NewRuleRef(model.BizFunc, "name", fn)
+			}
+			if ref := readSideEffectIn([]string{u}, exportPurePackages); ref != nil {
+				return ref
+			}
+		}
+		return nil
+	}
 	if isBigQuery(engine) { // BigQuery 逐条按 GoogleSQL 的词法规范化、脚本剥开(bigquery_split.go),外加库外的模型 / 服务调用
 		for _, u := range bqJudgeUnits(st) {
 			if fn := bqEffectful(u); fn != "" {

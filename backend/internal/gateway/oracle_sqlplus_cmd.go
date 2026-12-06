@@ -29,15 +29,15 @@ import (
 type SQLPlusKind int
 
 const (
-	SQLPlusNone    SQLPlusKind = iota // 不是这里管的命令
-	SQLPlusRefused                    // 拒绝:会绕开网关
-	SQLPlusIgnored                    // 不下发,回"已忽略"
-	SQLPlusPrompt                     // PROMPT:原样回话
-	SQLPlusRemark                     // REMARK:注释
-	SQLPlusExit                       // EXIT / QUIT:脚本在此正常结束(交互终端里由前端拒绝)
-	SQLPlusWhenever                   // WHENEVER SQLERROR …:改变脚本里后面语句出错时的走法
-	SQLPlusVariable                   // VARIABLE name type:声明绑定变量(oracle_binds.go)
-	SQLPlusPrint                      // PRINT [name …]:打印绑定变量
+	SQLPlusNone     SQLPlusKind = iota // 不是这里管的命令
+	SQLPlusRefused                     // 拒绝:会绕开网关
+	SQLPlusIgnored                     // 不下发,回"已忽略"
+	SQLPlusPrompt                      // PROMPT:原样回话
+	SQLPlusRemark                      // REMARK:注释
+	SQLPlusExit                        // EXIT / QUIT:脚本在此正常结束(交互终端里由前端拒绝)
+	SQLPlusWhenever                    // WHENEVER SQLERROR …:改变脚本里后面语句出错时的走法
+	SQLPlusVariable                    // VARIABLE name type:声明绑定变量(oracle_binds.go)
+	SQLPlusPrint                       // PRINT [name …]:打印绑定变量
 )
 
 // SQLPlusCmd 是识别结果。Name 是命令的全称(大写),Text 是 PROMPT 后面的文字。

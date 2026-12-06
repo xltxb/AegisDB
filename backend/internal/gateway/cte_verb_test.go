@@ -8,14 +8,14 @@ import "testing"
 // into the default write capability, refusing read-only CTE exports.
 func TestParseVerb_CTE(t *testing.T) {
 	cases := map[string]string{
-		"WITH t AS (SELECT id FROM users) SELECT * FROM t":                        "SELECT",
-		"WITH RECURSIVE cnt(x) AS (VALUES(1)) SELECT x FROM cnt":                  "SELECT",
-		"with monthly as (\n select 1\n)\nselect * from monthly":                  "SELECT",
-		"WITH d AS (DELETE FROM orders RETURNING id) SELECT count(*) FROM d":      "DELETE",
-		"WITH t AS (SELECT 1) UPDATE orders SET x=1":                              "UPDATE",
-		"WITH t AS (SELECT 1) INSERT INTO orders SELECT * FROM t":                 "INSERT",
-		"WITH t AS (SELECT 'delete me' AS note FROM users) SELECT note FROM t":    "SELECT", // quoted text must not trigger
-		"WITH t AS (":                                                             "WITH",   // unparseable stays WITH (write-tier default)
+		"WITH t AS (SELECT id FROM users) SELECT * FROM t":                     "SELECT",
+		"WITH RECURSIVE cnt(x) AS (VALUES(1)) SELECT x FROM cnt":               "SELECT",
+		"with monthly as (\n select 1\n)\nselect * from monthly":               "SELECT",
+		"WITH d AS (DELETE FROM orders RETURNING id) SELECT count(*) FROM d":   "DELETE",
+		"WITH t AS (SELECT 1) UPDATE orders SET x=1":                           "UPDATE",
+		"WITH t AS (SELECT 1) INSERT INTO orders SELECT * FROM t":              "INSERT",
+		"WITH t AS (SELECT 'delete me' AS note FROM users) SELECT note FROM t": "SELECT", // quoted text must not trigger
+		"WITH t AS (": "WITH", // unparseable stays WITH (write-tier default)
 	}
 	for sql, want := range cases {
 		if got := ParseVerb(sql); got != want {
@@ -48,9 +48,9 @@ func TestParseVerb_CTEWithSameNameFunctionsIsARead(t *testing.T) {
 	}
 	// 真的写操作照样认得出来
 	writes := map[string]string{
-		"WITH t AS (SELECT 1 AS id) INSERT INTO orders SELECT id FROM t":                    "INSERT",
+		"WITH t AS (SELECT 1 AS id) INSERT INTO orders SELECT id FROM t":                        "INSERT",
 		"WITH t AS (SELECT REPLACE(code, 'a', 'b') AS c FROM src) DELETE FROM orders WHERE 1=0": "DELETE",
-		"WITH t AS (SELECT 1) REPLACE INTO orders SELECT * FROM t":                          "REPLACE",
+		"WITH t AS (SELECT 1) REPLACE INTO orders SELECT * FROM t":                              "REPLACE",
 	}
 	for sql, want := range writes {
 		if got := ParseVerb(sql); got != want {

@@ -1146,9 +1146,9 @@ export const catalogue = {
     {
       "id": "databricks",
       "label": "Databricks",
-      "family": "",
+      "family": "databricks",
       "defaultPort": 443,
-      "offered": false,
+      "offered": true,
       "credential": "token",
       "fields": [
         {
@@ -1185,7 +1185,12 @@ export const catalogue = {
       "features": [
         "exec",
         "cancel",
-        "review"
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "review",
+        "readOnly"
       ]
     }
   ],

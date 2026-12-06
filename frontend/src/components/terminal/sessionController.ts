@@ -157,7 +157,8 @@ export function createSession(initial: SessionProps) {
     if (isCH || isSF) m.push('\\du', '\\dg')
     const isTR = engineFamily(engine) === 'trino'
     const isHive = engineFamily(engine) === 'hive'
-    if (isPG || isMS || isCH || isSF || isTR || isHive || isBQ) m.push('\\df')
+    const isDBX = engineFamily(engine) === 'databricks'
+    if (isPG || isMS || isCH || isSF || isTR || isHive || isBQ || isDBX) m.push('\\df')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }

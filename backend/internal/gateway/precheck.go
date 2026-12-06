@@ -74,6 +74,9 @@ func SyntaxCheckable(engine, sql string) bool {
 	case familySpanner:
 		// 查询与 DML 用 PLAN 模式只编译、不执行;DDL 不行(spanner.go)
 		return spSyntaxCheckable(sql)
+	case familyDatabricks:
+		// EXPLAIN 只做分析、不执行;一次一条(databricks.go)
+		return dbxSyntaxCheckable(sql)
 	case familyBigQuery:
 		// dry-run 只检查、不执行:查询、DML、DDL、脚本都能预检(bigquery.go)
 		return bqSyntaxCheckable(sql)
@@ -127,6 +130,9 @@ func CheckSyntax(conn *model.Connection, sql string) error {
 	}
 	if isBigQuery(conn.Engine) {
 		return bqCheckSyntax(ctx, db, sql)
+	}
+	if isDatabricks(conn.Engine) {
+		return dbxCheckSyntax(ctx, db, sql)
 	}
 	if isMSSQL(conn.Engine) {
 		sc, err := db.Conn(ctx)

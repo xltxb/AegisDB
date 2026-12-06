@@ -40,7 +40,7 @@ type dsnConnector struct {
 }
 
 func (c dsnConnector) Connect(context.Context) (driver.Conn, error) { return c.d.Open(c.dsn) }
-func (c dsnConnector) Driver() driver.Driver                       { return c.d }
+func (c dsnConnector) Driver() driver.Driver                        { return c.d }
 
 func openCounted(drv, dsn string, n *atomic.Int64) (*sql.DB, error) {
 	probe, err := sql.Open(drv, dsn) // 只为拿到注册的驱动;不建连

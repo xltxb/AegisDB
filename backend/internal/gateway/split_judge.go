@@ -53,6 +53,9 @@ func SplitForJudge(engine, sql string) []string {
 	if isBigQuery(engine) { // GoogleSQL 词法;脚本按控制结构剥开逐条判(bigquery_split.go)
 		return bqJudgeUnits(sql)
 	}
+	if isDatabricks(engine) { // Spark SQL 词法;复合语句按控制结构剥开逐条判(databricks_split.go)
+		return dbxJudgeUnits(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

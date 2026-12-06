@@ -14,11 +14,11 @@ func TestBackslashReading(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{`SELECT 'a\'', x AS 'z'`, `SELECT 'a''', x AS 'z'`},
 		{`SELECT "a\"", x`, `SELECT "a""", x`},
-		{`SELECT 'a\\', x`, `SELECT 'a\\', x`},       // \\ 是一个反斜杠,之后的 ' 照常结束
-		{`SELECT 'a\\\'', x`, `SELECT 'a\\''', x`},   // \\ 之后的 \' 仍是转义
-		{"SELECT `a\\`, x", "SELECT `a\\`, x"},       // 反引号标识符里没有反斜杠转义
-		{`SELECT 'a\_%'`, `SELECT 'a\_%'`},            // 不在引号前的反斜杠不动
-		{`SELECT 1 -- 'a\'`, `SELECT 1 -- 'a\'`},      // 注释里的不算
+		{`SELECT 'a\\', x`, `SELECT 'a\\', x`},     // \\ 是一个反斜杠,之后的 ' 照常结束
+		{`SELECT 'a\\\'', x`, `SELECT 'a\\''', x`}, // \\ 之后的 \' 仍是转义
+		{"SELECT `a\\`, x", "SELECT `a\\`, x"},     // 反引号标识符里没有反斜杠转义
+		{`SELECT 'a\_%'`, `SELECT 'a\_%'`},         // 不在引号前的反斜杠不动
+		{`SELECT 1 -- 'a\'`, `SELECT 1 -- 'a\'`},   // 注释里的不算
 	}
 	for _, c := range cases {
 		got := backslashReading(c.in)
@@ -31,7 +31,7 @@ func TestBackslashReading(t *testing.T) {
 	}
 }
 
-// 切分器按 SQL 标准不认 \',于是 MySQL 上 `'a\''` 之后的分号被当成字符串内容,几条语句被
+// 切分器按 SQL 标准不认 \',于是 MySQL 上 `'a\”` 之后的分号被当成字符串内容,几条语句被
 // 并成"一条"交给判定。这不是绕过,靠的是驱动的 multiStatements 保持关闭:服务端会整条拒绝,
 // 藏在后面的 DROP 不会执行。这组用例把这个前提钉住 —— 哪天有人打开了多语句,它会先失败。
 func TestSplitStatements_BackslashMergeIsRejectedByServer(t *testing.T) {

@@ -800,6 +800,7 @@
     trinoHighRisk: 'Trino high-risk operation {op} (reaches outside the query: external storage locations, statements passed through to a data source, adding or removing catalogs) · needs approval',
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
+    databricksHighRisk: 'Databricks high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading or writing storage outside it, managing credentials and external connections, sharing data with other accounts, writing functions in other languages) · needs approval',
     bigqueryHighRisk: 'BigQuery high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading storage outside it, connecting a remote function or model, buying capacity, changing project settings) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
@@ -1743,6 +1744,12 @@
     m9ce8330b: 'DWS does not support custom external functions (C / Java UDF)',
     // DWS 不支持触发器
     mea62503b: 'DWS does not support triggers',
+    // Databricks 一次只能执行一条语句(或一整段复合语句)
+    ma31a0780: 'Databricks runs one statement at a time (or one whole compound statement)',
+    // Databricks 的元数据按 catalog 探查:请在库字段里填 catalog
+    m88662d78: 'Databricks metadata is collected per catalog: fill in a catalog in the database field',
+    // Databricks 连接参数不完整
+    m576c5969: 'Databricks connection parameters are incomplete',
     // EXPLAIN 后面要跟一条语句
     md0345132: 'EXPLAIN must be followed by a statement',
     // GRANT ALL 授权范围过大,应按最小权限逐项授予
@@ -1869,6 +1876,12 @@
     m68cdf227: 'cut-over attempt {0} failed: {1}',
     // database 必填
     m52d45c33: 'database is required',
+    // databricks: 不支持查询参数
+    mf17481d3: 'databricks: query parameters are not supported',
+    // databricks: 不支持经驱动开事务
+    mdf11c830: 'databricks: transactions through the driver are not supported',
+    // databricks: 不支持预备语句
+    m7306fcc5: 'databricks: prepared statements are not supported',
     // date 不是有效日期:%q
     mb5571e9b: 'date is not a valid date: {0}',
     // date 不能晚于明天:%s
@@ -1907,6 +1920,8 @@
     mc02f1974: 'hive: there is no auto-increment ID',
     // html 必填
     m478b38ff: 'html is required',
+    // httpPath 不是 SQL warehouse 或集群的 HTTP 路径写法(形如 /sql/1.0/warehouses/…)
+    m67d233d5: 'httpPath is not the HTTP path of a SQL warehouse or cluster (like /sql/1.0/warehouses/…)',
     // instance 不能用作目录名:%q
     m06e3d97a: 'instance cannot be used as a directory name: {0}',
     // instance 必填
@@ -2535,6 +2550,8 @@
     m6e436095: 'Stopped by {0}',
     // 平台里没有这个实例
     ma1c1a427: 'No such instance on the platform',
+    // 库字段填 catalog,或 catalog.schema(字母、数字、下划线、连字符)
+    m7b7adc68: 'The database field takes a catalog, or catalog.schema (letters, digits, underscores, hyphens)',
     // 库里超过 %d 张表,一次对比读不完,请缩小范围
     m7d2b4c43: 'The database has more than {0} tables and cannot be compared in one go; narrow the scope',
     // 建库未指定 DBCOMPATIBILITY = 'MySQL'
@@ -3019,6 +3036,8 @@
     m01df1bcc: 'Missing type / name parameter',
     // 缺少必填项:%s
     mf9bdbe4a: 'Missing required field: {0}',
+    // 网关不执行 PUT / GET / REMOVE:它们会在网关主机上读写文件
+    m8b9f2d36: 'The gateway does not run PUT / GET / REMOVE: they read and write files on the gateway host',
     // 网关不执行 PUT / GET:它们读写的是网关主机上的文件
     m5f07fa91: 'The gateway does not run PUT / GET: they read and write files on the gateway host',
     // 网关在执行过程中重启,命令是否已在库上生效无法确认,请到目标库上核实。这张工单不会再次执行,如需重做请重新提交。

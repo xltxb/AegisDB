@@ -53,8 +53,8 @@ func TestV01_MariaDBExecComment_BodyIsJudged(t *testing.T) {
 // 原有行为:普通注释照旧是注释,/*! 与 /*T! 不变;字面量里的 /*M! 是数据。
 func TestV01_OrdinaryCommentsUnchanged(t *testing.T) {
 	cases := map[string]string{
-		"/* M! 这不是可执行注释 */ SELECT 1": "SELECT 1",
-		"/*M 没有感叹号 */ SELECT 1":        "SELECT 1",
+		"/* M! 这不是可执行注释 */ SELECT 1":        "SELECT 1",
+		"/*M 没有感叹号 */ SELECT 1":             "SELECT 1",
 		"SELECT '/*M! DROP TABLE t */'":     "SELECT '/*M! DROP TABLE t */'",
 		"/*!50000 SELECT 1 */":              "SELECT 1",
 		"/*T![clustered_index] SELECT 1 */": "SELECT 1",
