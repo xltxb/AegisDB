@@ -47,6 +47,8 @@ func DialectFor(engine string) Dialect {
 		return mongoDialect{}
 	case familyMSSQL:
 		return tsqlDialect{}
+	case familyClickHouse:
+		return chDialect{}
 	}
 	return sqlDialect{}
 }

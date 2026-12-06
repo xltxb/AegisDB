@@ -793,8 +793,9 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK) · forbidden',
+    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3) · forbidden',
     tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
+    chHighRisk: 'ClickHouse high-risk operation {op} (reaches outside the database: external URLs, server files, other databases, server scripts, server shutdown) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -1713,6 +1714,8 @@
     m2271f1c0: 'The Bot Token or the proxy URL is malformed. Enter it again',
     // CSRF 校验失败,请刷新页面后重试
     mecb94d0c: 'CSRF check failed. Refresh the page and try again',
+    // ClickHouse 一次只能执行一条语句
+    m3ce84890: 'ClickHouse runs one statement at a time',
     // DISTINCT ON 不支持下推,应改写为窗口函数或聚合
     ma8172170: 'DISTINCT ON cannot be pushed down; rewrite it with a window function or aggregation',
     // DROP %s %s 属于不可逆变更,需通过备份/回滚点流程执行

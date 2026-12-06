@@ -27,7 +27,7 @@
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -71,7 +71,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE
@@ -96,6 +96,8 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   if (has('oceanbase')) return has('oracle') ? undefined : byId('oceanbase')
   if (has('oracle')) return byId('oracle')
   if (has('mongo')) return byId('mongodb')
+  // ClickHouse 也开 MySQL / PostgreSQL 兼容端口,标签里可能带着这两个词:先认它
+  if (has('clickhouse')) return byId('clickhouse')
   if (has('snowflake')) return byId('snowflake')
   if (has('bigquery')) return byId('bigquery')
   if (has('dynamo')) return byId('dynamodb')

@@ -33,6 +33,16 @@ func TestFeatures_MSSQL(t *testing.T) {
 	}
 }
 
+func TestFeatures_ClickHouse(t *testing.T) {
+	e, _ := ByID(ClickHouse)
+	for _, f := range AllFeatures {
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		if e.Supports(f) != want {
+			t.Errorf("clickhouse supports %s = %v, want %v", f, e.Supports(f), want)
+		}
+	}
+}
+
 func TestFeatures_Declared(t *testing.T) {
 	for _, e := range All() {
 		for _, f := range e.Features {

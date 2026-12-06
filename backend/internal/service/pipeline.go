@@ -855,7 +855,7 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 		}
 		// 同一条理由:这条通道不经能力矩阵,`SELECT pg_terminate_backend(…)` 这类调用即
 		// 生效的函数只能在这里认(见 gateway.EffectfulCall)。
-		if fn := gateway.EffectfulCall(one); fn != "" {
+		if fn := gateway.EffectfulCallFor(conn.Engine, one); fn != "" {
 			return failStage(model.RelLogBkFunc, "fn", fn)
 		}
 	}
@@ -1168,7 +1168,7 @@ func (s *Services) stageVerify(rel *model.Release, conn *model.Connection, cfg s
 	if gateway.WritesServerFile(sql) {
 		return failStage(model.RelLogVfFile)
 	}
-	if fn := gateway.EffectfulCall(sql); fn != "" {
+	if fn := gateway.EffectfulCallFor(conn.Engine, sql); fn != "" {
 		return failStage(model.RelLogVfFunc, "fn", fn)
 	}
 	res := s.Executor.Run(s.withTierMasking(context.Background(), conn), conn, sql, s.execTimeout())

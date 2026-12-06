@@ -25,8 +25,10 @@ func Sanitize(engine, sql string) string {
 	// catalogue yet; a label naming them is still read the MySQL way.
 	mysqlish := engines.FamilyOf(engine) == engines.FamilyMySQL ||
 		strings.Contains(e, "oceanbase") || strings.Contains(e, "doris") || strings.Contains(e, "starrocks")
-	hashComment := mysqlish
-	backslash := mysqlish
+	// ClickHouse:'…' 里反斜杠是转义符,`# ` 是注释,$tag$…$tag$ 是字符串
+	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse
+	hashComment := mysqlish || chish
+	backslash := mysqlish || chish
 
 	r := []rune(sql)
 	n := len(r)
@@ -81,6 +83,20 @@ func Sanitize(engine, sql string) string {
 				i += 2 + len([]rune(string(r[i+2:])[:end])) + 2
 			}
 			b.WriteByte(' ')
+
+		// ClickHouse 的 heredoc:$tag$ … $tag$(tag 不含 $,可以为空)
+		case c == '$' && chish && !prevIdent(i):
+			rest := string(r[i+1:])
+			if k := strings.IndexByte(rest, '$'); k >= 0 {
+				tag := "$" + rest[:k+1]
+				if e := strings.Index(rest[k+1:], tag); e >= 0 {
+					i += 1 + len([]rune(rest[:k+1+e])) + len([]rune(tag))
+					b.WriteString("'?'")
+					continue
+				}
+			}
+			b.WriteRune(c)
+			i++
 
 		// 字符串
 		case c == '\'':

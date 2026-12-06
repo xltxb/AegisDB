@@ -30,6 +30,8 @@ const (
 	KindTime
 	KindBinary
 	KindBool
+	// KindRaw:文本已经是这个引擎的字面量(ClickHouse 的 Array / Map / Tuple)。
+	KindRaw
 )
 
 // Cell 是导出成 SQL 时的一格值:文本形式 + 是否为 NULL + 它是哪一类值。
@@ -62,6 +64,9 @@ func SQLLiteral(engine string, c Cell) string {
 	fam := engineFamily(engine)
 	if fam == familyMSSQL {
 		return mssqlLiteral(c)
+	}
+	if fam == familyClickHouse {
+		return chLiteral(c)
 	}
 	if isRedshift(engine) {
 		// 反斜杠是转义符、不认 E'';二进制是 VARBYTE,没有 bytea(redshift.go)
@@ -183,6 +188,9 @@ func QuoteTableName(engine, name string) string {
 func quoteIdentPart(fam, p string) string {
 	if fam == familyMSSQL {
 		return mssqlQuoteIdent(p)
+	}
+	if fam == familyClickHouse {
+		return chQuoteIdent(p)
 	}
 	if fam == familyMySQL {
 		return "`" + strings.ReplaceAll(p, "`", "``") + "`"

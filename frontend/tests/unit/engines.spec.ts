@@ -38,9 +38,17 @@ test('engine ids resolve to the same families the backend uses', () => {
 // Anything the gateway cannot speak must be reported as such rather than being
 // quietly attached to the nearest driver.
 test('engines the gateway cannot drive are not drivable', () => {
-  for (const e of ['mongodb', 'redis', 'clickhouse', '']) {
+  for (const e of ['mongodb', 'redis', '']) {
     expect(engineFamily(e), e).toBe('')
     expect(isDrivable(e), e).toBe(false)
+  }
+})
+
+// ClickHouse 接入之后可以驱动(#243);标签里带着兼容端口的 mysql / postgres 也认成 ClickHouse
+test('ClickHouse is drivable', () => {
+  for (const e of ['clickhouse', 'ClickHouse Cloud', 'ClickHouse (MySQL 兼容端口)']) {
+    expect(engineFamily(e), e).toBe('clickhouse')
+    expect(isDrivable(e), e).toBe(true)
   }
 })
 

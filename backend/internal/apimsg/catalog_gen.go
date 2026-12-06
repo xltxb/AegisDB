@@ -98,6 +98,7 @@ var catalog = []Entry{
 	{"API 凭据无效", false},
 	{"Bot Token 或代理地址的格式不对,请重新填写", false},
 	{"CSRF 校验失败,请刷新页面后重试", false},
+	{"ClickHouse 一次只能执行一条语句", true},
 	{"DISTINCT ON 不支持下推,应改写为窗口函数或聚合", true},
 	{"DROP %s %s 属于不可逆变更,需通过备份/回滚点流程执行", true},
 	{"DWS 不支持 unlogged 表", true},

@@ -40,21 +40,26 @@ func exportSQLReadOnly(sql string, engine ...string) bool {
 	}
 	// 调用有副作用的内置函数(踢连接、改序列、借 dblink 执行…)的 SELECT 不是只读(见
 	// gateway.EffectfulCall)。导出不走能力矩阵那一步,所以在这里拒。
-	if gateway.EffectfulCall(sql) != "" {
-		return false
-	}
-	// 加锁读(FOR UPDATE / LOCK IN SHARE MODE)、INTO、睡眠 / 加锁函数:与业务查询同一套判定。
-	// 2026-10 黑盒测试:导出原先放行 SELECT … FOR UPDATE,在生产库上实打实持住了行锁。
 	eng := ""
 	if len(engine) > 0 {
 		eng = engine[0]
 	}
+	if gateway.EffectfulCallFor(eng, sql) != "" {
+		return false
+	}
+	// 加锁读(FOR UPDATE / LOCK IN SHARE MODE)、INTO、睡眠 / 加锁函数:与业务查询同一套判定。
+	// 2026-10 黑盒测试:导出原先放行 SELECT … FOR UPDATE,在生产库上实打实持住了行锁。
 	if gateway.ExportReadSideEffect(eng, sql) != nil {
 		return false
 	}
 	// SQL Server:拆分器按标准词法拆出的"一条"在 T-SQL 里可能是好几条(不用分号、方括号、嵌套注释)。
 	// 下发的是 stmts[0],就按 T-SQL 把它拆开逐条看(gateway.ReadOnlyStatements 与判定同一套拆法)。
 	if gateway.IsMSSQL(eng) && (!gateway.ReadOnlyStatements(eng, stmts[0]) || gateway.ExportReadSideEffect(eng, stmts[0]) != nil) {
+		return false
+	}
+	// ClickHouse:按它自己的词法(嵌套注释、heredoc、反斜杠转义)只能是一条读;写文件的表函数另看
+	if gateway.IsClickHouse(eng) && (!gateway.SingleStatement(eng, sql) || !gateway.ReadOnlyStatements(eng, sql) ||
+		gateway.ExportReadSideEffect(eng, sql) != nil) {
 		return false
 	}
 	return gateway.StatementCapability(eng, stmts[0]) == "select"

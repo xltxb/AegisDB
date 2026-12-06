@@ -55,7 +55,7 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 	// database: information_schema is global, so a missing/empty/nonexistent
 	// conn.Database must not make the connect fail with "Unknown database".
 	target := conn
-	if fam == familyMySQL {
+	if fam == familyMySQL || fam == familyClickHouse {
 		c := *conn
 		c.Database = ""
 		target = &c
@@ -235,6 +235,8 @@ func schemaIntrospectQuery(conn *model.Connection) string {
 			`WHERE table_type IN ('BASE TABLE','VIEW') ` +
 			`AND table_schema NOT IN ('pg_catalog','information_schema') ` +
 			`ORDER BY table_schema, table_name`
+	case familyClickHouse:
+		return chSchemaQuery // 库 → 表,与 MySQL 系同一个形状
 	case familyOracle:
 		return `SELECT owner, table_name FROM all_tables ` +
 			`WHERE owner NOT IN ('SYS','SYSTEM','OUTLN','XDB','MDSYS','CTXSYS','DBSNMP','APPQOSSYS','ORDSYS','WMSYS','LBACSYS','DVSYS','GSMADMIN_INTERNAL') ` +
