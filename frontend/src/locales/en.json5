@@ -1539,6 +1539,12 @@
     m6c388194: '{0} does not look like a bot token (e.g. 123456789:AA…)',
     // %s 不是合法的 http(s) 地址:%s
     ma74d0dc7: '{0} is not a valid http(s) address: {1}',
+    // %s 不用 %s 字段
+    m779b7a00: '{0} does not use the {1} field',
+    // %s 不用从库
+    m937ca614: '{0} has no replica',
+    // %s 不用连接地址
+    ma0cf8cfd: '{0} does not use a connection address',
     // %s 不能为空值(null)
     m04302f53: '{0} cannot be null',
     // %s 不能包含 "..":%s
@@ -1553,8 +1559,12 @@
     m0b63f98e: '{0} may contain only letters, digits, underscores and hyphens, up to 64 characters',
     // %s 在 %s 上发起的审批超过时限仍未处理，请跟进
     mf54408da: 'The approval raised by {0} on {1} is overdue and still undecided; please follow up',
+    // %s 太长(最长 %d 字节)
+    m6b19ec09: '{0} is too long (at most {1} bytes)',
     // %s 必须在 %d ~ %d 之间,当前 %d
     mdf3152fe: '{0} must be between {1} and {2} (got {3})',
+    // %s 必须是一个 JSON 对象
+    mf4f04840: '{0} must be a JSON object',
     // %s 必须是字符串
     m7bf1a6ab: '{0} must be a string',
     // %s 必须是布尔值
@@ -1575,6 +1585,10 @@
     mcea43d4d: '{0} has no WHERE clause and will affect the whole table',
     // %s 正被启用中的 API 凭据 %s 绑定,加上平台管理员会让这些凭据带着管理员权限工作。请先在「开放接口」停用或改绑这些凭据
     m63320da4: '{0} is bound to enabled API credentials {1}; adding the platform admin role would let those credentials act as an admin. Disable or rebind them under Open API first',
+    // %s 没有参数 %s
+    m49ff27ab: '{0} has no parameter {1}',
+    // %s 没有需要单独保存的凭据
+    m04964da3: '{0} has no separate credential to save',
     // %s 的网关账号已停用,不能授权
     m6b7069aa: 'The gateway account of {0} is disabled; cannot grant access',
     // %s 第 %d 行第 %d 列 %s
@@ -2073,6 +2087,8 @@
     m7e21f28f: '{0} is not a setting of this rule',
     // 参数 %s 只能是 %s 之一
     mda665cb0: 'Setting {0} must be one of {1}',
+    // 参数 %s 的值不对(最长 %d 字节,不能含控制字符)
+    me10f5358: 'Parameter {0} has an invalid value (at most {1} bytes, no control characters)',
     // 参数 %s 的正则无效: %v
     m0d868bad: 'Setting {0} is not a valid regular expression: {1}',
     // 参数 %s 须为 true 或 false
@@ -2871,6 +2887,8 @@
     m3321b557: 'Missing scope (the schema the package belongs to)',
     // 缺少 type / name 参数
     m01df1bcc: 'Missing type / name parameter',
+    // 缺少必填项:%s
+    mf9bdbe4a: 'Missing required field: {0}',
     // 网关在执行过程中重启,命令是否已在库上生效无法确认,请到目标库上核实。这张工单不会再次执行,如需重做请重新提交。
     m9a140b74: 'The gateway restarted during execution, so whether the command took effect on the database is unknown; check the target database. This ticket will not run again; submit a new one to redo it.',
     // 网关尚未配置脚本保存路径,无法接收脚本文件
@@ -3265,6 +3283,8 @@
     m08d21309: 'Connection not found',
     // 连接不存在或执行失败
     m3bcbe677: 'Connection not found or execution failed',
+    // 连接地址或引擎改了,请重新输入 %s(已保存的凭据不会发往新地址)
+    m76eed6bb: 'The connection address or engine changed; please re-enter {0} (saved credentials are never sent to a new address)',
     // 连接地址改了,请重新输入口令(已保存的口令不会发往新地址)
     m8aa99c3f: 'The connection address changed; please re-enter the password (saved passwords are never sent to a new address)',
     // 连接地址格式不对:%s(只能是域名或 IP)
