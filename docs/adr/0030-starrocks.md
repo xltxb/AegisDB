@@ -2,7 +2,7 @@
 
 - 状态:已采纳
 - 日期:2026-12-06
-- 相关:#233、`backend/internal/gateway/starrocks_udf.go`、ADR 0028(功能矩阵)、ADR 0029(OceanBase)
+- 相关:#233、`backend/internal/gateway/olap_udf.go`、ADR 0028(功能矩阵)、ADR 0029(OceanBase)
 
 ## 背景
 

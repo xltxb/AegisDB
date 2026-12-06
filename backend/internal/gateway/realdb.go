@@ -137,8 +137,8 @@ func engineDriver(conn *model.Connection) (driver, dsn string, ok bool) {
 			// 由网关自己的时限管(ctx + KILL QUERY,与 MySQL 的 max_execution_time=0 同一个处境)。
 			cfg.Params["ob_query_timeout"] = "86400000000"
 		}
-		if engines.Is(e, engines.StarRocks) {
-			// StarRocks 同理:query_timeout 默认 300 秒。放开到一天(它的上限是三天)。
+		if noTxnOLAP(e) {
+			// StarRocks / Doris 同理:query_timeout 默认 300 / 900 秒。放开到一天(StarRocks 上限三天)。
 			cfg.Params["query_timeout"] = "86400"
 		}
 		cfg.Timeout = 8 * time.Second

@@ -236,3 +236,11 @@ func TestStarRocksCreateTable(t *testing.T) {
 		t.Errorf("明细模型没有主键,应提示: %v", c)
 	}
 }
+
+// Doris 的主键模型叫 UNIQUE KEY(…),写在列定义之后。
+func TestDorisUniqueKeyModelCountsAsPrimaryKey(t *testing.T) {
+	sql := "CREATE TABLE t (id INT NOT NULL COMMENT 'id') UNIQUE KEY(id) COMMENT 'orders' DISTRIBUTED BY HASH(id) BUCKETS 8"
+	if c := codes(Check("generic", sql, allRules())); c["ddl.require.primary.key"] {
+		t.Errorf("UNIQUE KEY 模型: %v", c)
+	}
+}

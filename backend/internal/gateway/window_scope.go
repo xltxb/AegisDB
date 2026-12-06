@@ -73,8 +73,9 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 		return true // 不是 SQL;窗口对它只按库匹配
 	}
 	for _, st := range stmts {
-		// StarRocks 的 FILES('path'=…) 读 BE 本机或对象存储上的文件:数据从库外来,不在这个库里。
-		if fam == familyMySQL && FilesTableFunc(st) {
+		// StarRocks / Doris 的库外表函数(FILES、local、s3、query …,见 effectful.go):数据从库外来,
+		// 或交给库外执行,不在这个库里。
+		if fam == familyMySQL && ExternalTableFunc(st) != "" {
 			return false
 		}
 		for _, lx := range windowReadings(fam) {

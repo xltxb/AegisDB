@@ -85,7 +85,7 @@ func TestStarRocks_FilesTableIsNotAFunctionOnMySQL(t *testing.T) {
 		"INSERT INTO files (id, name) VALUES (1, 'a')",
 		"INSERT INTO files(`id`) SELECT id FROM staging",
 	} {
-		if WritesServerFile(q) || FilesTableFunc(q) {
+		if WritesServerFile(q) || ExternalTableFunc(q) != "" {
 			t.Errorf("%s 被当成了 FILES 表函数", q)
 		}
 		if v := dev.EvaluateFor([]int64{1}, "MySQL", "DEV", q); v.Action != ActionAllow {

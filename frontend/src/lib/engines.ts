@@ -109,6 +109,7 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   if (has('tidb')) return byId('tidb')
   if (has('mariadb')) return byId('mariadb')
   if (has('starrocks')) return byId('starrocks')
+  if (has('doris', 'selectdb', 'velodb')) return byId('doris')
   if (has('aurora')) return byId('aurora')
   if (has('polardb')) return byId('polardb')
   if (has('mysql')) return byId('mysql')

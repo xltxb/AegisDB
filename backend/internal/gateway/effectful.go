@@ -34,8 +34,6 @@ var effectfulFuncs = []string{
 	"query_to_xml", "query_to_xml_and_xmlschema", "cursor_to_xml",
 	// MySQL
 	"load_file", "sys_exec", "sys_eval",
-	// StarRocks 的表函数 FILES('path'='file:///etc/passwd' …):读 BE 本机或对象存储上的文件(实测 3.3)
-	"files",
 	// SQL Server
 	"openrowset", "opendatasource", "openquery", "xp_cmdshell",
 }
@@ -50,19 +48,27 @@ var effectfulFuncRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])(` +
 	strings.Join(effectfulFuncs, "|") + `)\s*\(|(?:^|[^\pL\pN_$#])(` +
 	strings.Join(effectfulPackages, "|") + `)\s*\.`)
 
-// filesFuncRe:FILES 后面紧跟引号的参数才是 StarRocks 的表函数 —— MySQL 上 INSERT INTO files (id)
-// 是一张叫 files 的表。
-var filesFuncRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])files\s*\(\s*['"]`)
+// externalTableFuncs 是 StarRocks / Doris 读写库外数据的表函数(实测 StarRocks 3.3、Doris 4.1):
+//
+//   - FILES('path'=…)               StarRocks:BE 本机(file:///)或对象存储上的文件
+//   - local('file_path'=…)、file(…)  Doris:BE 本机上的文件;INSERT INTO local(…) 能写到任意绝对路径
+//   - s3(…)、hdfs(…)                 Doris:对象存储、HDFS
+//   - http('uri'=…)                  Doris:由 FE 向任意地址发请求
+//   - query('catalog'=…,'query'=…)   Doris:把 SQL 原样交给外部 JDBC 库执行,写也照样执行
+//
+// 这些名字太常见(file、query、local),只有后面紧跟引号的参数才算:MySQL 上 INSERT INTO files (id)
+// 是一张叫 files 的表,Oracle 的 LOCAL (PARTITION …) 是分区索引。
+var externalTableFuncRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_$#])(files|local|file|s3|hdfs|http|query)\s*\(\s*['"]`)
 
-// FilesTableFunc 报告语句是否调用了 StarRocks 的 FILES(…) 表函数(读写库外的文件)。
-// 标识符引号去掉(`files`(…) 照样算),字面量的内容抹掉、引号留着;每种读法都看。
-func FilesTableFunc(sql string) bool {
+// ExternalTableFunc 返回语句调用的库外表函数名(大写;"" 表示没有)。标识符引号去掉(`local`(…)
+// 照样算),字面量的内容抹掉、引号留着;每种读法都看。
+func ExternalTableFunc(sql string) string {
 	for _, r := range judgeReadings(sql) {
-		if filesFuncRe.MatchString(blankQuoted(strings.ReplaceAll(StripComments(r), "`", " "))) {
-			return true
+		if m := externalTableFuncRe.FindStringSubmatch(blankQuoted(strings.ReplaceAll(StripComments(r), "`", " "))); m != nil {
+			return strings.ToUpper(m[1])
 		}
 	}
-	return false
+	return ""
 }
 
 // EffectfulCall returns the name of a side-effecting built-in the statement calls
@@ -71,6 +77,9 @@ func FilesTableFunc(sql string) bool {
 //
 // \' 能把调用藏进"字面量",`#` 能拆开函数名与括号(backslash.go、hash_comment.go),每种读法都看。
 func EffectfulCall(sql string) string {
+	if name := ExternalTableFunc(sql); name != "" {
+		return name
+	}
 	for _, r := range judgeReadings(sql) {
 		text := strings.NewReplacer(`"`, " ", "`", " ", "[", " ", "]", " ").
 			Replace(blankStringLiterals(StripComments(r)))
