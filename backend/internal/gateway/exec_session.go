@@ -36,10 +36,18 @@ import (
 type ExecSession struct {
 	key string // driver + dsn:只给同一台实例(同一组凭据、同一个库)的执行用
 	db  *sql.DB
+	// runner:经 Runner 执行的引擎(ADR 0027)专为这次执行开的 Runner;此时 db 为 nil。
+	runner Runner
 }
 
 // OpenExecSession 为这台实例开一条专用连接(已经连上并 ping 过)。
 func OpenExecSession(conn *model.Connection) (*ExecSession, error) {
+	if usesRunner(conn) {
+		if !RealExecSupported(conn) {
+			return nil, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
+		}
+		return openRunnerSession(conn)
+	}
 	drv, dsn, ok := engineDriver(conn)
 	if !ok {
 		return nil, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
@@ -59,7 +67,13 @@ func OpenExecSession(conn *model.Connection) (*ExecSession, error) {
 
 // Close 断开连接、释放资源。重复调用无害。
 func (s *ExecSession) Close() error {
-	if s == nil || s.db == nil {
+	if s == nil {
+		return nil
+	}
+	if s.runner != nil {
+		return s.runner.Close()
+	}
+	if s.db == nil {
 		return nil
 	}
 	return s.db.Close()
@@ -81,7 +95,7 @@ func HasExecSession(ctx context.Context) bool {
 // sessionDB 取 ctx 上属于这台实例的专用连接;没有,或者是别的实例的,返回 nil(走连接池)。
 func sessionDB(ctx context.Context, conn *model.Connection) *sql.DB {
 	s, _ := ctx.Value(execSessionKey{}).(*ExecSession)
-	if s == nil {
+	if s == nil || s.db == nil {
 		return nil
 	}
 	drv, dsn, ok := engineDriver(conn)
