@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -52,7 +53,9 @@ var bizFuncRe = regexp.MustCompile(`(?i)\b(LOAD_FILE|SLEEP|BENCHMARK|GET_LOCK|RE
 	// 函数名在字符串里,上面的清单看不见,只读事务也拦不住踢会话;*_to_xml 还能把系统目录整个读出来。
 	`TS_STAT|TS_REWRITE|(?:QUERY|TABLE|SCHEMA|DATABASE|CURSOR)_TO_XML(?:SCHEMA|_AND_XMLSCHEMA)?|` +
 	// Oracle 的 URI 类型:HTTPURITYPE('http://…').getclob() 从库里发 HTTP 请求。
-	`HTTPURITYPE|DBURITYPE|XDBURITYPE)\s*\(` +
+	`HTTPURITYPE|DBURITYPE|XDBURITYPE|` +
+	// StarRocks 的 FILES(…) 读 BE 本机或对象存储上的文件。
+	`FILES)\s*\(` +
 	// Oracle 的包调用写作 包名.过程(…) 或 包名.函数 —— 包名后面是点,不是括号。
 	`|\b(UTL_\w+|DBMS_\w+|OWA_\w+|HTP|HTF|HTTPURITYPE|DBURITYPE|XDBURITYPE|URIFACTORY)\s*\.`)
 
@@ -63,7 +66,7 @@ var bizQualifierRe = regexp.MustCompile(bizIdent + `\s*\.\s*(?:` + "`[^`]+`|\"[^
 
 // 各引擎的系统库 / 系统 schema:业务方不该查它们(账号、权限、会话、别人的连接)。
 var bizSystemSchemas = map[string][]string{
-	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema", "oceanbase", "__recyclebin"},
+	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema", "oceanbase", "__recyclebin", "_statistics_"},
 	familyOracle: {"sys", "system", "audsys", "ctxsys", "mdsys", "xdb", "outln", "dbsnmp"},
 }
 
@@ -178,6 +181,29 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 		name := strings.Trim(m[1], "`\"")
 		if code, bad := bizBlockedDB(blocked, name); bad {
 			return model.NewRuleRef(code, "name", name, "db", grantedDB)
+		}
+	}
+	if engines.Is(engine, engines.StarRocks) {
+		return bizCatalogCheck(ids, blocked, grantedDB)
+	}
+	return nil
+}
+
+// bizCatalogQualifiedRe 是三段式名字 catalog.库.表。
+var bizCatalogQualifiedRe = regexp.MustCompile(bizIdent + `\s*\.\s*` + bizIdent + `\s*\.\s*(?:` + "`[^`]+`|\"[^\"]+\"|[\\pL_][\\pL\\pN_$#]*|\\*" + `)`)
+
+// bizCatalogCheck:StarRocks 的名字可以带 catalog(default_catalog.库.表、hive_cat.库.表)。
+// 两段式的检查只看得到第一段,也就是 catalog,真正的库名在第二段 —— default_catalog.other.t
+// 会绕过"只能查授权的库"。外部 catalog(Hive、Iceberg、JDBC …)不在授权的范围里,一律不查;
+// default_catalog 里按第二段的库名查。
+func bizCatalogCheck(ids string, blocked map[string]string, grantedDB string) *model.RuleRef {
+	for _, m := range bizCatalogQualifiedRe.FindAllStringSubmatch(ids, -1) {
+		catalog, db := strings.Trim(m[1], "`\""), strings.Trim(m[2], "`\"")
+		if !strings.EqualFold(catalog, "default_catalog") {
+			return model.NewRuleRef(model.BizOtherDB, "name", catalog+"."+db, "db", grantedDB)
+		}
+		if code, bad := bizBlockedDB(blocked, db); bad {
+			return model.NewRuleRef(code, "name", db, "db", grantedDB)
 		}
 	}
 	return nil
@@ -454,8 +480,12 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 		// 库端时限:max_execution_time 只作用于只读 SELECT,正好是这里的全部。执行完恢复原值,
 		// 连接回到池子里不带着这次的设置。MariaDB 的变量叫 max_statement_time(秒)。
 		name, val := "max_execution_time", fmt.Sprint(ms)
-		if engines.Is(conn.Engine, engines.MariaDB) {
+		switch {
+		case engines.Is(conn.Engine, engines.MariaDB):
 			name, val = "max_statement_time", fmt.Sprintf("%.3f", timeout.Seconds())
+		case engines.Is(conn.Engine, engines.StarRocks):
+			// StarRocks 没有 max_execution_time;query_timeout 以整秒计,至少 1 秒。
+			name, val = "query_timeout", fmt.Sprint(max(1, int64(math.Ceil(timeout.Seconds()))))
 		}
 		var orig string
 		if err := sc.QueryRowContext(ctx, "SELECT @@SESSION."+name).Scan(&orig); err == nil {
@@ -484,9 +514,11 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 	}
 
 	var opts *sql.TxOptions
-	if (fam == familyMySQL && !isTiDBEngine(conn.Engine)) || fam == familyPostgres {
+	if (fam == familyMySQL && !noSessionReadOnly(conn.Engine)) || fam == familyPostgres {
 		opts = &sql.TxOptions{ReadOnly: true} // START TRANSACTION READ ONLY / BEGIN READ ONLY
 	}
+	// StarRocks 没有事务:START TRANSACTION READ ONLY 是语法错误,ROLLBACK 也撤不回写。
+	// 只读全靠判定(BizReadOnlyCheck),与 TiDB 一样。
 	tx, err := sc.BeginTx(ctx, opts)
 	if err != nil && opts != nil && tidbNoopReadOnly(err) {
 		// 引擎标签写成 MySQL 的 TiDB:它把 READ ONLY 当成"只有空实现"的功能,默认直接报 1235
@@ -538,6 +570,17 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 				return out, err
 			}
 			ref = model.NewRuleRef(model.BizHiddenCheckFailed, "err", err.Error())
+		}
+		if ref != nil {
+			return out, &BizRefused{Ref: ref}
+		}
+	}
+
+	if engines.Is(conn.Engine, engines.StarRocks) {
+		// 没有只读事务兜底:实例上有自定义函数就不执行(starrocks_udf.go)
+		ref, err := starRocksUDFRef(ctx, tx)
+		if err != nil {
+			return out, err
 		}
 		if ref != nil {
 			return out, &BizRefused{Ref: ref}

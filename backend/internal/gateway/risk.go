@@ -760,9 +760,9 @@ func MapVerbToCapability(verb string) string {
 		return "write"
 	case "DROP", "ALTER", "TRUNCATE", "RENAME", "CREATE",
 		// 回收站:FLASHBACK TABLE … TO BEFORE DROP 把删掉的表救回来,PURGE 把它永久清掉
-		// (OceanBase、Oracle;TiDB 也有 FLASHBACK TABLE)。都是改结构,与 sqlparse 的归类一致。
+		// (OceanBase、Oracle;TiDB 也有 FLASHBACK TABLE)。StarRocks 与 TiDB 救表用 RECOVER。都是改结构,与 sqlparse 的归类一致。
 		// 以前落到"其他 → write",写权限就能永久清掉回收站里的表。
-		"FLASHBACK", "PURGE":
+		"FLASHBACK", "PURGE", "RECOVER":
 		return "ddl"
 	case "GRANT", "REVOKE":
 		return "grant"
@@ -1218,10 +1218,15 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	}
 }
 
-var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b`)
+var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b` +
+	// StarRocks / Doris 把数据卸到文件:EXPORT TABLE … TO '路径',INSERT INTO / OVERWRITE FILES('path'=…)。
+	// 路径可以是 file:///(BE 本机)或对象存储,实测 StarRocks 3.3 两种都写得出去。FILES 后面紧跟
+	// 引号才算:MySQL 上 INSERT INTO files (id) 是一张叫 files 的表。
+	`|^\s*export\s+table\b|\b(?:into|overwrite)\s+files\s*\(\s*['"]`)
 
-// WritesServerFile reports whether a statement makes MySQL write a file on the
-// database server (SELECT … INTO OUTFILE / DUMPFILE).
+// WritesServerFile reports whether a statement makes the database write a file on
+// the server or to external storage (SELECT … INTO OUTFILE / DUMPFILE; StarRocks'
+// EXPORT TABLE and INSERT INTO FILES(…)).
 //
 // Two readings, either one is enough. With comments stripped catches
 // `INTO/**/OUTFILE`; with comments KEPT catches what the stripper removes but the
@@ -1236,7 +1241,9 @@ func WritesServerFile(sql string) bool {
 	// \' 决定字面量到哪结束(backslash.go):'a\'', 1 INTO OUTFILE … -- ' 按标准词法读,
 	// INTO OUTFILE 落在字符串里;MySQL 默认读法下它是真语法。
 	for _, r := range judgeReadings(sql) {
-		if writesFileRe.MatchString(blankQuoted(StripComments(r))) || writesFileRe.MatchString(blankQuoted(r)) {
+		if writesFileRe.MatchString(blankQuoted(StripComments(r))) || writesFileRe.MatchString(blankQuoted(r)) ||
+			// `files`(…):反引号是标识符引号,不是字面量,去掉再看
+			writesFileRe.MatchString(blankQuoted(strings.ReplaceAll(StripComments(r), "`", " "))) {
 			return true
 		}
 	}

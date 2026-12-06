@@ -833,7 +833,7 @@
     dictApprove: '高危命令字典 · 需审批',
     strictNoWhere: '严格模式 · 无 WHERE 的 DELETE / UPDATE',
     sqliteFileOp: 'SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止',
-    writesFile: '写数据库服务器文件(INTO OUTFILE / DUMPFILE)· 禁止',
+    writesFile: '写出文件(INTO OUTFILE / DUMPFILE、EXPORT TABLE、INSERT INTO FILES)· 禁止',
     sqlplusRefused: 'SQL*Plus 命令 {cmd} · 网关不支持',
     unavailable: '风险控制暂时不可用 · 已按最严处理',
     scriptHigh: '脚本含高危语句 · 需审批',
@@ -919,6 +919,7 @@
     bizDBLink: '数据查询不能经数据库链接 {name} 访问别的库',
     bizAutonomous: '语句用到的 {name} 带自治事务(PRAGMA AUTONOMOUS_TRANSACTION),在查询里调用也会真的改数据,数据查询不能执行',
     bizHiddenCheckFailed: '无法确认语句用到的函数是否会改数据,暂不能查询:{err}',
+    bizUdf: '实例上有自定义函数 {name};StarRocks 没有只读事务,网关无法保证查询不改数据,暂不能查询',
   },
   // 规范审查内置规则的名字,按规则 code(点换成下划线)。zh 必须与 backend/internal/review/builtin.go 一字不差 ——
   // 界面只在库里的名字仍是出厂原文时才换成读者语言,改过名的原样显示(lib/builtinNames reviewRuleName)。
@@ -1949,6 +1950,7 @@
     m009700ba: '实例 {0} 不是业务查询源,不能授权(业务查询只开放标记过的从库)',
     m3d61a178: '实例 {0} 不是业务查询源,不能申请',
     m099b0c08: '实例 {0} 未配置真实执行凭据',
+    m911fc35d: '实例上有自定义函数 {0},StarRocks 没有只读事务,网关无法保证它不改数据',
     m96f3807d: '实例不存在',
     m36bbbde8: '实例不存在: {0}',
     mef42852d: '实例不存在: {0}',

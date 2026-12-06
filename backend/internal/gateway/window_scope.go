@@ -73,6 +73,10 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 		return true // 不是 SQL;窗口对它只按库匹配
 	}
 	for _, st := range stmts {
+		// StarRocks 的 FILES('path'=…) 读 BE 本机或对象存储上的文件:数据从库外来,不在这个库里。
+		if fam == familyMySQL && FilesTableFunc(st) {
+			return false
+		}
 		for _, lx := range windowReadings(fam) {
 			c := &scopeCheck{db: db, oracle: fam == familyOracle, tidb: isTiDBEngine(engine), raw: st}
 			if !c.stays(groupNames(lx.lex(st))) {
@@ -680,8 +684,9 @@ func (c *scopeCheck) headAllowed(nodes []wnode) (string, bool) {
 	}
 	switch head {
 	case "SET":
-		// 只放会话级的设置;SET GLOBAL / PASSWORD / ROLE 越出了这个库
-		return "", SessionScoped(c.raw) && !alterSessionRe.MatchString(StripComments(c.raw))
+		// 只放会话级的设置;SET GLOBAL / PASSWORD / ROLE 越出了这个库。SET CATALOG 与 USE 一样换了
+		// 名字解析的去处(StarRocks:之后不带限定的表名落到外部 catalog 里)。
+		return "", SessionScoped(c.raw) && !alterSessionRe.MatchString(StripComments(c.raw)) && next != "CATALOG"
 	case "CREATE", "ALTER", "DROP":
 		kind := objectKind(nodes, 1)
 		if c.oracle && head == "ALTER" && kind == "SESSION" {

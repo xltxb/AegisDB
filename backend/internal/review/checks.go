@@ -357,16 +357,20 @@ func headOf(s string, n int) string {
 	return s[:n]
 }
 
+var primaryKeyModelRe = regexp.MustCompile(`(?i)\bPRIMARY\s+KEY\s*\(`)
+
 func chkRequirePrimaryKey(st *stmt, _ params, _ string) []apimsg.M {
 	m := createTableRe.FindStringSubmatch(st.masked)
 	if m == nil {
 		return nil
 	}
-	block, _ := body(st.masked)
+	block, tail := body(st.masked)
 	if strings.TrimSpace(block) == "" {
 		return nil // CREATE TABLE … AS SELECT: no column block to judge
 	}
-	if strings.Contains(strings.ToUpper(block), "PRIMARY KEY") {
+	// StarRocks / Doris 的主键模型写在列定义之后:CREATE TABLE t (…) PRIMARY KEY(id) DISTRIBUTED BY …
+	// 字符串内容已经抹掉(masked),COMMENT 'primary key' 不会误中。
+	if strings.Contains(strings.ToUpper(block), "PRIMARY KEY") || primaryKeyModelRe.MatchString(tail) {
 		return nil
 	}
 	return []apimsg.M{msgf("表 %s 未定义主键", identName(m[1]))}

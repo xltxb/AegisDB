@@ -223,3 +223,16 @@ func TestDialectFor(t *testing.T) {
 		}
 	}
 }
+
+// StarRocks / Doris 的建表:主键模型写在列定义之后,DUPLICATE KEY 不是主键;通用方言下没有
+// MySQL 的 ENGINE=InnoDB / utf8mb4 建议。
+func TestStarRocksCreateTable(t *testing.T) {
+	pk := "CREATE TABLE t (id INT NOT NULL COMMENT 'id') ENGINE=OLAP PRIMARY KEY(id) COMMENT 'orders' DISTRIBUTED BY HASH(id) BUCKETS 8 PROPERTIES('replication_num'='3')"
+	dup := "CREATE TABLE t (id INT NOT NULL COMMENT 'primary key') DUPLICATE KEY(id) COMMENT 'orders' DISTRIBUTED BY HASH(id) BUCKETS 8"
+	if c := codes(Check("generic", pk, allRules())); c["ddl.require.primary.key"] || c["mysql.require.innodb"] || c["mysql.require.utf8mb4"] {
+		t.Errorf("主键模型: %v", c)
+	}
+	if c := codes(Check("generic", dup, allRules())); !c["ddl.require.primary.key"] {
+		t.Errorf("明细模型没有主键,应提示: %v", c)
+	}
+}
