@@ -51,7 +51,7 @@ func exportSQLReadOnly(sql string, engine ...string) bool {
 	if gateway.ExportReadSideEffect(eng, sql) != nil {
 		return false
 	}
-	return gateway.MapVerbToCapability(gateway.ParseVerb(stmts[0])) == "select"
+	return gateway.StatementCapability(eng, stmts[0]) == "select"
 }
 
 // exportPartSize is the (uncompressed) CSV size at which the export rolls over
