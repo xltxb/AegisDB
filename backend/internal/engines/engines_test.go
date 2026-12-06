@@ -48,6 +48,10 @@ func TestResolve(t *testing.T) {
 		{"OceanBase Oracle 模式", "", FamilyNone, ReviewGeneric}, // 私有协议,两个驱动都连不上
 		{"StarRocks", StarRocks, FamilyMySQL, ReviewGeneric},
 		{"StarRocks 3.3", StarRocks, FamilyMySQL, ReviewGeneric},
+		{"Apache Doris", Doris, FamilyMySQL, ReviewGeneric},
+		{"Doris 2.1", Doris, FamilyMySQL, ReviewGeneric},
+		{"SelectDB", Doris, FamilyMySQL, ReviewGeneric},
+		{"VeloDB Cloud", Doris, FamilyMySQL, ReviewGeneric},
 	}
 	for _, c := range cases {
 		got := Resolve(c.label)
@@ -127,7 +131,7 @@ var resolveSamples = []string{
 	"", "mysql 8.0", "Aurora MySQL", "Aurora PostgreSQL", "PolarDB MySQL", "PolarDB for PostgreSQL", "PolarDB-PG",
 	"GaussDB", "GaussDB (DWS)", "MariaDB 10.11", "TiDB 7.5", "Oracle 19c", "MongoDB 6", "Redis 7", "ClickHouse",
 	"Snowflake", "Google BigQuery", "Amazon DynamoDB", "Databricks SQL",
-	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3",
+	"OceanBase 4.2 (MySQL 模式)", "OceanBase Oracle 模式", "StarRocks 3.3", "Doris 2.1", "SelectDB",
 }
 
 type catalogueEntry struct {

@@ -793,7 +793,7 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT TABLE, INSERT INTO FILES) · forbidden',
+    writesFile: 'Writes out files (INTO OUTFILE / DUMPFILE, EXPORT TABLE, INSERT INTO a file table function) · forbidden',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
     unavailable: 'Risk control unavailable · treated as strictest',
     scriptHigh: 'Script contains high-risk statements · approval required',
@@ -881,7 +881,7 @@
     bizDBLink: 'Data queries cannot reach other databases through the database link {name}',
     bizAutonomous: '{name} uses an autonomous transaction (PRAGMA AUTONOMOUS_TRANSACTION); calling it from a query really changes data, so the query is not allowed',
     bizHiddenCheckFailed: 'Could not confirm whether the functions used by this query change data, so it cannot run yet: {err}',
-    bizUdf: 'The instance has a user-defined function {name}; StarRocks has no read-only transactions, so the gateway cannot guarantee the query changes no data, and it cannot run yet',
+    bizUdf: 'The instance has a user-defined function {name}; the database has no read-only transactions to fall back on, so the gateway cannot guarantee the query changes no data, and it cannot run yet',
   },
   // Built-in SQL review rule names, keyed by rule code (dots -> underscores). Shown only while the stored name is still the shipped one.
   srRule: {
@@ -2294,8 +2294,8 @@
     m3d61a178: 'Instance {0} is not a business query source and cannot be requested',
     // 实例 %s 未配置真实执行凭据
     m099b0c08: 'Instance {0} has no real execution credentials configured',
-    // 实例上有自定义函数 %s,StarRocks 没有只读事务,网关无法保证它不改数据
-    m911fc35d: 'the instance has a user-defined function {0}; StarRocks has no read-only transactions, so the gateway cannot guarantee it changes no data',
+    // 实例上有自定义函数 %s,数据库没有只读事务兜底,网关无法保证它不改数据
+    md6a23e9f: 'the instance has a user-defined function {0}; the database has no read-only transactions to fall back on, so the gateway cannot guarantee it changes no data',
     // 实例不存在
     m96f3807d: 'Instance not found',
     // 实例不存在: %d

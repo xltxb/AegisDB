@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"aegisdb/internal/apimsg"
-	"aegisdb/internal/engines"
 	"aegisdb/internal/model"
 )
 
@@ -100,7 +99,7 @@ func hiddenEffect(r *model.RuleRef) apimsg.M {
 	case model.BizHiddenCheckFailed:
 		return apimsg.Sprintf("无法确认语句用到的函数是否会改数据(%s)", r.Args["err"])
 	case model.BizUDF:
-		return apimsg.Sprintf("实例上有自定义函数 %s,StarRocks 没有只读事务,网关无法保证它不改数据", r.Args["name"])
+		return apimsg.Sprintf("实例上有自定义函数 %s,数据库没有只读事务兜底,网关无法保证它不改数据", r.Args["name"])
 	}
 	return apimsg.M{S: model.RenderBizReason(r)}
 }
@@ -132,9 +131,9 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 			return runner, noop, &ErrReadOnlyRefused{Ref: ref}
 		}
 		return runner, noop, nil
-	case engines.Is(conn.Engine, engines.StarRocks):
-		// 没有会话级只读;只要实例上没有自定义函数,读就真的只是读(starrocks_udf.go)
-		ref, err := starRocksUDFRef(ctx, runner)
+	case noTxnOLAP(conn.Engine):
+		// 没有会话级只读;只要实例上没有自定义函数,读就真的只是读(olap_udf.go)
+		ref, err := olapUDFRef(ctx, runner, conn.Engine)
 		if err != nil {
 			return runner, noop, err
 		}
@@ -204,12 +203,12 @@ func guardReadOnly(ctx context.Context, db pinner, runner sqlRunner, conn *model
 
 // noSessionReadOnly:MySQL 协议、却没有会话级只读的引擎。
 //   - TiDB:设 transaction_read_only 报 1235(只有空实现)。
-//   - StarRocks:没有事务,transaction_read_only 设得上、却照样能写(实测 3.3)。守卫要是照常设它,
-//     会以为自己守住了。它的守卫改查自定义函数(starrocks_udf.go)。
+//   - StarRocks / Doris:没有只读事务,transaction_read_only 设得上、却照样能写(实测)。守卫要是
+//     照常设它,会以为自己守住了。它们的守卫改查自定义函数(olap_udf.go)。
 //
 // TiDB 没有存储函数,"读"语句夹带不了写,只读由判定保证。
 func noSessionReadOnly(engine string) bool {
-	return isTiDBEngine(engine) || engines.Is(engine, engines.StarRocks)
+	return isTiDBEngine(engine) || noTxnOLAP(engine)
 }
 
 func quoteSetting(fam, v string) string {

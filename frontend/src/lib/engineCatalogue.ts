@@ -367,6 +367,57 @@ export const catalogue = {
       ]
     },
     {
+      "id": "doris",
+      "label": "Apache Doris",
+      "family": "mysql",
+      "defaultPort": 9030,
+      "offered": true,
+      "credential": "username",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "explain",
+        "precheck",
+        "export",
+        "bizQuery",
+        "schemaDiff",
+        "review",
+        "execWindow",
+        "readOnly"
+      ]
+    },
+    {
       "id": "postgres",
       "label": "PostgreSQL",
       "family": "postgres",
@@ -866,6 +917,14 @@ export const catalogue = {
       "id": "starrocks"
     },
     {
+      "label": "Doris 2.1",
+      "id": "doris"
+    },
+    {
+      "label": "SelectDB",
+      "id": "doris"
+    },
+    {
       "label": "mysql",
       "id": "mysql"
     },
@@ -920,6 +979,14 @@ export const catalogue = {
     {
       "label": "StarRocks",
       "id": "starrocks"
+    },
+    {
+      "label": "doris",
+      "id": "doris"
+    },
+    {
+      "label": "Apache Doris",
+      "id": "doris"
     },
     {
       "label": "postgres",

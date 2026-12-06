@@ -357,7 +357,7 @@ func headOf(s string, n int) string {
 	return s[:n]
 }
 
-var primaryKeyModelRe = regexp.MustCompile(`(?i)\bPRIMARY\s+KEY\s*\(`)
+var primaryKeyModelRe = regexp.MustCompile(`(?i)\b(?:PRIMARY|UNIQUE)\s+KEY\s*\(`)
 
 func chkRequirePrimaryKey(st *stmt, _ params, _ string) []apimsg.M {
 	m := createTableRe.FindStringSubmatch(st.masked)
@@ -368,7 +368,8 @@ func chkRequirePrimaryKey(st *stmt, _ params, _ string) []apimsg.M {
 	if strings.TrimSpace(block) == "" {
 		return nil // CREATE TABLE … AS SELECT: no column block to judge
 	}
-	// StarRocks / Doris 的主键模型写在列定义之后:CREATE TABLE t (…) PRIMARY KEY(id) DISTRIBUTED BY …
+	// StarRocks / Doris 的主键模型写在列定义之后:CREATE TABLE t (…) PRIMARY KEY(id) DISTRIBUTED BY …;
+	// Doris 的主键模型叫 UNIQUE KEY(id)。
 	// 字符串内容已经抹掉(masked),COMMENT 'primary key' 不会误中。
 	if strings.Contains(strings.ToUpper(block), "PRIMARY KEY") || primaryKeyModelRe.MatchString(tail) {
 		return nil

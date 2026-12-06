@@ -53,9 +53,7 @@ var bizFuncRe = regexp.MustCompile(`(?i)\b(LOAD_FILE|SLEEP|BENCHMARK|GET_LOCK|RE
 	// 函数名在字符串里,上面的清单看不见,只读事务也拦不住踢会话;*_to_xml 还能把系统目录整个读出来。
 	`TS_STAT|TS_REWRITE|(?:QUERY|TABLE|SCHEMA|DATABASE|CURSOR)_TO_XML(?:SCHEMA|_AND_XMLSCHEMA)?|` +
 	// Oracle 的 URI 类型:HTTPURITYPE('http://…').getclob() 从库里发 HTTP 请求。
-	`HTTPURITYPE|DBURITYPE|XDBURITYPE|` +
-	// StarRocks 的 FILES(…) 读 BE 本机或对象存储上的文件。
-	`FILES)\s*\(` +
+	`HTTPURITYPE|DBURITYPE|XDBURITYPE)\s*\(` +
 	// Oracle 的包调用写作 包名.过程(…) 或 包名.函数 —— 包名后面是点,不是括号。
 	`|\b(UTL_\w+|DBMS_\w+|OWA_\w+|HTP|HTF|HTTPURITYPE|DBURITYPE|XDBURITYPE|URIFACTORY)\s*\.`)
 
@@ -66,7 +64,7 @@ var bizQualifierRe = regexp.MustCompile(bizIdent + `\s*\.\s*(?:` + "`[^`]+`|\"[^
 
 // 各引擎的系统库 / 系统 schema:业务方不该查它们(账号、权限、会话、别人的连接)。
 var bizSystemSchemas = map[string][]string{
-	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema", "oceanbase", "__recyclebin", "_statistics_"},
+	familyMySQL:  {"information_schema", "mysql", "performance_schema", "sys", "metrics_schema", "oceanbase", "__recyclebin", "_statistics_", "__internal_schema"},
 	familyOracle: {"sys", "system", "audsys", "ctxsys", "mdsys", "xdb", "outln", "dbsnmp"},
 }
 
@@ -146,6 +144,10 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 	if r := ReadSideEffect(st); r != nil {
 		return r
 	}
+	// StarRocks / Doris 读写库外数据的表函数(effectful.go)
+	if name := ExternalTableFunc(st); name != "" {
+		return model.NewRuleRef(model.BizFunc, "name", name)
+	}
 	body := StripComments(st)
 	if r := bizInfoLeak(fam, body); r != nil {
 		return r
@@ -183,8 +185,8 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 			return model.NewRuleRef(code, "name", name, "db", grantedDB)
 		}
 	}
-	if engines.Is(engine, engines.StarRocks) {
-		return bizCatalogCheck(ids, blocked, grantedDB)
+	if catalog, ok := defaultCatalog(engine); ok {
+		return bizCatalogCheck(ids, blocked, grantedDB, catalog)
 	}
 	return nil
 }
@@ -192,14 +194,14 @@ func BizReadOnlyCheck(engine, query, grantedDB string, instanceDBs []string) *mo
 // bizCatalogQualifiedRe 是三段式名字 catalog.库.表。
 var bizCatalogQualifiedRe = regexp.MustCompile(bizIdent + `\s*\.\s*` + bizIdent + `\s*\.\s*(?:` + "`[^`]+`|\"[^\"]+\"|[\\pL_][\\pL\\pN_$#]*|\\*" + `)`)
 
-// bizCatalogCheck:StarRocks 的名字可以带 catalog(default_catalog.库.表、hive_cat.库.表)。
-// 两段式的检查只看得到第一段,也就是 catalog,真正的库名在第二段 —— default_catalog.other.t
-// 会绕过"只能查授权的库"。外部 catalog(Hive、Iceberg、JDBC …)不在授权的范围里,一律不查;
-// default_catalog 里按第二段的库名查。
-func bizCatalogCheck(ids string, blocked map[string]string, grantedDB string) *model.RuleRef {
+// bizCatalogCheck:StarRocks / Doris 的名字可以带 catalog(default_catalog.库.表、internal.库.表、
+// hive_cat.库.表)。两段式的检查只看得到第一段,也就是 catalog,真正的库名在第二段 ——
+// default_catalog.other.t 会绕过"只能查授权的库"。外部 catalog(Hive、Iceberg、JDBC …)不在授权的
+// 范围里,一律不查;内部 catalog 里按第二段的库名查。
+func bizCatalogCheck(ids string, blocked map[string]string, grantedDB, internal string) *model.RuleRef {
 	for _, m := range bizCatalogQualifiedRe.FindAllStringSubmatch(ids, -1) {
 		catalog, db := strings.Trim(m[1], "`\""), strings.Trim(m[2], "`\"")
-		if !strings.EqualFold(catalog, "default_catalog") {
+		if !strings.EqualFold(catalog, internal) {
 			return model.NewRuleRef(model.BizOtherDB, "name", catalog+"."+db, "db", grantedDB)
 		}
 		if code, bad := bizBlockedDB(blocked, db); bad {
@@ -517,8 +519,8 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 	if (fam == familyMySQL && !noSessionReadOnly(conn.Engine)) || fam == familyPostgres {
 		opts = &sql.TxOptions{ReadOnly: true} // START TRANSACTION READ ONLY / BEGIN READ ONLY
 	}
-	// StarRocks 没有事务:START TRANSACTION READ ONLY 是语法错误,ROLLBACK 也撤不回写。
-	// 只读全靠判定(BizReadOnlyCheck),与 TiDB 一样。
+	// StarRocks / Doris 没有只读事务:START TRANSACTION READ ONLY 是语法错误。只读由判定
+	// (BizReadOnlyCheck)加"实例上没有自定义函数"(olap_udf.go)保证。
 	tx, err := sc.BeginTx(ctx, opts)
 	if err != nil && opts != nil && tidbNoopReadOnly(err) {
 		// 引擎标签写成 MySQL 的 TiDB:它把 READ ONLY 当成"只有空实现"的功能,默认直接报 1235
@@ -576,9 +578,9 @@ func realBizQuery(ctx context.Context, db *sql.DB, conn *model.Connection, query
 		}
 	}
 
-	if engines.Is(conn.Engine, engines.StarRocks) {
-		// 没有只读事务兜底:实例上有自定义函数就不执行(starrocks_udf.go)
-		ref, err := starRocksUDFRef(ctx, tx)
+	if noTxnOLAP(conn.Engine) {
+		// 没有只读事务兜底:实例上有自定义函数就不执行(olap_udf.go)
+		ref, err := olapUDFRef(ctx, tx, conn.Engine)
 		if err != nil {
 			return out, err
 		}

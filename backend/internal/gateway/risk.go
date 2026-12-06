@@ -863,7 +863,9 @@ func MetadataRead(sql string) bool {
 	default:
 		return false
 	}
-	return !strings.Contains(sql, "/*") && !BackslashAmbiguous(sql) && len(sqlutil.SplitStatements(sql)) == 1
+	// DESC FUNCTION s3(…) / local(…):为了推断结构,库端真的去读库外的文件、发请求(effectful.go)
+	return !strings.Contains(sql, "/*") && !BackslashAmbiguous(sql) && len(sqlutil.SplitStatements(sql)) == 1 &&
+		ExternalTableFunc(sql) == ""
 }
 
 // ScanStatement judges a single statement by the dictionary (for tier) + strict
@@ -1219,14 +1221,14 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 }
 
 var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b` +
-	// StarRocks / Doris 把数据卸到文件:EXPORT TABLE … TO '路径',INSERT INTO / OVERWRITE FILES('path'=…)。
-	// 路径可以是 file:///(BE 本机)或对象存储,实测 StarRocks 3.3 两种都写得出去。FILES 后面紧跟
-	// 引号才算:MySQL 上 INSERT INTO files (id) 是一张叫 files 的表。
-	`|^\s*export\s+table\b|\b(?:into|overwrite)\s+files\s*\(\s*['"]`)
+	// StarRocks / Doris 把数据卸到文件:EXPORT TABLE … TO '路径',INSERT INTO / OVERWRITE 库外表函数
+	// (StarRocks 的 FILES(…),Doris 的 local(…)、s3(…)、hdfs(…),见 effectful.go)。路径可以是 BE 本机
+	// 或对象存储,实测两种都写得出去。函数名后面紧跟引号才算:MySQL 上 INSERT INTO files (id) 是一张表。
+	`|^\s*export\s+table\b|\b(?:into|overwrite)\s+(?:table\s+)?(?:files|local|file|s3|hdfs)\s*\(\s*['"]`)
 
 // WritesServerFile reports whether a statement makes the database write a file on
 // the server or to external storage (SELECT … INTO OUTFILE / DUMPFILE; StarRocks'
-// EXPORT TABLE and INSERT INTO FILES(…)).
+// and Doris' EXPORT TABLE and INSERT INTO a file table function).
 //
 // Two readings, either one is enough. With comments stripped catches
 // `INTO/**/OUTFILE`; with comments KEPT catches what the stripper removes but the
