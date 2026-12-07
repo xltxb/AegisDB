@@ -1372,6 +1372,9 @@ export interface Incident {
   createdAt: string; updatedAt: string; inspectable?: boolean
   /** 二期:网关判定的风险级别、处置方案、自动复检时刻、转入的发布单 */
   riskLevel?: '' | IncidentRisk; plan?: IncidentPlan; recheckAt?: string; releaseId?: number
+  /** 值班通知(#289):通知到第几级(0 主值班 / 1 二线 / 2 DBA 负责人)、谁认领;详情里带通知记录与此刻值班人 */
+  pageLevel?: number; pagedAt?: string; ackedByName?: string; ackedAt?: string
+  pages?: IncidentPage[]; onCall?: OnCallNow
   /** 三期:收敛进来的告警数;知识库案例 */
   alertCount?: number; kbArchived?: boolean; kbRootCause?: string; kbNote?: string; kbBy?: string; kbAt?: string
   snapshot?: InspectSnapshot & { lockEdges: InspectLockEdge[]; lockNodes: InspectLockNode[]; collectedAt?: string; replicas?: { name: string; lagSec?: number; ioRunning: boolean; sqlRunning: boolean }[] }
@@ -1462,3 +1465,5 @@ export interface OnCallInput {
   primary: number[]; secondary: number[]; pdPrimaryId: string; pdSecondaryId: string; enabled: boolean
 }
 export interface OnCallShift { start: string; end: string; primary?: OnCallPerson; secondary?: OnCallPerson }
+
+export interface IncidentPage { id: number; incidentId: number; level: number; reason: string; userId: number; userName: string; channel: string; ok: boolean; error?: string; createdAt: string }

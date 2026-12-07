@@ -29,7 +29,11 @@ test('值班排班:此刻值班人、新建排班、临时换班、预览', asyn
   const saved: unknown[] = []
   const overrides: unknown[] = []
   await page.route('**/api/v1/users', (r) => r.fulfill(envelope(USERS)))
-  await page.route('**/api/v1/settings', (r) => r.fulfill(envelope({ settings: {}, webhook: null, secretsSet: { 'oncall.pagerdutyToken': true } })))
+  const settingsPut: Record<string, unknown>[] = []
+  await page.route('**/api/v1/settings', (r) => {
+    if (r.request().method() === 'PUT') { settingsPut.push(r.request().postDataJSON()); return r.fulfill(envelope(null)) }
+    return r.fulfill(envelope({ settings: { 'oncall.escalateMinutes': '15' }, webhook: null, secretsSet: { 'oncall.pagerdutyToken': true } }))
+  })
   await page.route('**/api/v1/oncall/schedules', (r) => {
     if (r.request().method() === 'POST') { saved.push(r.request().postDataJSON()); return r.fulfill(envelope({ ...SCHED, id: 8 })) }
     return r.fulfill(envelope([SCHED]))
@@ -48,6 +52,12 @@ test('值班排班:此刻值班人、新建排班、临时换班、预览', asyn
   await expect(card.getByTestId('oc-now')).toContainText('PagerDuty 不可用')
   await expect(card.getByTestId('oc-ov')).toContainText('替班')
   await expect(page.getByTestId('oc-pd-token')).toHaveAttribute('placeholder', '已配置(留空不改)')
+  // 外发通知开关与升级等待
+  await expect(page.getByTestId('oc-esc-min')).toHaveValue('15')
+  await page.getByTestId('oc-esc-min').fill('5')
+  await page.getByTestId('oc-esc-save').click()
+  await expect.poll(() => settingsPut.length).toBe(1)
+  expect(settingsPut[0]).toEqual({ 'oncall.pageEnabled': true, 'oncall.escalateMinutes': 5 })
 
   await card.getByTestId('oc-preview').click()
   await expect(card.locator('.pvr')).toHaveCount(2)

@@ -60,6 +60,9 @@ type IncidentView struct {
 	Plan *IncidentPlan `json:"plan,omitempty"`
 	// Inspectable:实例现在还能采集(没被删、引擎支持、有凭据)—— 界面据此亮"重新采集诊断"。
 	Inspectable bool `json:"inspectable"`
+	// 值班通知(#289,只在详情里):发出的通知、此刻这个实例的值班人
+	Pages  []model.IncidentPage `json:"pages,omitempty"`
+	OnCall *OnCallNow           `json:"onCall,omitempty"`
 }
 
 // IncidentNo 是给人看的编号。
@@ -214,6 +217,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 			slog.Warn("incident: save failed", "id", id, "err", serr)
 		}
 		s.incidentAudit(actor, in, conn, "collect 只读采集失败 · "+clipRunes(in.Error, 200))
+		s.maybePageAfterRun(id) // 采集失败也要让值班人知道(#289)
 		return
 	}
 	sanitizeSnapshot(conn.Engine, snap)
@@ -271,6 +275,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 	if err := s.commitRun(in, base); err != nil {
 		slog.Warn("incident: save failed", "id", id, "err", err)
 	}
+	s.maybePageAfterRun(id) // 告警触发的单子:通知值班人(#289)
 }
 
 func stepsOf(in *model.Incident) []IncidentStep {
@@ -346,6 +351,7 @@ func (s *Services) CloseIncident(u *model.User, id int64, kind, note string) (*I
 		autoArchive(in, now) // 三期知识库:已处置的归档为案例,根因先取 AI 分类,等人修正
 	}
 	_ = s.saveIncident(in)
+	go s.settlePageCards(in, "✅ "+u.Name+" 已闭环") // 已发出的值班通知卡片收掉按钮(#289)
 	verb := map[string]string{"resolved": "已处置", "ignored": "忽略"}[kind]
 	s.incidentAudit(u, in, nil, fmt.Sprintf("close 闭环(%s)· %s", verb, clipRunes(note, 200)))
 	return s.incidentView(in, true), nil
@@ -363,6 +369,10 @@ func (s *Services) GetIncident(id int64) (*IncidentView, error) {
 func (s *Services) incidentView(in *model.Incident, full bool) *IncidentView {
 	v := &IncidentView{Incident: *in, No: IncidentNo(in.ID)}
 	if full {
+		v.Pages, _ = s.Repo.IncidentPages(in.ID)
+		if conn, err := s.Repo.GetConnection(in.ConnectionID); err == nil && conn != nil {
+			v.OnCall = s.OnCallForConnection(conn)
+		}
 		if in.Snapshot != "" {
 			v.Snapshot = &gateway.InspectSnapshot{}
 			if json.Unmarshal([]byte(in.Snapshot), v.Snapshot) != nil {

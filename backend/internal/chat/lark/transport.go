@@ -602,7 +602,7 @@ func (t *Transport) parseClick(e *callback.CardActionTriggerEvent) (chat.Click, 
 			reason = string(r[:maxRejectRunes])
 		}
 		c.Reason = reason
-	case chat.ActApprove, chat.ActConfirm, chat.ActBack, chat.ActTest:
+	case chat.ActApprove, chat.ActConfirm, chat.ActBack, chat.ActTest, chat.ActAck:
 	default:
 		return chat.Click{}, false
 	}

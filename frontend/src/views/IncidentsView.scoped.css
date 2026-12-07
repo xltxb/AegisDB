@@ -221,3 +221,16 @@
   .hubstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .arow, .kbrow { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* 值班通知条(#289) */
+.oncall { margin-bottom: 14px; padding: 10px 16px; }
+.oc-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font: 12.5px var(--font-body); color: var(--text-body); }
+.oc-now b { margin-left: 6px; color: var(--text-strong); }
+.oc-paged { padding: 3px 10px; border-radius: 999px; background: var(--warning-subtle); color: var(--warning-text); font-weight: 600; font-size: 12px; }
+.oc-acked { padding: 3px 10px; border-radius: 999px; background: var(--accent-subtle); color: var(--accent-text); font-weight: 600; font-size: 12px; }
+.oc-more { border: 0; background: transparent; color: var(--text-muted); font: 600 12px var(--font-body); cursor: pointer; }
+.oc-more:hover { color: var(--text-strong); }
+.oc-pages { margin-top: 8px; border-top: 1px dashed var(--border-subtle); }
+.oc-page { display: grid; grid-template-columns: 90px 100px minmax(160px, 1fr) minmax(120px, 1.5fr); gap: 10px; padding: 6px 0; font: 12px var(--font-body); color: var(--text-body); border-bottom: 1px dashed var(--border-subtle); }
+.oc-page.fail { color: var(--danger-text); }
+.grow { flex: 1; }

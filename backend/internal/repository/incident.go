@@ -11,7 +11,7 @@ import (
 // 诊断单(.scratch/ai-incident)。
 
 // incidentListCols:列表不带快照、AI 结论这些大字段。
-var incidentListCols = []string{"id", "trace_id", "alert_count", "kb_archived", "kb_root_cause", "risk_level", "recheck_at", "release_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
+var incidentListCols = []string{"id", "trace_id", "page_level", "paged_at", "acked_by_name", "acked_at", "alert_count", "kb_archived", "kb_root_cause", "risk_level", "recheck_at", "release_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
 	"level", "score", "symptoms", "root_cause", "confidence", "error", "runs", "created_by", "created_by_name",
 	"closed_by_name", "close_kind", "closed_at", "created_at", "updated_at"}
 
@@ -28,7 +28,13 @@ func (r *Repo) GetIncident(id int64) (*model.Incident, error) {
 }
 
 // SaveIncident 整行写回。
-func (r *Repo) SaveIncident(in *model.Incident) error { return r.db.Save(in).Error }
+// SaveIncident 写回整行,但不碰通知 / 认领那几列(#289):它们只由 MarkIncidentPaged / ResetIncidentPaging /
+// AckIncident 原子地改;后台诊断、复检拿着几十秒前读到的整行写回时,不能把期间的认领、升级覆盖掉。
+func (r *Repo) SaveIncident(in *model.Incident) error {
+	return r.db.Omit(incidentPagingCols...).Save(in).Error
+}
+
+var incidentPagingCols = []string{"page_level", "paged_at", "acked_by", "acked_by_name", "acked_at"}
 
 // ClaimIncidentRun 把单子从"待处置"改回"诊断中",返回是否抢到 —— 同一张单子同时只跑一次采集;
 // 已闭环的不再跑。
@@ -140,4 +146,53 @@ func (r *Repo) connEnvScope(q *gorm.DB, envs []string) *gorm.DB {
 		return q.Where("1 = 0")
 	}
 	return q.Where("connection_id IN (?)", r.db.Model(&model.Connection{}).Select("id").Where("env IN ?", envs))
+}
+
+// ---------------- 外发通知(#289) ----------------
+
+func (r *Repo) AddIncidentPage(p *model.IncidentPage) error { return r.db.Create(p).Error }
+
+func (r *Repo) IncidentPages(incidentID int64) ([]model.IncidentPage, error) {
+	var out []model.IncidentPage
+	err := r.db.Where("incident_id = ?", incidentID).Order("id").Find(&out).Error
+	return out, err
+}
+
+func (r *Repo) IncidentPageByToken(hash string) (*model.IncidentPage, error) {
+	var p model.IncidentPage
+	if err := r.db.Where("token_hash = ? AND token_hash <> ''", hash).First(&p).Error; err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// IncidentsToEscalate:已通知、没人认领、还没闭环,且上一次通知早于 before 的单子(还没到最后一级)。
+func (r *Repo) IncidentsToEscalate(before time.Time, maxLevel int) ([]model.Incident, error) {
+	var out []model.Incident
+	err := r.db.Select(incidentListCols).Where("paged_at IS NOT NULL AND paged_at < ? AND acked_at IS NULL AND status <> ? AND page_level < ?",
+		before, model.IncidentClosed, maxLevel).Order("id").Limit(100).Find(&out).Error
+	return out, err
+}
+
+// MarkIncidentPaged 原子地把单子推到 level(只在它还停在 from 级、没被认领时),返回是否推成了:多副本时只有一个副本发通知。
+func (r *Repo) MarkIncidentPaged(id int64, from, level int, at time.Time) (bool, error) {
+	q := r.db.Model(&model.Incident{}).Where("id = ? AND acked_at IS NULL", id)
+	if from >= 0 {
+		q = q.Where("page_level = ? AND paged_at IS NOT NULL", from)
+	}
+	res := q.Updates(map[string]any{"page_level": level, "paged_at": at})
+	return res.RowsAffected == 1, res.Error
+}
+
+// ResetIncidentPaging:重新从主值班开始通知(复检未通过时),清掉认领。
+func (r *Repo) ResetIncidentPaging(id int64, at time.Time) error {
+	return r.db.Model(&model.Incident{}).Where("id = ?", id).
+		Updates(map[string]any{"page_level": 0, "paged_at": at, "acked_by": 0, "acked_by_name": "", "acked_at": nil}).Error
+}
+
+// AckIncident 认领:只有还没人认领时才成功。
+func (r *Repo) AckIncident(id, userID int64, name string, at time.Time) (bool, error) {
+	res := r.db.Model(&model.Incident{}).Where("id = ? AND acked_at IS NULL", id).
+		Updates(map[string]any{"acked_by": userID, "acked_by_name": name, "acked_at": at})
+	return res.RowsAffected == 1, res.Error
 }

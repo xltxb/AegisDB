@@ -257,3 +257,19 @@ func envsParam(c *gin.Context) []string {
 	}
 	return out
 }
+
+// AckIncident godoc
+// @Summary 认领(停止值班通知的超时升级)
+// @Router  /incidents/{id}/ack [post]
+func (h *Handler) AckIncident(c *gin.Context) {
+	id, ok := incidentID(c)
+	if !ok {
+		return
+	}
+	v, err := h.Svc.AckIncident(middleware.CurrentUser(c), id)
+	if err != nil {
+		incidentFail(c, err)
+		return
+	}
+	resp.OK(c, v)
+}

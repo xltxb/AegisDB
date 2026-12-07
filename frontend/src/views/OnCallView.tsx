@@ -34,6 +34,8 @@ export default function OnCallView() {
   const [users, setUsers] = useState<UserView[]>([])
   const [pdSet, setPdSet] = useState(false)
   const [pdToken, setPdToken] = useState('')
+  const [pageOn, setPageOn] = useState(true)
+  const [escMin, setEscMin] = useState('10')
   const [edit, setEdit] = useState<{ id: number; form: OnCallInput } | null>(null)
   const [ov, setOv] = useState<{ id: number; layer: 'primary' | 'secondary'; userId: string; startsAt: string; endsAt: string; note: string } | null>(null)
   const [preview, setPreview] = useState<Record<number, OnCallShift[]>>({})
@@ -46,7 +48,13 @@ export default function OnCallView() {
     void load()
     envtier.load().catch(() => {})
     api.users().then((u) => setUsers((u || []).filter((x) => x.status === 'active'))).catch(() => {})
-    api.settings().then((s) => setPdSet(!!s.secretsSet?.['oncall.pagerdutyToken'])).catch(() => {})
+    api.settings().then((s) => {
+      setPdSet(!!s.secretsSet?.['oncall.pagerdutyToken'])
+      const val = (k: string) => { try { return JSON.parse(s.settings[k]) } catch { return undefined } }
+      if (val('oncall.pageEnabled') === false) setPageOn(false)
+      const m = val('oncall.escalateMinutes')
+      if (typeof m === 'number') setEscMin(String(m))
+    }).catch(() => {})
   })
 
   const userName = (id: number) => users.find((u) => u.id === id)?.name || `#${id}`
@@ -59,6 +67,14 @@ export default function OnCallView() {
       await api.saveSettings({ 'oncall.pagerdutyToken': pdToken.trim() })
       setPdSet(!!pdToken.trim()); setPdToken(''); notify(t('saved'), 'success'); void load()
     } catch (e) { notifyError(e, t('saveFailed')) } finally { setBusy(false) }
+  }
+
+  async function savePaging(on: boolean, minutes: string) {
+    const n = Math.round(Number(minutes))
+    if (!(n >= 1 && n <= 120)) { notify(t('ocEscRange'), 'error'); return }
+    setBusy(true)
+    try { await api.saveSettings({ 'oncall.pageEnabled': on, 'oncall.escalateMinutes': n }); setPageOn(on); notify(t('saved'), 'success') }
+    catch (e) { notifyError(e, t('saveFailed')) } finally { setBusy(false) }
   }
 
   function openEdit(s?: OnCallSchedule) {
@@ -114,6 +130,14 @@ export default function OnCallView() {
             autoComplete="new-password" data-testid="oc-pd-token" />
           <VButton variant="secondary" height="32px" disabled={busy} onClick={savePD}>{pdToken.trim() ? t('btnSave') : pdSet ? t('ocPdClear') : t('btnSave')}</VButton>
           <span className="pdhint">{t('ocPdHint')}</span>
+        </div>
+        <div className="pdrow" data-testid="oc-paging">
+          <VSwitch value={pageOn} onChange={(v) => savePaging(v, escMin)} data-testid="oc-page-on" />
+          <span className="pdl">{t('ocPageOn')}</span>
+          <span className="pdhint">{t('ocEscBefore')}</span>
+          <input className="num" type="number" min={1} max={120} value={escMin} onChange={(e) => setEscMin(e.target.value)} data-testid="oc-esc-min" />
+          <span className="pdhint">{t('ocEscAfter')}</span>
+          <VButton variant="secondary" height="32px" disabled={busy} onClick={() => savePaging(pageOn, escMin)} data-testid="oc-esc-save">{t('btnSave')}</VButton>
         </div>
       </div>
 

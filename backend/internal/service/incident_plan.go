@@ -372,6 +372,13 @@ func (s *Services) ExecuteIncident(ctx context.Context, u *model.User, id int64,
 	s.recordAudit(traced(u, in.TraceID), conn, fmt.Sprintf("incident.exec %s:%s · 止血 %s · 目标 %s@%s · 阻塞 %d 个会话",
 		IncidentNo(in.ID), in.InstanceName, p.Statement, got.User, got.Client, got.Blocked),
 		model.RiskHigh, model.ResultExecuted, "", model.AuditEventExec)
+	// 动手止血就是接手了:还没人认领的,记成执行人认领,停止升级(#289)
+	if in.PagedAt != nil && in.AckedAt == nil {
+		s.ackIncident(u, in, "执行止血")
+		if fresh, err := s.Repo.GetIncident(id); err == nil {
+			in = fresh
+		}
+	}
 	return s.incidentView(in, true), nil
 }
 
@@ -450,6 +457,9 @@ func (s *Services) recheckIncident(id int64) {
 	}
 	if err := s.saveIncident(in); err != nil {
 		slog.Warn("incident: recheck save failed", "id", id, "err", err)
+	}
+	if !pass {
+		go s.pageAfterRecheckFailed(id) // 复检没过:从主值班重新通知(#289)
 	}
 	verdict := map[bool]string{true: "通过,自动闭环", false: "未通过,回到待处置"}[pass]
 	a := traced(actor, in.TraceID)
