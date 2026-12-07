@@ -27,6 +27,9 @@ const quotedVal = `(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")`
 // few is the whole problem.
 const bareVal = `[^\s;'"()]+`
 
+// redisVal:Redis 的口令,带引号的或一直到空白的裸值。
+const redisVal = `(?:` + quotedVal + `|\S+)`
+
 // secretVal is either form.
 const secretVal = `(?:` + quotedVal + `|` + bareVal + `)`
 
@@ -95,6 +98,16 @@ var (
 	// createUser / updateUser。键可以不加引号,也可以加单 / 双引号。
 	reMongoPwd = regexp.MustCompile(`(?i)((?:\bpwd|["']pwd["'])\s*:\s*)` + quotedVal)
 
+	// Redis(redis-cli 的写法,一行一条):AUTH [用户] <口令>、HELLO … AUTH 用户 <口令>、MIGRATE … AUTH <口令>
+	// / AUTH2 用户 <口令>、CONFIG SET requirepass | masterauth <口令>。Redis 的口令可以带 ; 与括号,裸值
+	// 一直取到空白。ACL SETUSER 里 >口令、<口令、#散列 的写法见 redactRedisACL。
+	reRedisAuth        = regexp.MustCompile(`(?im)^(\s*auth\s+(?:` + redisVal + `\s+)?)` + redisVal + `[ \t]*$`)
+	reRedisHelloAuth   = regexp.MustCompile(`(?i)(\bhello\b[^\n]*?\bauth\s+` + redisVal + `\s+)` + redisVal)
+	reRedisMigrateAuth = regexp.MustCompile(`(?i)(\bmigrate\b[^\n]*?\b(?:auth|auth2\s+` + redisVal + `)\s+)` + redisVal)
+	reRedisConfigPass  = regexp.MustCompile(`(?i)(\bconfig\s+set\b[^\n]*?\b(?:requirepass|masterauth)\s+)` + redisVal)
+	reRedisACLLine     = regexp.MustCompile(`(?im)^\s*acl\s+setuser\b[^\n]*`)
+	reRedisACLSecret   = regexp.MustCompile(`(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)`)
+
 	// 对象存储/外表的密钥:DWS/GaussDB 的 OBS 外表、COPY … CREDENTIALS 都用它。
 	// 原先一条规则都没有。
 	reAccessKey = regexp.MustCompile(
@@ -142,6 +155,19 @@ func RedactSecrets(sql string) string {
 	if kw.pwd {
 		out = reMongoPwd.ReplaceAllString(out, `${1}'***'`)
 	}
+	if kw.redis {
+		out = reRedisAuth.ReplaceAllString(out, `${1}'***'`)
+		out = reRedisHelloAuth.ReplaceAllString(out, `${1}'***'`)
+		out = reRedisMigrateAuth.ReplaceAllString(out, `${1}'***'`)
+		out = reRedisConfigPass.ReplaceAllString(out, `${1}'***'`)
+		out = reRedisACLLine.ReplaceAllStringFunc(out, func(line string) string {
+			return reRedisACLSecret.ReplaceAllStringFunc(line, func(tok string) string {
+				lead := tok[:1]
+				body := strings.TrimLeft(tok[1:], `"'`)
+				return lead + body[:1] + "'***'"
+			})
+		})
+	}
 	if kw.password {
 		// 裸值规则**放在最后**:前面几条已经把带引号的值换成了 '***',而 '***' 以引号
 		// 开头,落不进这条的值集合([^\s'";)]+),所以不会被二次改写 —— 幂等仍然成立。
@@ -150,13 +176,13 @@ func RedactSecrets(sql string) string {
 	return out
 }
 
-type secretKw struct{ identified, password, key, pwd bool }
+type secretKw struct{ identified, password, key, pwd, redis bool }
 
 // secretKeywords 说文本里出现了哪些规则的关键词。
 //
 // 每条规则的字面关键词:reIdentifiedClause 是 identified;rePasswordFn / reSetPassword /
 // rePasswordKV / reConninfoPassword 是 password,reReplicaPassword 的
-// master_password / source_password 也含 password;reAccessKey 的四个键名都含 _key;reMongoPwd 是 pwd。
+// master_password / source_password 也含 password;reAccessKey 的四个键名都含 _key;reMongoPwd 是 pwd;Redis 的几条是 auth(含 masterauth、auth2)、setuser、requirepass。
 // 前面规则的替换只写入 '***',不会凭空造出关键词,所以按**原文**判断即可。
 //
 // 大小写按正则 (?i) 的口径:Go 的简单大小写折叠里,ASCII 字母只有 k、s 还有别的成员 ——
@@ -164,7 +190,7 @@ type secretKw struct{ identified, password, key, pwd bool }
 // 小写、不动;所以文本里有 ſ 就不做预检,全跑 —— 宁可慢,不能漏一条口令。
 func secretKeywords(sql string) secretKw {
 	if strings.ContainsRune(sql, 'ſ') {
-		return secretKw{true, true, true, true}
+		return secretKw{true, true, true, true, true}
 	}
 	low := strings.ToLower(sql)
 	return secretKw{
@@ -172,6 +198,7 @@ func secretKeywords(sql string) secretKw {
 		password:   strings.Contains(low, "password"),
 		key:        strings.Contains(low, "_key"),
 		pwd:        strings.Contains(low, "pwd"),
+		redis:      strings.Contains(low, "auth") || strings.Contains(low, "setuser") || strings.Contains(low, "requirepass"),
 	}
 }
 

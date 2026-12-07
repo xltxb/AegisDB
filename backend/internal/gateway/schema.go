@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyRedis {
+		return redisSchema(conn) // 库号 → 键(按前缀归组,redis_browse.go)
+	}
 	if fam == familyMongo {
 		return mongoSchema(conn) // 库 → 集合(mongo_browse.go)
 	}

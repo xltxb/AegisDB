@@ -59,6 +59,12 @@ func engineShapes() []engineShape {
 				"options": map[string]string{"authSource": "admin", "replicaSet": "rs0"}},
 			option: "replicaSet", locates: "host",
 		},
+		{
+			// 库是库号;账号可以不填(Redis 6 以前只有口令)
+			engine: "Redis",
+			body:   map[string]any{"host": "redis.example.com", "password": "redis-pw-1", "database": "3", "options": map[string]string{"tls": "true"}},
+			locates: "host", // tls 也决定去向,没有"不决定去向的参数"可改
+		},
 	}
 }
 
@@ -108,6 +114,10 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			}
 
 			c := app.storedConn(got.ID)
+			if sh.engine == "Redis" {
+				eq(t, c.Port, 6379, "Redis 的默认端口")
+				eq(t, c.Database, "3", "库号")
+			}
 			if sh.engine == "MongoDB" {
 				eq(t, c.Host, "m1.example.com:27017,m2.example.com:27018", "副本集成员原样存")
 				eq(t, c.Port, 27017, "MongoDB 的默认端口")
@@ -258,6 +268,11 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"MongoDB 缺地址", map[string]any{"engine": "MongoDB", "database": "aegis"}},
+		{"Redis 缺地址", map[string]any{"engine": "Redis", "database": "0"}},
+		{"Redis 库号不是数字", map[string]any{"engine": "Redis", "host": "r.example.com", "database": "users"}},
+		{"Redis 库号是负数", map[string]any{"engine": "Redis", "host": "r.example.com", "database": "-1"}},
+		{"Redis tls 不是真假", map[string]any{"engine": "Redis", "host": "r.example.com", "options": map[string]string{"tls": "maybe"}}},
+		{"Redis 地址是逗号分隔的", map[string]any{"engine": "Redis", "host": "a.example.com,b.example.com"}},
 		{"MongoDB 成员地址带路径", map[string]any{"engine": "MongoDB", "host": "a.example.com,b.example.com/x"}},
 		{"MongoDB 成员端口不对", map[string]any{"engine": "MongoDB", "host": "a.example.com:1,b.example.com:99999"}},
 		{"MongoDB 地址带参数", map[string]any{"engine": "MongoDB", "host": "a.example.com?authMechanism=PLAIN"}},

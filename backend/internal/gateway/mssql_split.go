@@ -562,6 +562,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := mongoDialect{}.Split(sql)
 		return u, u
 	}
+	if engineFamily(engine) == familyRedis { // 一行一条;判定与下发同一份(redis_judge.go)
+		u := redisDialect{}.Split(sql)
+		return u, u
+	}
 	if isDatabricks(engine) { // 复合语句整段一个单元,否则逐条(databricks_split.go)
 		u := dbxExecUnits(sql)
 		return u, u

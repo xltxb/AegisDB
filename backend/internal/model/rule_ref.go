@@ -37,6 +37,7 @@ const (
 	RuleTrinoHighRisk      = "trinoHighRisk"      // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
 	RuleHiveHighRisk       = "hiveHighRisk"       // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
 	RuleMongoHighRisk      = "mongoHighRisk"      // MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令)(args: op)
+	RuleRedisHighRisk      = "redisHighRisk"      // Redis 的高危操作(清库、KEYS、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令)(args: op)
 	RuleDatabricksHighRisk = "databricksHighRisk" // Databricks 越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数)(args: op)
 	RuleBigQueryHighRisk   = "bigqueryHighRisk"   // BigQuery 越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置)(args: op)
 	RuleSpannerHighRisk    = "spannerHighRisk"    // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
@@ -289,6 +290,8 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleRedisHighRisk:
+		return "Redis 高危操作 " + r.Args["op"] + "(清空库、遍历全部键、在服务器上跑脚本、改服务器配置与持久化 / 复制 / 集群、加载模块、调试、改 ACL、认不出的命令)· 需审批"
 	case RuleMongoHighRisk:
 		return "MongoDB 高危操作 " + r.Args["op"] + "(在服务器上执行 JavaScript、删除整个库、认不出或管理用的数据库命令)· 需审批"
 	case RuleDatabricksHighRisk:

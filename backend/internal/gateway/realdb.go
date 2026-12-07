@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -60,7 +61,15 @@ const (
 	familySpanner    = string(engines.FamilySpanner)
 	familyBigQuery   = string(engines.FamilyBigQuery)
 	familyDatabricks = string(engines.FamilyDatabricks)
+	familyRedis      = string(engines.FamilyRedis)
 )
+
+// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
+// 没有 WHERE、SET STATEMENT、只有注释的语句)对它们没有意义,判定只走方言。
+func nonSQL(engine string) bool {
+	f := engineFamily(engine)
+	return f == familyMongo || f == familyRedis
+}
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
 // when this gateway cannot drive it at all. The label is read by the engine
@@ -897,6 +906,13 @@ func collectRows(ctx context.Context, query string, cols []string, src rowSource
 	var masked []string
 	if !maskingOff(ctx) { // 分层关掉了脱敏(masking_switch.go)
 		masked = maskResultSet(query, cols, data) // 打码在暂存之前:暂存里没有原值
+		if m, ok := ctx.Value(resultMaskerKey{}).(resultMasker); ok {
+			for _, n := range m.MaskResult(query, cols, data, currentSensitiveRules()) {
+				if !slices.Contains(masked, n) {
+					masked = append(masked, n)
+				}
+			}
+		}
 	}
 	if paged {
 		// 读到的全部行数;超出读取上限(beyondCap)时真实总数更多,只能说"至少这么多"

@@ -56,6 +56,17 @@ const RE_SET_PASSWORD = new RegExp(`(set\\s+password\\b.*=\\s*)${QUOTED}`, 'gi')
 // lands mid-statement — output that reads as redacted with the secret beside it.
 // MongoDB: db.createUser({user: "u", pwd: "<pw>"}) — the key may be bare or quoted.
 const RE_MONGO_PWD = new RegExp(`((?:\\bpwd|["']pwd["'])\\s*:\\s*)${QUOTED}`, 'gi')
+// Redis (redis-cli syntax, one command per line): AUTH [user] <pw>, HELLO … AUTH user <pw>,
+// MIGRATE … AUTH <pw> / AUTH2 user <pw>, CONFIG SET requirepass|masterauth <pw>, and the
+// >pw / <pw / #hash tokens of ACL SETUSER. A Redis password may contain ; and brackets,
+// so the bare value runs to the next whitespace.
+const REDIS_VAL = `(?:${QUOTED}|\\S+)`
+const RE_REDIS_AUTH = new RegExp(`^(\\s*auth\\s+(?:${REDIS_VAL}\\s+)?)${REDIS_VAL}[ \\t]*$`, 'gim')
+const RE_REDIS_HELLO = new RegExp(`(\\bhello\\b[^\\n]*?\\bauth\\s+${REDIS_VAL}\\s+)${REDIS_VAL}`, 'gi')
+const RE_REDIS_MIGRATE = new RegExp(`(\\bmigrate\\b[^\\n]*?\\b(?:auth|auth2\\s+${REDIS_VAL})\\s+)${REDIS_VAL}`, 'gi')
+const RE_REDIS_CONFIG = new RegExp(`(\\bconfig\\s+set\\b[^\\n]*?\\b(?:requirepass|masterauth)\\s+)${REDIS_VAL}`, 'gi')
+const RE_REDIS_ACL_LINE = /^\s*acl\s+setuser\b[^\n]*/gim
+const RE_REDIS_ACL_SECRET = /(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)/g
 const RE_PASSWORD_KV = new RegExp(`((?:(?:un)?encrypted\\s+)?\\bpassword\\s*=?\\s*)${QUOTED}`, 'gi')
 
 /** Words that can follow IDENTIFIED BY without being the secret. Masking them
@@ -87,6 +98,13 @@ export function redactSecrets(sql: string): string {
     .replace(RE_SET_PASSWORD, "$1'***'")
     .replace(RE_PASSWORD_KV, "$1'***'")
     .replace(RE_MONGO_PWD, "$1'***'")
+    .replace(RE_REDIS_AUTH, "$1'***'")
+    .replace(RE_REDIS_HELLO, "$1'***'")
+    .replace(RE_REDIS_MIGRATE, "$1'***'")
+    .replace(RE_REDIS_CONFIG, "$1'***'")
+    .replace(RE_REDIS_ACL_LINE, (line) =>
+      line.replace(RE_REDIS_ACL_SECRET, (tok, lead: string) => lead + tok.slice(1).replace(/^["']/, '')[0] + "'***'"),
+    )
 }
 
 /**

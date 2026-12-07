@@ -1091,7 +1091,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	}
 	// SET STATEMENT … FOR <语句>:按 <语句> 判(见 setStatementInners)。外层要是改的是只读守卫
 	// 依赖的变量,这条语句就能在只读会话里写,所以它还要过 write 能力。
-	if engineFamily(engine) != familyMongo {
+	if !nonSQL(engine) {
 		if inners := setStatementInners(sql); len(inners) > 0 {
 			v := e.EvaluateFor(roleIDs, engine, tier, inners[0])
 			for _, inner := range inners[1:] {
@@ -1117,13 +1117,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 
 	// 写数据库服务器文件不是一次"读",不管动词是什么 —— 见 WritesServerFile。拒绝而不是
 	// 审批:导出与流水线一直拒它,终端给出不同答案只会让人换个入口。
-	if engineFamily(engine) != familyMongo && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
+	if !nonSQL(engine) && (WritesServerFile(sql) || (isMSSQL(engine) && mssqlWritesFileRe.MatchString(blankQuoted(sql))) ||
 		(isClickHouse(engine) && chWritesFile(sql)) || (isSnowflake(engine) && sfWritesFile(sql)) || (isTrino(engine) && trWritesFile(sql)) || (isHive(engine) && hiveWritesFile(sql)) || (isBigQuery(engine) && bqWritesFile(sql)) || (isDatabricks(engine) && dbxWritesFile(sql))) {
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleWritesFile))
 	}
 	// 读维度里调用了有副作用的内置函数:按写判(见 effectful.go)。Command 换成那个函数
 	// 名,裁决和审计里看得出"为什么一条 SELECT 被当成了写"。
-	if cap == "select" && engineFamily(engine) != familyMongo {
+	if cap == "select" && !nonSQL(engine) {
 		if fn := EffectfulCallFor(engine, sql); fn != "" {
 			cap, verb = "write", fn
 		}
@@ -1151,7 +1151,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	//
 	// 只用 select 一道闸:能查数据的人,自然可以把自己的会话设好。放宽严格到会话
 	// 边界为止(SET GLOBAL / SET ROLE / ALTER SYSTEM 都不算,见 session_scope.go)。
-	if cap != capUnknown && SessionScoped(sql) {
+	if cap != capUnknown && !nonSQL(engine) && SessionScoped(sql) {
 		capLevel, err := e.capabilityLevelUnion(roleIDs, "select", tier)
 		if err != nil {
 			return unavailableVerdict(verb, err)
@@ -1167,7 +1167,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 
 	// SHOW / DESC 只看元数据,和会话设置同样短路:只过 select 一道闸,不过字典。字典按文本里的
 	// 单词匹配,运维为拦建表加了 CREATE,`SHOW CREATE TABLE` 就被当成了建表(2026-10-27 生产)。
-	if cap != capUnknown && engineFamily(engine) != familyMongo && MetadataRead(sql) {
+	if cap != capUnknown && !nonSQL(engine) && MetadataRead(sql) {
 		capLevel, err := e.capabilityLevelUnion(roleIDs, "select", tier)
 		if err != nil {
 			return unavailableVerdict(verb, err)
@@ -1181,7 +1181,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		return Verdict{Action: ActionAllow, Risk: model.RiskLow, Command: verb}
 	}
 
-	if cap != capUnknown && PlanOnly(sql) {
+	if cap != capUnknown && !nonSQL(engine) && PlanOnly(sql) {
 		// A plan is gated by BOTH `select` and `explain`, whichever is stricter.
 		//
 		// `explain` is its own dimension because reading a plan and reading data
@@ -1226,11 +1226,14 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if engineFamily(engine) == familyMongo {
 		dictText = mongoDictText(sql)
 	}
+	if engineFamily(engine) == familyRedis {
+		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
+	}
 	matched, lvl, err := e.matchCommand(dictText, tier)
 	if err != nil {
 		return unavailableVerdict(verb, err)
 	}
-	if matched != "" && engineFamily(engine) != familyMongo {
+	if matched != "" && !nonSQL(engine) {
 		verb = matched
 	}
 	var ref *model.RuleRef
@@ -1241,7 +1244,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if serr != nil {
 		return unavailableVerdict(verb, serr) // gate unreadable → refuse, never wave through (ED3)
 	}
-	if strict && (d.UnscopedMutation(sql) || (engineFamily(engine) != familyMongo && NoWhereFor(engine, sql))) {
+	if strict && (d.UnscopedMutation(sql) || (!nonSQL(engine) && NoWhereFor(engine, sql))) {
 		lvl = model.RiskHigh
 		ref = model.NewRuleRef(model.RuleStrictNoWhere)
 	}
@@ -1299,6 +1302,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := MongoHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
+		}
+	}
+	// Redis 的高危操作(清库、KEYS、脚本、改服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令):至少高危审批
+	if engineFamily(engine) == familyRedis && ref == nil && lvl != model.RiskHigh {
+		if op := RedisHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleRedisHighRisk, "op", op)
 		}
 	}
 	// Spanner 上越出这次查询的操作(库外的模型调用、推进序列、停别人的查询):至少高危审批
@@ -1382,7 +1392,7 @@ var unknownGates = []string{"write", "ddl", "grant"}
 // actually run, via the same rewrite the executor uses (clientCommandSQL); only
 // then does "no readable verb" mean the gateway cannot tell what it does.
 func judgedText(engine string, d Dialect, stmt string) string {
-	if d.Name() != "mongo" && d.Verb(stmt) == "" {
+	if d.Name() != "mongo" && d.Name() != "redis" && d.Verb(stmt) == "" {
 		if t := clientCommandSQL(engine, stmt); t != stmt {
 			return t
 		}
@@ -1395,7 +1405,7 @@ func judgedText(engine string, d Dialect, stmt string) string {
 func statementCapability(d Dialect, stmt string) (verb, cap string) {
 	verb = d.Verb(stmt)
 	cap = d.Capability(verb)
-	if verb == "" && d.Name() != "mongo" && hasCommandText(stmt) {
+	if verb == "" && d.Name() != "mongo" && d.Name() != "redis" && hasCommandText(stmt) {
 		cap = capUnknown
 	}
 	return verb, cap
