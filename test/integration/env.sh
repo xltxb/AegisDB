@@ -10,9 +10,9 @@ export AEGISDB_TEST_STORE_PG='host=127.0.0.1 port=55432 user=aegis sslmode=disab
 export AEGISDB_TEST_STORE_MYSQL='root:aegis@tcp(127.0.0.1:3306)/'
 
 # 目标库:关系型
-export AEGISDB_TEST_PG='127.0.0.1:55432/aegis/'
-export AEGISDB_TEST_MYSQL='127.0.0.1:3306/root/aegis'
-export AEGISDB_TEST_MYSQL_REPLICA='127.0.0.1:3307/root/aegis'
+export AEGISDB_TEST_PG='127.0.0.1:55432/it/it'
+export AEGISDB_TEST_MYSQL='127.0.0.1:3306/it/it'
+export AEGISDB_TEST_MYSQL_REPLICA='127.0.0.1:3307/it/it'
 export AEGISDB_TEST_MARIADB='127.0.0.1:3308/root/aegis'
 export AEGISDB_TEST_TIDB='127.0.0.1:4000/root/'
 export AEGISDB_TEST_COCKROACH='127.0.0.1:26257/root/'

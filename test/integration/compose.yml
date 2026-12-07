@@ -16,7 +16,8 @@ services:
     environment:
       POSTGRES_USER: aegis
       POSTGRES_HOST_AUTH_METHOD: trust
-    command: ["postgres", "-c", "max_connections=400", "-c", "fsync=off", "-c", "synchronous_commit=off"]
+    command: ["postgres", "-c", "max_connections=400", "-c", "fsync=off", "-c", "synchronous_commit=off",
+              "-c", "shared_preload_libraries=pg_stat_statements"]
     ports: ["127.0.0.1:55432:5432"]
     volumes: ["./initdb:/docker-entrypoint-initdb.d:ro"]
 
@@ -145,6 +146,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: aegis
     ports: ["127.0.0.1:3306:3306"]
+    volumes: ["./mysql-init:/docker-entrypoint-initdb.d:ro"]
 
   # 结构对比要两台 MySQL(AEGISDB_TEST_MYSQL_REPLICA)
   mysql-replica:
@@ -152,6 +154,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: aegis
     ports: ["127.0.0.1:3307:3306"]
+    volumes: ["./mysql-init:/docker-entrypoint-initdb.d:ro"]
 
   mariadb:
     image: mariadb:11.4

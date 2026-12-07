@@ -150,7 +150,8 @@ func TestBizQuery_Replica(t *testing.T) {
 	}
 
 	// 从库连不上:回落主库,结果与审计里注明,而且不能等太久
-	eq(t, setReplica("127.0.0.1:1", "", "").Code, 0, "改成连不上的从库")
+	// 带单独的账号:改了从库地址而沿用主库账号时,要重新输入主库口令(已保存的口令不发往新地址)
+	eq(t, setReplica("127.0.0.1:1", "nobody", "x").Code, 0, "改成连不上的从库")
 	start := time.Now()
 	out := query()
 	if len(out.Rows) != 1 || out.Rows[0][0] != "primary" || out.Served != "primaryFallback" || out.ReplicaError == "" {
