@@ -156,13 +156,13 @@ test('resolveEngine resolves every backend sample the way the backend does', () 
   }
 })
 
-// 目录里有、但还没有驱动的引擎(ADR 0026):字段定义在,下拉里没有。
-test('catalogued engines without a driver are not offered', () => {
-  for (const id of ['dynamodb']) {
-    expect(CATALOGUE.some((e) => e.id === id), id).toBe(true)
-    expect(ENGINES.some((e) => e.id === id), id).toBe(false)
-    expect(isDrivable(id), id).toBe(false)
+// DynamoDB 接入之后可以驱动(#269):PartiQL 与「API 名 + JSON 参数」,由网关解析、判定后执行
+test('DynamoDB is drivable', () => {
+  for (const e of ['dynamodb', 'Amazon DynamoDB']) {
+    expect(engineFamily(e), e).toBe('dynamodb')
+    expect(isDrivable(e), e).toBe(true)
   }
+  expect(ENGINES.some((e) => e.id === 'dynamodb')).toBe(true)
 })
 
 // 引擎参数与凭据的输入框按 ef_<key> 取标签:每个键都得有词条,否则界面露出键名。

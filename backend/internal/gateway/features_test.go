@@ -19,11 +19,15 @@ func TestRequireFeature(t *testing.T) {
 			t.Errorf("mysql %s: %v", f, err)
 		}
 	}
+	// DynamoDB 接入之后(#269)按它声明的功能:不能导出
+	if err := RequireFeature(&model.Connection{Engine: "DynamoDB"}, engines.FeatExport); err == nil {
+		t.Error("dynamodb declares no export")
+	}
 	if err := RequireFeature(&model.Connection{Engine: "PostgreSQL"}, engines.FeatOSC); err == nil {
 		t.Error("postgres has no online schema change")
 	}
 	// 矩阵只管网关能驱动的引擎:没填引擎的老连接、驱动不了的引擎照原来的路走
-	for _, c := range []*model.Connection{nil, {Engine: ""}, {Engine: "ClickHouse"}, {Engine: "DynamoDB"}} {
+	for _, c := range []*model.Connection{nil, {Engine: ""}, {Engine: "ClickHouse"}, {Engine: "Cassandra 4"}} {
 		if err := RequireFeature(c, engines.FeatExport); err != nil {
 			t.Errorf("%+v: %v", c, err)
 		}

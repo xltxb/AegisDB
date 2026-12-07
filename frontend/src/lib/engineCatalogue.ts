@@ -1228,9 +1228,9 @@ export const catalogue = {
     {
       "id": "dynamodb",
       "label": "DynamoDB",
-      "family": "",
+      "family": "dynamodb",
       "defaultPort": 0,
-      "offered": false,
+      "offered": true,
       "credential": "secretAccessKey",
       "fields": [
         {
@@ -1262,7 +1262,8 @@ export const catalogue = {
       "features": [
         "exec",
         "cancel",
-        "review"
+        "browse",
+        "readOnly"
       ]
     },
     {

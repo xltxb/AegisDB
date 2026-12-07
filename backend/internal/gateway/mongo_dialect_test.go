@@ -150,10 +150,13 @@ func TestMongoDialect_Split(t *testing.T) {
 
 // SQL connections must keep the SQL dialect — this is an addition, not a change.
 func TestDialectFor_DefaultsToSQL(t *testing.T) {
-	for _, engine := range []string{"mysql", "PolarDB", "postgres", "oracle", "", "dynamodb"} {
+	for _, engine := range []string{"mysql", "PolarDB", "postgres", "oracle", "", "cassandra"} {
 		if got := DialectFor(engine).Name(); got != "sql" {
 			t.Errorf("DialectFor(%q).Name() = %q, want sql", engine, got)
 		}
+	}
+	if got := DialectFor("DynamoDB").Name(); got != "dynamodb" { // #269
+		t.Errorf("DialectFor(DynamoDB).Name() = %q, want dynamodb", got)
 	}
 	if got := DialectFor("MongoDB").Name(); got != "mongo" {
 		t.Errorf("DialectFor(MongoDB).Name() = %q, want mongo", got)

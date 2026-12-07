@@ -152,12 +152,10 @@ func TestFeatures_Declared(t *testing.T) {
 	if Supports("Cassandra 4", FeatExec) || Supports("", FeatExec) {
 		t.Error("an unrecognised engine supports nothing")
 	}
-	// 经 Runner 接入的引擎起点只有执行、取消、审核(ADR 0027 / 0028)。
-	for _, id := range []string{DynamoDB} {
-		e, _ := ByID(id)
-		if !e.Supports(FeatExec) || !e.Supports(FeatCancel) || e.Supports(FeatBrowse) || e.Supports(FeatExport) || e.Supports(FeatReadOnly) {
-			t.Errorf("%s: %v", id, e.Features)
-		}
+	// DynamoDB(#269,ADR 0045):执行、取消、库表浏览、只读执行;不声明导出与审核。
+	if e, _ := ByID(DynamoDB); !e.Supports(FeatExec) || !e.Supports(FeatCancel) || !e.Supports(FeatBrowse) || !e.Supports(FeatReadOnly) ||
+		e.Supports(FeatExport) || e.Supports(FeatReview) {
+		t.Errorf("dynamodb: %v", e.Features)
 	}
 }
 

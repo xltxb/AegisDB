@@ -328,7 +328,7 @@ func (s *Services) CanControlOSC(u *model.User, j *model.OSCJob) bool {
 	if terr != nil {
 		return false
 	}
-	return s.Engine.EvaluateFor(s.Repo.EffectiveRoleIDs(u), conn.Engine, tier, j.Statement).Action == gateway.ActionAllow
+	return s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(u), conn, tier, j.Statement).Action == gateway.ActionAllow
 }
 
 // ControlOSC 暂停 / 继续 / 中止;中断的任务则是续跑(continue)/ 放弃(abort)。写审计。

@@ -570,6 +570,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := esDialect{}.Split(sql)
 		return u, u
 	}
+	if engineFamily(engine) == familyDynamo { // 一条命令一个单元;判定与下发同一份(dynamo_judge.go)
+		u := dynamoDialect{}.Split(sql)
+		return u, u
+	}
 	if isDatabricks(engine) { // 复合语句整段一个单元,否则逐条(databricks_split.go)
 		u := dbxExecUnits(sql)
 		return u, u

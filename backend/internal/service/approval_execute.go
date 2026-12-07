@@ -86,7 +86,7 @@ func (s *Services) ExecuteApproved(actor *model.User, id int64, mfaCode string) 
 		return nil, ErrBadRequest // 分层解析不出来就不执行,不按"放行"处理
 	}
 	// 只在结论变成"拒绝"时拦下:命中"需审批"是正常的,这张工单正是那次审批的结果。
-	if v := s.Engine.EvaluateFor(s.Repo.EffectiveRoleIDs(actor), conn.Engine, tier, ap.Command); v.Action == gateway.ActionDeny {
+	if v := s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(actor), conn, tier, ap.Command); v.Action == gateway.ActionDeny {
 		return nil, apimsg.Errorf("规则已变化,该命令现在被禁止执行(%s),请重新提交", v.Rule)
 	}
 	// 脚本单的 Command 只是摘要,上面那次复判看不到真正的语句:逐条按 actor 再判一遍,
