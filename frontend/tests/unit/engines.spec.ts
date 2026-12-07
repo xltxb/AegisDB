@@ -38,7 +38,7 @@ test('engine ids resolve to the same families the backend uses', () => {
 // Anything the gateway cannot speak must be reported as such rather than being
 // quietly attached to the nearest driver.
 test('engines the gateway cannot drive are not drivable', () => {
-  for (const e of ['redis', '']) {
+  for (const e of ['cassandra', '']) {
     expect(engineFamily(e), e).toBe('')
     expect(isDrivable(e), e).toBe(false)
   }
@@ -52,6 +52,16 @@ test('MongoDB is drivable', () => {
   }
   expect(ENGINES.some((e) => e.id === 'mongodb')).toBe(true)
   expect(engineDefaultPort('mongodb')).toBe(27017)
+})
+
+// Redis 接入之后可以驱动(#259):命令按 redis-cli 的写法,由网关解析、判定后执行
+test('Redis is drivable', () => {
+  for (const e of ['redis', 'Redis 7', 'Valkey 8']) {
+    expect(engineFamily(e), e).toBe('redis')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'redis')).toBe(true)
+  expect(engineDefaultPort('redis')).toBe(6379)
 })
 
 // ClickHouse 接入之后可以驱动(#243);标签里带着兼容端口的 mysql / postgres 也认成 ClickHouse

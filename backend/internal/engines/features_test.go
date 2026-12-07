@@ -149,7 +149,7 @@ func TestFeatures_Declared(t *testing.T) {
 		}
 	}
 	// 认不出的引擎什么都不声明。
-	if Supports("Redis 7", FeatExec) || Supports("", FeatExec) {
+	if Supports("Cassandra 4", FeatExec) || Supports("", FeatExec) {
 		t.Error("an unrecognised engine supports nothing")
 	}
 	// 经 Runner 接入的引擎起点只有执行、取消、审核(ADR 0027 / 0028)。

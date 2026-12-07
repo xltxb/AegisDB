@@ -57,7 +57,7 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return hiveObjects()
 	case familySpanner:
 		return spObjects()
-	case familyMongo:
+	case familyMongo, familyRedis:
 		return &DbObjects{}, nil // 没有函数、存储过程、触发器
 	case familyBigQuery:
 		return bqObjects(conn)
@@ -73,6 +73,9 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 // information_schema, pg_get_functiondef) — the gateway ships as
 // a single Go binary and shells out to nothing.
 func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (string, error) {
+	if engineFamily(conn.Engine) == familyRedis {
+		return redisObjectSource(conn, scope, typ, name) // 键名可以有 : 与 *(redis_browse.go 自己校验)
+	}
 	if !objectIdentRe.MatchString(name) || (scope != "" && !objectIdentRe.MatchString(scope)) {
 		return "", apimsg.Errorf("非法的对象名")
 	}

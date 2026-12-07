@@ -64,6 +64,14 @@ type RunResult struct {
 	Notice string
 }
 
+// resultMasker:Runner 可选实现的、引擎自己的打码补充(按列名的那一步之后再做,只会多打)。结果的形状
+// 不是"一列一个字段"的引擎用它:Redis 的 HGETALL 把字段名放在行里(redis_mask.go)。
+type resultMasker interface {
+	MaskResult(query string, cols []string, data [][]string, rules []SensitiveRule) []string
+}
+
+type resultMaskerKey struct{}
+
 // RunnerFactory 为一个连接造一个 Runner。连接上的口令与 secret 是加密的,用 ConnCredentials 取明文。
 type RunnerFactory func(conn *model.Connection) (Runner, error)
 
@@ -264,6 +272,9 @@ func runOnRunner(ctx context.Context, r Runner, query string, ro bool) (ExecResu
 		}
 		return ExecResult{Output: fmt.Sprintf("执行成功 · %d 行受影响", rr.Affected), Rows: int(rr.Affected), Notice: rr.Notice,
 			OutputRef: model.NewRuleRef(model.OutExecAffected, "n", strconv.FormatInt(rr.Affected, 10))}, nil
+	}
+	if m, ok := r.(resultMasker); ok {
+		ctx = context.WithValue(ctx, resultMaskerKey{}, m)
 	}
 	src := &iterRowSource{width: len(rr.Columns)}
 	if rr.Rows != nil {

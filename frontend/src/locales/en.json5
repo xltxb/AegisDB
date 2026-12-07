@@ -801,6 +801,7 @@
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     mongoHighRisk: 'MongoDB high-risk operation {op} (server-side JavaScript, dropping a whole database, an unrecognised or administrative database command) · needs approval',
+    redisHighRisk: 'Redis high-risk operation {op} (flushing a database, walking every key, running a script on the server, changing server configuration / persistence / replication / cluster, loading modules, debugging, changing ACLs, an unrecognised command) · needs approval',
     databricksHighRisk: 'Databricks high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading or writing storage outside it, managing credentials and external connections, sharing data with other accounts, writing functions in other languages) · needs approval',
     bigqueryHighRisk: 'BigQuery high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading storage outside it, connecting a remote function or model, buying capacity, changing project settings) · needs approval',
     sqlplusRefused: 'SQL*Plus command {cmd} · not supported by the gateway',
@@ -1552,6 +1553,14 @@
     m758aeeb3: '{0} … {1} more',
     // %s 不像机器人令牌(形如 123456789:AA…)
     m6c388194: '{0} does not look like a bot token (e.g. 123456789:AA…)',
+    // %s 不在网关执行:它会一直占着连接
+    m69a9c3c7: '{0} is not run through the gateway: it would hold the connection indefinitely',
+    // %s 不在网关执行:网关不支持事务,每条命令独立执行
+    m3f82ed49: '{0} is not run through the gateway: transactions are not supported; each command runs on its own',
+    // %s 不在网关执行:网关不支持订阅
+    m61bf8358: '{0} is not run through the gateway: subscriptions are not supported',
+    // %s 不在网关执行:网关的连接由网关管理
+    m4c6f96e4: '{0} is not run through the gateway: the gateway manages its own connections',
     // %s 不支持 SQL 审核
     m06855a26: '{0} does not support SQL review',
     // %s 不支持业务查询
@@ -1734,6 +1743,8 @@
     m5a67c2af: 'The API credential is disabled',
     // API 凭据无效
     m8c418900: 'Invalid API credential',
+    // AUTH 不在网关执行:账号在连接上配置
+    ma8c9c863: 'AUTH is not run through the gateway: the account is configured on the connection',
     // BigQuery 一次只能执行一条语句(或一整段脚本)
     md5cddf4d: 'BigQuery runs one statement (or one whole script) at a time',
     // BigQuery 不支持经驱动开事务:把 BEGIN … COMMIT 写在同一段脚本里
@@ -1820,6 +1831,14 @@
     me047845b: 'RENAME TABLE {0} changes the live object name immediately; coordinate it with the application release',
     // RETURNING 不支持下推,会退化为单点执行
     m6e386661: 'RETURNING cannot be pushed down and degrades to single-node execution',
+    // Redis 地址写法不对:%s
+    m91311313: 'Invalid Redis address: {0}',
+    // Redis 的 tls 只能填 true 或 false
+    m7e6769bd: 'The Redis tls option must be true or false',
+    // Redis 的库是库号(0、1、2 …):%s
+    m702964d1: 'A Redis database is a database number (0, 1, 2 …): {0}',
+    // SELECT 不在网关执行:切库用终端的 \c 库号,或在连接上填库号
+    m4dc0d14a: 'SELECT is not run through the gateway: switch databases with \\c <number> in the terminal, or set the database number on the connection',
     // SELECT 列表中出现子查询(标量子查询),应改为 LEFT JOIN + 聚合
     m80d022e0: 'A subquery appears in the SELECT list (scalar subquery); rewrite it as LEFT JOIN + aggregation',
     // SHOW TABLE 没有结果
@@ -2324,6 +2343,8 @@
     mafc769c3: 'Only the applicant or a platform admin can disable this window',
     // 只读执行不能运行这条语句:%s
     m7ca29310: 'Read-only execution cannot run this statement: {0}',
+    // 只读执行只能运行读命令
+    ma79e821d: 'Read-only execution can only run read commands',
     // 只读执行只能运行读命令(而且不能带 $where、$function、$accumulator)
     m45c53397: 'Read-only execution can only run read commands (and without {\'$\'}where, {\'$\'}function or {\'$\'}accumulator)',
     // 同一个迁移不能运行两次
@@ -2612,6 +2633,10 @@
     m1dfdfe2c: 'Async execution crashed: {0}',
     // 异步执行队列已满,请稍后重试
     mdec78756: 'The async execution queue is full; please try again later',
+    // 引号后面要有空白
+    m5af86a90: 'A closing quote must be followed by whitespace',
+    // 引号没有合上
+    mf1efbc67: 'Unterminated quote',
     // 引擎 %q 不支持在线变更
     m18f0a9ab: 'Engine {0} does not support online changes',
     // 引擎 %q 不支持数据探测
@@ -2908,6 +2933,8 @@
     m273e5f6e: 'Concurrent queries per instance',
     // 比较运算的一侧是子查询(标量子查询),应改为 LEFT JOIN + 聚合
     mdf480bdf: 'One side of a comparison is a subquery (scalar subquery); rewrite it as LEFT JOIN + aggregation',
+    // 没有命令
+    mb6df848b: 'No command',
     // 没有回看执行窗口的权限
     me6a262d1: 'You do not have permission to review execution windows',
     // 没有填写 App ID 或 App Secret
@@ -2916,6 +2943,8 @@
     mb697d9fc: 'The Bot Token is missing',
     // 没有找到 %s
     m88493988: '{0} not found',
+    // 没有找到键 %s
+    m6cb37188: 'Key not found: {0}',
     // 没有找到集合 %s
     md79cea20: 'Collection {0} not found',
     // 没有这个审批机器人渠道

@@ -147,7 +147,7 @@ func TestConnectionCreate_ValidationMatchesEdit(t *testing.T) {
 		return app.do(http.MethodPost, "/api/v1/connections", admin, b)
 	}
 	eq(t, mk(map[string]any{"policy": "bogus"}).Code, 40001, "非法 policy")
-	eq(t, mk(map[string]any{"engine": "redis"}).Code, 40001, "非法 engine")
+	eq(t, mk(map[string]any{"engine": "cassandra"}).Code, 40001, "非法 engine")
 	eq(t, mk(map[string]any{"host": "10.1.1.1:3307", "port": 3306}).Code, 40001, "host 里的端口与 port 矛盾")
 	eq(t, mk(map[string]any{"port": 70000}).Code, 40001, "port 越界")
 

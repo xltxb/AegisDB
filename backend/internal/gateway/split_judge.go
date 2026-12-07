@@ -59,6 +59,9 @@ func SplitForJudge(engine, sql string) []string {
 	if engineFamily(engine) == familyMongo { // 顶层的 ; 与换行;字符串、注释、括号里的不算(dialect.go)
 		return mongoDialect{}.Split(sql)
 	}
+	if engineFamily(engine) == familyRedis { // 一行一条(redis_judge.go)
+		return redisDialect{}.Split(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}

@@ -36,7 +36,7 @@ func TestResolve(t *testing.T) {
 		{"MongoDB", MongoDB, FamilyMongo, ReviewGeneric},
 		{"", "", FamilyNone, ReviewGeneric},
 		{"  ", "", FamilyNone, ReviewGeneric},
-		{"Redis 7", "", FamilyNone, ReviewGeneric},
+		{"Redis 7", Redis, FamilyRedis, ReviewGeneric},
 		{"Snowflake", Snowflake, FamilySnowflake, ReviewGeneric},
 		{"Snowflake (AWS us-east-1)", Snowflake, FamilySnowflake, ReviewGeneric},
 		{"Trino", Trino, FamilyTrino, ReviewGeneric},
@@ -108,6 +108,9 @@ func legacyFamily(engine string) Family {
 	case strings.Contains(e, "spanner"):
 		// 有意的变化:Spanner 接入前没有家族(#251)
 		return FamilySpanner
+	case strings.Contains(e, "redis"):
+		// 有意的变化:Redis 接入前没有家族(#259)
+		return FamilyRedis
 	case strings.Contains(e, "postgre"), strings.Contains(e, "dws"), strings.Contains(e, "gauss"):
 		return FamilyPostgres
 	case strings.Contains(e, "mysql"), strings.Contains(e, "mariadb"),

@@ -11,6 +11,7 @@
 
 import { engineFamily } from './engines'
 import { mongoMeta } from './mongoShell'
+import { redisMeta } from './redisShell'
 
 /** A message to display, as an i18n id plus its parameters. This module holds no
  *  human-language text: it cannot know the active locale, and returning a literal
@@ -57,6 +58,10 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isBQ = engineFamily(engine) === 'bigquery'
   const isDBX = engineFamily(engine) === 'databricks'
   const q = (sql: string): MetaTranslation => ({ sql })
+
+  // Redis:翻成 redis-cli 的命令(lib/redisShell)
+  const rd = redisMeta(verb, arg, engine)
+  if (rd !== undefined) return rd ? q(rd.sql) : null
 
   // MongoDB:翻成 mongosh 命令(lib/mongoShell)。\d 集合 先给集合信息,再给索引
   const mg = mongoMeta(verb, arg, engine)
@@ -323,7 +328,7 @@ const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive
  * 认不出的写法也返回 null —— 原样交给服务端拒绝,好过在这里猜。
  */
 export function translateDescribe(stmt: string, engine: string): MetaTranslation | null {
-  if (isMySQLFamily(engine) || engineFamily(engine) === 'mongo') return null // MongoDB 没有 DESC:原样交给网关报错
+  if (isMySQLFamily(engine) || engineFamily(engine) === 'mongo' || engineFamily(engine) === 'redis') return null // MongoDB / Redis 没有 DESC:原样交给网关报错
   // 必须是整条语句就是 `desc <对象>`(可带结尾分号)。ORDER BY … DESC 里的 DESC
   // 不在句首,拦错了会把一条正常查询变成目录查询。
   const m = stmt.trim().match(/^desc(?:ribe)?\s+([^\s;]+)\s*;?\s*$/i)
