@@ -62,13 +62,14 @@ const (
 	familyBigQuery   = string(engines.FamilyBigQuery)
 	familyDatabricks = string(engines.FamilyDatabricks)
 	familyRedis      = string(engines.FamilyRedis)
+	familyES         = string(engines.FamilyElasticsearch)
 )
 
-// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
+// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
 // 没有 WHERE、SET STATEMENT、只有注释的语句)对它们没有意义,判定只走方言。
 func nonSQL(engine string) bool {
 	f := engineFamily(engine)
-	return f == familyMongo || f == familyRedis
+	return f == familyMongo || f == familyRedis || f == familyES
 }
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""

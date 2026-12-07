@@ -155,6 +155,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 			return nil, asInputError(err)
 		}
 	}
+	if e.ID == engines.Elasticsearch {
+		// tls 的写法(gateway.CheckESOptions)
+		if err := gateway.CheckESOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
 	if e.ID == engines.Redis {
 		// tls 的写法(gateway.CheckRedisOptions)
 		if err := gateway.CheckRedisOptions(out); err != nil {

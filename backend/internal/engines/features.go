@@ -123,6 +123,9 @@ var mongoFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
 // redisFeatures:Redis(ADR 0043),同 MongoDB:执行、取消、库表浏览、只读执行。
 var redisFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
 
+// esFeatures:Elasticsearch(ADR 0044),同 MongoDB:执行、取消、库表浏览、只读执行。
+var esFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}

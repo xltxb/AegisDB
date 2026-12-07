@@ -62,6 +62,9 @@ func SplitForJudge(engine, sql string) []string {
 	if engineFamily(engine) == familyRedis { // 一行一条(redis_judge.go)
 		return redisDialect{}.Split(sql)
 	}
+	if engineFamily(engine) == familyES { // 行首是方法的开始新的一条(es_judge.go)
+		return esDialect{}.Split(sql)
+	}
 	if engineFamily(engine) == familyMySQL {
 		sql = mysqlDashDash(sql)
 	}
