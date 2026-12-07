@@ -542,7 +542,7 @@ function Console({ inc, onChange, now }: { inc: Incident; onChange: (i: Incident
           <div className="sec">{t('incStatement')}</div>
           <pre className="mono stmt" data-testid="inc-statement">{plan.statement}</pre>
           <details className="small"><summary>{t('incRollbackImpact')}</summary>
-            <div>{t('incRollback')}</div><div>{t('incImpact', { n: plan.blocked || 0 })}</div></details>
+            <div>{t('incRollback')}</div><div>{plan.blocked ? t('incImpact', { n: plan.blocked }) : t('incImpactRunaway')}</div></details>
           <div className="sec">{t('incGuards')}</div>
           <Guards guards={plan.guards || []} />
           <VButton variant="primary" height="36px" fullWidth disabled={expired || busy} onClick={() => setConfirm(true)} data-testid="inc-exec-open">

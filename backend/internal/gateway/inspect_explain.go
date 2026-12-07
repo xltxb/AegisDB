@@ -82,6 +82,10 @@ func RealExplainDigest(ctx context.Context, conn *model.Connection, digest strin
 	if digest == "" || len(digest) > 128 {
 		return nil, ErrExplainNoSample
 	}
+	switch inspectDialect(conn.Engine) {
+	case dialectMongo, dialectRedis:
+		return nil, ErrExplainNoSample // 语句统计里没有可回放的样本(MongoDB 按命名空间聚合、Redis 只有命令名)
+	}
 	db, release, err := openConn(conn)
 	if err != nil {
 		return nil, err

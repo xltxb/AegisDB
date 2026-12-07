@@ -120,10 +120,10 @@ var databricksFeatures = []Feature{
 
 // mongoFeatures:MongoDB(ADR 0042)。不声明的:执行计划与语法预检(它们按 SQL 的 EXPLAIN 走;Mongo 的
 // .explain() 是一条普通的读命令)、导出、业务查询与执行窗口、结构对比、在线变更、SQL 审核(审核规则是 SQL 的)。
-var mongoFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
+var mongoFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly, FeatInspect} // 巡检:#281
 
 // redisFeatures:Redis(ADR 0043),同 MongoDB:执行、取消、库表浏览、只读执行。
-var redisFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
+var redisFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly, FeatInspect} // 巡检:#281
 
 // esFeatures:Elasticsearch(ADR 0044),同 MongoDB:执行、取消、库表浏览、只读执行。
 var esFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}

@@ -1079,7 +1079,8 @@ export const catalogue = {
         "exec",
         "cancel",
         "browse",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {
@@ -1129,7 +1130,8 @@ export const catalogue = {
         "exec",
         "cancel",
         "browse",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {

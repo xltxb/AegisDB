@@ -56,6 +56,8 @@ type InspectSnapshot struct {
 	LockEdges []InspectLockEdge `json:"lockEdges"`
 	LockNodes []InspectLockNode `json:"lockNodes"`
 	// Health:引擎特有的健康结论(见 InspectHealth),规则层原样列进问题清单
+	// KillScope:止血对象怎么定(见 KillScopeRunaway):没有锁图的引擎按"失控操作"
+	KillScope string `json:"killScope,omitempty"`
 	Health      []InspectHealth `json:"health,omitempty"`
 	CollectedAt time.Time       `json:"collectedAt"` //
 	TookMs      int64           `json:"tookMs"`
@@ -165,6 +167,12 @@ func RealInspect(ctx context.Context, conn *model.Connection) (*InspectSnapshot,
 	if !RealExecSupported(conn) {
 		return nil, apimsg.Errorf("实例未配置真实执行凭据,无法巡检")
 	}
+	switch inspectDialect(conn.Engine) {
+	case dialectMongo:
+		return mongoInspect(ctx, conn)
+	case dialectRedis:
+		return redisInspect(ctx, conn)
+	}
 	return retryBrokenConn(conn, func() (*InspectSnapshot, error) { return realInspectOnce(ctx, conn) })
 }
 
@@ -177,12 +185,7 @@ func realInspectOnce(parent context.Context, conn *model.Connection) (*InspectSn
 	ctx, cancel := context.WithTimeout(parent, inspectTotalTimeout)
 	defer cancel()
 	started := time.Now()
-	in := &inspector{ctx: ctx, db: db, snap: &InspectSnapshot{
-		Family: engineFamily(conn.Engine), Dialect: inspectDialect(conn.Engine), CollectedAt: started,
-		Sessions: []InspectSession{}, Blocked: []InspectSession{}, Replicas: []InspectReplica{},
-		Tables: []InspectTable{}, DeadTuples: []InspectTable{}, NoPKTables: []string{}, TopSQL: []InspectStmt{},
-		Databases: []InspectTable{}, Skipped: []InspectSkipped{}, LockEdges: []InspectLockEdge{}, LockNodes: []InspectLockNode{},
-	}}
+	in := &inspector{ctx: ctx, db: db, snap: newSnapshot(conn, started)}
 	switch in.snap.Dialect {
 	case dialectMySQL:
 		err = in.mysql()
@@ -204,6 +207,16 @@ func realInspectOnce(parent context.Context, conn *model.Connection) (*InspectSn
 	}
 	in.snap.TookMs = time.Since(started).Milliseconds()
 	return in.snap, nil
+}
+
+// newSnapshot 是一份空快照(列表都是空数组而不是 null,页面与模型都按数组读)。
+func newSnapshot(conn *model.Connection, at time.Time) *InspectSnapshot {
+	return &InspectSnapshot{
+		Family: engineFamily(conn.Engine), Dialect: inspectDialect(conn.Engine), CollectedAt: at,
+		Sessions: []InspectSession{}, Blocked: []InspectSession{}, Replicas: []InspectReplica{},
+		Tables: []InspectTable{}, DeadTuples: []InspectTable{}, NoPKTables: []string{}, TopSQL: []InspectStmt{},
+		Databases: []InspectTable{}, Skipped: []InspectSkipped{}, LockEdges: []InspectLockEdge{}, LockNodes: []InspectLockNode{},
+	}
 }
 
 // inspector 跑一项项探查;rows 是一项探查拿回的结果,列名一律小写。

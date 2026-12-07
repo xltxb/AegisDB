@@ -15,7 +15,7 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 		}
 		for _, f := range AllFeatures {
 			want := (f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)) &&
-				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG, TiDB, OceanBase, MSSQL, Oracle}, e.ID))
+				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG, TiDB, OceanBase, MSSQL, Oracle, MongoDB, Redis}, e.ID))
 			if e.Supports(f) != want {
 				t.Errorf("%s supports %s = %v, want %v", e.ID, f, e.Supports(f), want)
 			}
@@ -122,11 +122,11 @@ func TestFeatures_Databricks(t *testing.T) {
 	}
 }
 
-// MongoDB(ADR 0042):执行、取消、库表浏览、只读执行;别的都按 SQL 走,不声明。
+// MongoDB(ADR 0042):执行、取消、库表浏览、只读执行、巡检(#281);别的都按 SQL 走,不声明。
 func TestFeatures_Mongo(t *testing.T) {
 	e, _ := ByID(MongoDB)
 	for _, f := range AllFeatures {
-		want := slices.Contains([]Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}, f)
+		want := slices.Contains([]Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly, FeatInspect}, f)
 		if e.Supports(f) != want {
 			t.Errorf("mongodb supports %s = %v, want %v", f, e.Supports(f), want)
 		}

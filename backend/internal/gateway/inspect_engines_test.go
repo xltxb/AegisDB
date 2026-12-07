@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"aegisdb/internal/model"
 )
 
@@ -303,4 +306,142 @@ func TestRealExplain_Oracle(t *testing.T) {
 		t.Fatalf("计划: %+v", res.Plan)
 	}
 	t.Logf("plan root %s / children %d", res.Plan.Op, len(res.Plan.Children))
+}
+
+// AEGISDB_TEST_MONGO_INSPECT=host:port(无认证的副本集,docker run mongo --replSet rs0 + rs.initiate())
+// 失控操作:一条 $where + sleep 的查询;止血是 killOp。
+func TestRealInspect_MongoDB(t *testing.T) {
+	v := os.Getenv("AEGISDB_TEST_MONGO_INSPECT")
+	if v == "" {
+		t.Skip("未设置 AEGISDB_TEST_MONGO_INSPECT,跳过")
+	}
+	hp := strings.SplitN(v, ":", 2)
+	port, _ := strconv.Atoi(hp[1])
+	conn := &model.Connection{Name: "mongo-insp", Engine: "MongoDB", Host: hp[0], Port: port, Database: "insp"}
+	old := inspectSlowSec
+	inspectSlowSec = 1
+	t.Cleanup(func() { inspectSlowSec = old })
+	r, err := mongoRunnerFor(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.client.Database("insp").RunCommand(context.Background(), bson.D{{Key: "profile", Value: 2}}).Err()
+	t.Cleanup(func() { _ = r.client.Database("insp").RunCommand(context.Background(), bson.D{{Key: "profile", Value: 0}}).Err() })
+	coll := r.client.Database("insp").Collection("c")
+	_, _ = coll.InsertOne(context.Background(), bson.M{"phone": "13800138000"})
+	_ = coll.FindOne(context.Background(), bson.M{"phone": "13800138000"}).Err()
+	done := make(chan error, 1)
+	go func() {
+		cur, err := coll.Find(context.Background(), bson.M{"$where": "sleep(30000) || true"})
+		if err == nil {
+			err = cur.Err()
+			cur.Close(context.Background())
+		}
+		done <- err
+	}()
+	time.Sleep(2500 * time.Millisecond)
+	s, err := RealInspect(context.Background(), conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Dialect != "mongo" || s.KillScope != KillScopeRunaway || s.Version == "" || s.UptimeSec == nil || s.Connections == nil || s.ReadOnly == nil || *s.ReadOnly {
+		t.Errorf("MongoDB 指标: %+v skipped=%+v", s, s.Skipped)
+	}
+	var target string
+	for _, n := range s.LockNodes {
+		if strings.Contains(n.SQL, "$where") && n.DB == "insp" && !n.System {
+			target = n.ID
+		}
+	}
+	if target == "" {
+		t.Fatalf("应把慢操作列为止血候选: %+v sessions=%+v", s.LockNodes, s.Sessions)
+	}
+	p, err := RealSessionPrint(context.Background(), conn, target)
+	if err != nil || !p.Exists || !p.Runaway || p.System || p.TrxSec < 1 {
+		t.Fatalf("指纹: %v %+v", err, p)
+	}
+	if stmt, _ := KillStatement(conn.Engine, target); stmt != "db.killOp("+target+")" {
+		t.Errorf("止血语句: %s", stmt)
+	}
+	if err := RealKillSession(context.Background(), conn, target); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("被终止的查询应报错返回")
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("killOp 之后查询应很快结束")
+	}
+	if p, err := RealSessionPrint(context.Background(), conn, target); err != nil || p.Exists {
+		t.Errorf("终止之后不该还在: %v %+v", err, p)
+	}
+	if len(s.TopSQL) == 0 {
+		t.Error("打开 profiler 后应有语句统计")
+	}
+	for _, q := range s.TopSQL {
+		if strings.Contains(q.SQL, "13800138000") {
+			t.Errorf("语句统计不能带出值: %+v", q)
+		}
+	}
+	t.Logf("skipped: %+v; topSQL %+v; health %+v", s.Skipped, s.TopSQL, s.Health)
+}
+
+// AEGISDB_TEST_REDIS_INSPECT=host:port(无密码)。失控连接:一个 BLPOP 阻塞着的客户端;止血是 CLIENT KILL ID。
+func TestRealInspect_Redis(t *testing.T) {
+	v := os.Getenv("AEGISDB_TEST_REDIS_INSPECT")
+	if v == "" {
+		t.Skip("未设置 AEGISDB_TEST_REDIS_INSPECT,跳过")
+	}
+	hp := strings.SplitN(v, ":", 2)
+	port, _ := strconv.Atoi(hp[1])
+	conn := &model.Connection{Name: "redis-insp", Engine: "Redis", Host: hp[0], Port: port}
+	old := inspectSlowSec
+	inspectSlowSec = 1
+	t.Cleanup(func() { inspectSlowSec = old })
+	blocker := redis.NewClient(&redis.Options{Addr: v, MaxRetries: -1}) // 不让驱动在连接被杀后自己重试
+	defer blocker.Close()
+	_ = blocker.Do(context.Background(), "SLOWLOG", "RESET").Err()
+	_ = blocker.Do(context.Background(), "CONFIG", "SET", "slowlog-log-slower-than", "0").Err()
+	_ = blocker.Set(context.Background(), "user:13800138000", "secret", 0).Err()
+	done := make(chan error, 1)
+	go func() { done <- blocker.BLPop(context.Background(), 0, "insp:queue").Err() }()
+	time.Sleep(2500 * time.Millisecond)
+	s, err := RealInspect(context.Background(), conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Dialect != "redis" || s.KillScope != KillScopeRunaway || s.Version == "" || s.UptimeSec == nil || s.Connections == nil || s.ReadOnly == nil {
+		t.Errorf("Redis 指标: %+v skipped=%+v", s, s.Skipped)
+	}
+	if len(s.LockNodes) != 1 || s.LockNodes[0].SQL != "BLPOP" || s.LockNodes[0].System {
+		t.Fatalf("阻塞的客户端应是止血候选: %+v", s.LockNodes)
+	}
+	for _, q := range s.TopSQL {
+		if strings.Contains(q.SQL, "13800138000") || strings.Contains(q.SQL, "secret") {
+			t.Errorf("慢日志不能带出键和值: %+v", q)
+		}
+	}
+	if len(s.TopSQL) == 0 {
+		t.Error("应有慢日志统计")
+	}
+	target := s.LockNodes[0].ID
+	p, err := RealSessionPrint(context.Background(), conn, target)
+	if err != nil || !p.Exists || !p.Runaway || p.System || p.TrxSec < 1 {
+		t.Fatalf("指纹: %v %+v", err, p)
+	}
+	if err := RealKillSession(context.Background(), conn, target); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("CLIENT KILL 之后 BLPOP 应返回")
+	}
+	if p, err := RealSessionPrint(context.Background(), conn, target); err != nil || p.Exists {
+		t.Errorf("终止之后不该还在: %v %+v", err, p)
+	}
+	_ = blocker.Do(context.Background(), "CONFIG", "SET", "slowlog-log-slower-than", "10000").Err()
+	t.Logf("topSQL %+v; health %+v", s.TopSQL, s.Health)
 }

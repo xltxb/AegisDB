@@ -131,3 +131,36 @@ func TestBuildIncidentPlan_Oracle(t *testing.T) {
 		}
 	}
 }
+
+// #281:没有锁图的引擎(MongoDB / Redis)按"失控操作"止血:AI 点名的是快照里的业务操作才给 L2;系统操作、点名不在快照里的 → L4;
+// AI 没参与只给观察;指纹核对不要求"还挡着人"。
+func TestBuildIncidentPlan_Runaway(t *testing.T) {
+	snap := &gateway.InspectSnapshot{
+		CollectedAt: planAt, KillScope: gateway.KillScopeRunaway,
+		LockNodes: []gateway.InspectLockNode{
+			{ID: "4711", User: "app", Client: "10.0.0.5", QuerySec: 300, TrxSec: 300, State: "query"},
+			{ID: "12", User: "", QuerySec: 900, System: true},
+		},
+	}
+	conn := &model.Connection{Engine: "MongoDB"}
+	p := buildIncidentPlan(conn, snap, aiWith(InspectAdvice{Priority: "high", Action: "kill_session", Target: "opid 4711"}), 5*time.Minute)
+	if p.Level != RiskL2 || p.Statement != "db.killOp(4711)" || p.Guards[0].Key != "runaway" || !p.Guards[0].OK || p.Blocked != 0 {
+		t.Fatalf("失控操作止血: %+v", p)
+	}
+	for _, tgt := range []string{"12", "999"} {
+		if p := buildIncidentPlan(conn, snap, aiWith(InspectAdvice{Priority: "high", Action: "kill_session", Target: tgt}), time.Minute); p.Level != RiskL4 {
+			t.Errorf("目标 %s 应降为 L4: %+v", tgt, p)
+		}
+	}
+	if p := buildIncidentPlan(conn, snap, &InspectAIView{Ran: false}, time.Minute); p.Level != RiskL1 {
+		t.Errorf("AI 没参与只给观察: %+v", p)
+	}
+	redis := buildIncidentPlan(&model.Connection{Engine: "Redis"}, snap, aiWith(InspectAdvice{Priority: "high", Action: "kill_session", Target: "4711"}), time.Minute)
+	if redis.Statement != "CLIENT KILL ID 4711" || redis.Level != RiskL2 {
+		t.Errorf("Redis 止血语句: %+v", redis)
+	}
+	g := checkPrint(p.Print, &gateway.SessionPrint{Exists: true, User: "app", Client: "10.0.0.5", TrxSec: 300, TakenAt: planAt, Runaway: true})
+	if !g.OK {
+		t.Errorf("失控操作还在跑就该通过指纹核对: %+v", g)
+	}
+}
