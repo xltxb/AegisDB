@@ -440,6 +440,8 @@ var catalog = []Entry{
 	{"发起人撤回了导出申请", false},
 	{"取列失败: %s", true},
 	{"取执行计划失败(样本语句可能被截断):%w", true},
+	{"取执行计划失败(需要 V$ 视图的查询权限):%w", true},
+	{"取执行计划失败(需要 VIEW SERVER STATE 与 SHOWPLAN 权限):%w", true},
 	{"取执行计划失败:%w", true},
 	{"变更内容中没有 DML/DDL 语句,无法确定变更类型", true},
 	{"变更内容损坏: %s", true},

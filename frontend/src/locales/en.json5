@@ -2419,6 +2419,10 @@
     mcbf4e1d3: 'Failed to fetch columns: {0}',
     // 取执行计划失败(样本语句可能被截断):%w
     mc122e587: 'Failed to get the execution plan (the sample statement may be truncated): {0}',
+    // 取执行计划失败(需要 V$ 视图的查询权限):%w
+    m7ccf4adc: 'Failed to fetch the execution plan (needs query access to the V{\'$\'} views): {0}',
+    // 取执行计划失败(需要 VIEW SERVER STATE 与 SHOWPLAN 权限):%w
+    m2593022a: 'Failed to fetch the execution plan (needs VIEW SERVER STATE and SHOWPLAN permissions): {0}',
     // 取执行计划失败:%w
     m34eb37c8: 'Failed to get the execution plan: {0}',
     // 变更内容中没有 DML/DDL 语句,无法确定变更类型
