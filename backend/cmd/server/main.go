@@ -226,6 +226,9 @@ func main() {
 	// Background: 聊天审批机器人的长连接与卡片扫描。默认都关着;关着时只是每 5 秒看一眼设置。
 	go svc.RunChat(context.Background())
 
+	// Background: 跨副本实时推送(#276):诊断单 / 告警的变化经存储库(PG 用 pg_notify,MySQL 用事件表)转给别的副本。
+	go svc.RunEventRelay(context.Background())
+
 	tls := cfg.Server.TLSCert != "" && cfg.Server.TLSKey != ""
 	slog.Info("AegisDB listening", "version", version, "addr", cfg.Server.Addr, "env", cfg.Env, "driver", cfg.Database.Driver, "tls", tls)
 	if cfg.Env == "prod" && !tls {
