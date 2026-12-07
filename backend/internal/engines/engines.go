@@ -250,18 +250,18 @@ func (e Engine) Drivable() bool {
 
 // catalogue lists every known engine, offered ones in dropdown order first.
 var catalogue = []Engine{
-	{ID: MySQL, Label: "MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
-	{ID: PolarDB, Label: "PolarDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
-	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSC},
+	{ID: MySQL, Label: "MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
+	{ID: PolarDB, Label: "PolarDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
+	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
 	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlFeatures},
-	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlFeatures},
+	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlInspect},
 	{ID: OceanBase, Label: "OceanBase", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 2881, Features: sqlFeatures},
 	// StarRocks:审核用通用方言 —— MySQL 方言的建议(ENGINE=InnoDB、utf8mb4)在它上面是错的。
 	// 没有事务,只读执行靠"实例上没有自定义函数"保证(gateway/olap_udf.go,ADR 0030)。
 	{ID: StarRocks, Label: "StarRocks", Family: FamilyMySQL, Review: ReviewGeneric, DefaultPort: 9030, Features: sqlFeatures},
 	// Doris 与 StarRocks 同理(ADR 0031)。
 	{ID: Doris, Label: "Apache Doris", Family: FamilyMySQL, Review: ReviewGeneric, DefaultPort: 9030, Features: sqlFeatures},
-	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
+	{ID: Postgres, Label: "PostgreSQL", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlInspect},
 	{ID: CockroachDB, Label: "CockroachDB", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 26257, Features: sqlFeatures},
 	// Redshift:只读执行靠"库里没有库外副作用的函数"(gateway/redshift.go,ADR 0033)。
 	{ID: Redshift, Label: "Amazon Redshift", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5439, Features: sqlFeatures},
@@ -323,7 +323,7 @@ var catalogue = []Engine{
 		{Key: "replicaSet", Store: StoreOption, Kind: KindText},
 	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
-	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
+	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlInspect},
 	{ID: DynamoDB, Label: "DynamoDB", Features: runnerFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
 		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},

@@ -145,6 +145,7 @@ components:
         warningCount: { type: integer }
         infoCount: { type: integer }
         sizeBytes: { type: integer, format: int64 }
+        source: { type: string, enum: [gateway, api], description: "gateway 网关自巡 / api 外部系统推送" }
         updatedAt: { type: string, format: date-time }
         topFinding: { type: string, description: 只在最新列表里有:最严重那条问题的标题 }
         findings:
@@ -2919,9 +2920,92 @@ paths:
                         instance: { type: string }
                         env: { type: string }
                         engine: { type: string }
+                        inspectable: { type: boolean, description: '网关能巡检这台实例(引擎有采集器且配了凭据)' }
                         report:
                           nullable: true
                           allOf: [{ $ref: '#/components/schemas/InspectionReport' }]
+                  schedule:
+                    type: object
+                    description: 网关定期巡检的设置(inspect.enabled / inspect.dailyAt)与 AI 诊断是否开启
+                    properties:
+                      enabled: { type: boolean }
+                      dailyAt: { type: string, example: '03:00' }
+                      ai: { type: boolean }
+  /inspection-reports/run:
+    post:
+      tags: [inspection]
+      summary: '[inspection] 立即巡检一台实例(网关采集),出今天的报告'
+      description: |
+        网关用实例上配置的凭据只读采集系统视图(连接、会话、锁、缓存、复制、表与语句统计),按规则打分;
+        开了 `ai.inspectAssist` 时再请 AI 写诊断。报告与外部系统推来的同表存放(`source: gateway`),同实例同日覆盖。
+        只支持能力矩阵里有 `inspect` 的引擎(MySQL、PolarDB、Aurora MySQL、MariaDB、PostgreSQL、PolarDB-PG),
+        其余返回 42700;巡检报告保存路径未配置返回 42602。每次调用记一条审计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instanceId]
+              properties:
+                instanceId: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InspectionReport' }
+  /inspection-reports/diagnose:
+    post:
+      tags: [inspection]
+      summary: '[inspection] 智能诊断:现采快照,规则 + AI 根因分析'
+      description: |
+        与立即巡检同样采集一份快照,但结果只返回、不存报告。`question` 是使用者描述的现象(可空,最多 1000 字),
+        AI 围绕它分析根因并给出处理建议;建议里的 SQL 只供参考,网关不执行。AI 未开启或失败时照样返回规则结论,
+        `ai.error` 说明原因。发给模型的只有指标、对象名与抹掉字面量的 SQL。每次调用记一条审计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instanceId]
+              properties:
+                instanceId: { type: integer, format: int64 }
+                question: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connectionId: { type: integer, format: int64 }
+                  instance: { type: string }
+                  engine: { type: string }
+                  score: { type: integer }
+                  level: { type: string, enum: [ok, warning, critical] }
+                  findings: { type: array, items: { $ref: '#/components/schemas/InspectionFinding' } }
+                  snapshot: { type: object, description: 采集到的运行快照(SQL 已抹字面量) }
+                  ai:
+                    type: object
+                    properties:
+                      ran: { type: boolean }
+                      model: { type: string }
+                      summary: { type: string }
+                      rootCause: { type: string }
+                      findings: { type: array, items: { $ref: '#/components/schemas/InspectionFinding' } }
+                      recommendations:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            priority: { type: string, enum: [high, medium, low] }
+                            title: { type: string }
+                            detail: { type: string }
+                            sql: { type: string }
+                      error: { type: string }
   /inspection-reports:
     get:
       tags: [inspection]

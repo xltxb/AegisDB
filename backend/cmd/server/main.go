@@ -200,6 +200,8 @@ func main() {
 	// 间隔是运行时设置,所以定时器只是定期醒来、自己比对是否到点(见 runEvery)。
 	go runEvery(time.Minute, svc.ConnCheckEnabled, svc.ConnCheckInterval, svc.SweepConnChecks)
 	go runEvery(time.Hour, svc.MetaSyncEnabled, svc.MetaSyncInterval, svc.SweepMetadata)
+	// 定期巡检(.scratch/db-inspect):同上两条规矩 —— 默认关着、启动时不补跑。按每天的时刻跑,不按间隔。
+	go svc.RunInspectSchedule(context.Background())
 
 	// Background: resume release pipelines whose approval has been decided.
 	//

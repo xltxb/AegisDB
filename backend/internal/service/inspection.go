@@ -24,6 +24,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
 
@@ -238,6 +239,8 @@ type InspectionReportView struct {
 	SizeBytes     int64                     `json:"sizeBytes"`
 	UpdatedAt     time.Time                 `json:"updatedAt"`
 	Findings      []model.InspectionFinding `json:"findings,omitempty"`
+	// Source:gateway 网关自巡 / api 外部系统推送(APIClientID 为 0 的是网关自己出的)
+	Source string `json:"source"`
 	// TopFinding 最严重的那条问题的标题:最新列表里带上,总览与实例标记的悬停提示用,不必再取详情。
 	TopFinding string `json:"topFinding,omitempty"`
 }
@@ -247,7 +250,10 @@ func inspectionView(r *model.InspectionReport, withFindings bool) InspectionRepo
 		ID: r.ID, ConnectionID: r.ConnectionID, InstanceName: r.InstanceName, ReportDate: r.ReportDate,
 		InspectedAt: r.InspectedAt, Score: r.Score, Level: r.Level,
 		CriticalCount: r.CriticalCount, WarningCount: r.WarningCount, InfoCount: r.InfoCount,
-		SizeBytes: r.SizeBytes, UpdatedAt: r.UpdatedAt,
+		SizeBytes: r.SizeBytes, UpdatedAt: r.UpdatedAt, Source: InspectionSourceAPI,
+	}
+	if r.APIClientID == 0 {
+		v.Source = InspectionSourceGateway
 	}
 	if withFindings {
 		_ = json.Unmarshal([]byte(r.Findings), &v.Findings)
@@ -258,6 +264,12 @@ func inspectionView(r *model.InspectionReport, withFindings bool) InspectionRepo
 	return v
 }
 
+// InspectionReportView.Source
+const (
+	InspectionSourceGateway = "gateway"
+	InspectionSourceAPI     = "api"
+)
+
 // InspectionLatestRow 是实例列表的一行:实例本身 + 它最近一份报告(没有就是 nil)。
 type InspectionLatestRow struct {
 	ConnectionID int64                 `json:"connectionId"`
@@ -265,6 +277,8 @@ type InspectionLatestRow struct {
 	Env          string                `json:"env"`
 	Engine       string                `json:"engine"`
 	Report       *InspectionReportView `json:"report"`
+	// Inspectable:网关能巡检这台实例(引擎有采集器、配了凭据)—— 界面据此亮"立即巡检""智能诊断"
+	Inspectable bool `json:"inspectable"`
 }
 
 // LatestInspectionReports:每个实例一行(没有任何报告的实例也在,Report 为 nil),外加服务器的
@@ -284,7 +298,8 @@ func (s *Services) LatestInspectionReports() ([]InspectionLatestRow, string, err
 	}
 	out := make([]InspectionLatestRow, 0, len(conns))
 	for _, c := range conns {
-		row := InspectionLatestRow{ConnectionID: c.ID, Instance: c.Name, Env: c.Env, Engine: c.Engine}
+		row := InspectionLatestRow{ConnectionID: c.ID, Instance: c.Name, Env: c.Env, Engine: c.Engine,
+			Inspectable: gateway.SupportsInspect(&c) && gateway.RealExecSupported(&c)}
 		if r := byConn[c.ID]; r != nil {
 			v := inspectionView(r, false)
 			v.TopFinding = topFinding(r.Findings)

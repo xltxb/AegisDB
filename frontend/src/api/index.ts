@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, ChatBinding, ChatBindCode, ChatStatus,
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, ChatBinding, ChatBindCode, ChatStatus,
 } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
@@ -234,7 +234,12 @@ export const api = {
   myBizApplies: () => http.get<any, Envelope<QueryGrantRequest[]>>('/bizquery/apply/mine').then(ok),
   cancelBizApply: (id: number) => http.post<any, Envelope<any>>(`/bizquery/apply/${id}/cancel`).then(ok),
   // ---- AI 巡检报告(.scratch/inspection-report)----
-  inspectionLatest: () => http.get<any, Envelope<{ today: string; items: InspectionLatestRow[] }>>('/inspection-reports/latest').then(ok),
+  inspectionLatest: () => http.get<any, Envelope<{ today: string; items: InspectionLatestRow[]; schedule?: InspectSchedule }>>('/inspection-reports/latest').then(ok),
+  // 网关巡检与智能诊断(.scratch/db-inspect):都会主动连目标库,诊断还可能等模型一两分钟
+  inspectionRun: (instanceId: number) =>
+    http.post<any, Envelope<InspectionReport>>('/inspection-reports/run', { instanceId }, { timeout: 180_000 }).then(ok),
+  inspectionDiagnose: (instanceId: number, question: string) =>
+    http.post<any, Envelope<DiagnoseResult>>('/inspection-reports/diagnose', { instanceId, question }, { timeout: 240_000 }).then(ok),
   inspectionHistory: (instanceId: number, page = 1, pageSize = 30) =>
     http.get<any, Envelope<{ items: InspectionReport[]; total: number }>>('/inspection-reports', { params: { instanceId, page, pageSize } }).then(ok),
   inspectionReport: (id: number) => http.get<any, Envelope<InspectionReport>>(`/inspection-reports/${id}`).then(ok),

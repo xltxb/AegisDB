@@ -31,6 +31,8 @@ type Services struct {
 	oidc oidcProviderCache
 	// ai:建好的模型提供方与 AI 判定的缓存(ai.go)。零值可用。
 	ai aiState
+	// inspect:定期巡检今天跑过没有(inspect_run.go)
+	inspect inspectState
 	// 聊天渠道与绑定码的频控(chat_binding.go)
 	chatMu         sync.RWMutex
 	chatTransports map[chat.Channel]chat.Transport

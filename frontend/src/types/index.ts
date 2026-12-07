@@ -1334,9 +1334,32 @@ export interface InspectionReport {
   findings?: InspectionFinding[]
   /** 只在最新列表里有:最严重那条问题的标题 */
   topFinding?: string
+  /** gateway 网关自巡 / api 外部系统推送 */
+  source?: 'gateway' | 'api'
 }
 /** 实例列表的一行:实例 + 它最近一份报告(从没收到过就是 null) */
-export interface InspectionLatestRow { connectionId: number; instance: string; env: string; engine: string; report: InspectionReport | null }
+export interface InspectionLatestRow { connectionId: number; instance: string; env: string; engine: string; report: InspectionReport | null; inspectable?: boolean }
+// 网关巡检与智能诊断(.scratch/db-inspect)
+export interface InspectSchedule { enabled: boolean; dailyAt: string; ai: boolean }
+export interface InspectSession { kind: 'query' | 'trx' | 'idle-trx' | 'lock-wait'; id: string; db?: string; state?: string; seconds: number; sql?: string; blockers?: string; rows?: number }
+export interface InspectSnapshot {
+  family: string; version: string; uptimeSec?: number; readOnly?: boolean
+  connections?: number; maxConnections?: number; activeSessions?: number; cacheHitPct?: number; slowQueries?: number
+  xidAge?: number; xidAgeDb?: string
+  sessions: InspectSession[]; blocked: InspectSession[]
+  topSql: { db?: string; sql: string; calls: number; totalSec: number; avgMs: number; rows: number }[]
+  skipped: { probe: string; error: string }[]
+  tookMs: number
+}
+export interface InspectAdvice { priority: 'high' | 'medium' | 'low'; title: string; detail: string; sql?: string }
+export interface InspectAI {
+  ran: boolean; model?: string; summary?: string; rootCause?: string
+  findings?: InspectionFinding[]; recommendations?: InspectAdvice[]; error?: string; errorRef?: RuleRef
+}
+export interface DiagnoseResult {
+  connectionId: number; instance: string; engine: string; score: number; level: 'ok' | 'warning' | 'critical'
+  findings: InspectionFinding[]; snapshot: InspectSnapshot; ai: InspectAI
+}
 
 // 跨环境表结构对比(.scratch/schema-diff)
 export interface SchemaDiffConn { id: number; name: string; env: string; engine: string; family: string; database: string }

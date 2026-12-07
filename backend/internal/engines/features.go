@@ -40,12 +40,15 @@ const (
 	FeatReadOnly Feature = "readOnly"
 	// FeatOSC:大表 DDL 走在线变更(gh-ost)。
 	FeatOSC Feature = "osc"
+	// FeatInspect:网关自己的定期巡检与智能诊断(.scratch/db-inspect):读系统视图采集运行状态。
+	// 各引擎的系统视图差别很大,只给写了采集器的引擎(gateway/inspect.go)。
+	FeatInspect Feature = "inspect"
 )
 
 // AllFeatures 是全部功能,顺序即前端展示的顺序。
 var AllFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport,
-	FeatBizQuery, FeatSchemaDiff, FeatReview, FeatExecWindow, FeatReadOnly, FeatOSC,
+	FeatBizQuery, FeatSchemaDiff, FeatReview, FeatExecWindow, FeatReadOnly, FeatOSC, FeatInspect,
 }
 
 // sqlFeatures 是 database/sql 引擎今天都有的功能(OSC 除外,它只给部分 MySQL 产品)。
@@ -57,6 +60,14 @@ var sqlFeatures = []Feature{
 // withOSC 是 sqlFeatures 加上 OSC:在线变更只用于 MySQL、PolarDB(MySQL 版)与 Aurora MySQL。
 // TiDB、MariaDB 协议相同,但 binlog / 在线 DDL 的语义不同(原 service.oscEngine 的判断)。
 var withOSC = append(append([]Feature(nil), sqlFeatures...), FeatOSC)
+
+// 巡检(FeatInspect)只给写了采集器的引擎:MySQL、PolarDB、Aurora MySQL、MariaDB(information_schema /
+// performance_schema / InnoDB 视图)与 PostgreSQL、PolarDB-PG(pg_stat_*)。TiDB、OceanBase、Doris 等
+// 虽然说 MySQL 协议,系统视图另成一套,采集器认不得。
+var (
+	withOSCInspect = append(append([]Feature(nil), withOSC...), FeatInspect)
+	sqlInspect     = append(append([]Feature(nil), sqlFeatures...), FeatInspect)
+)
 
 // mssqlFeatures:SQL Server(ADR 0034)。暂不声明的:业务查询与执行窗口(都要按 T-SQL 读懂"语句
 // 出没出这个库":三段 / 四段名、链接服务器、OPENQUERY)、结构对比(快照只认 MySQL / PG / Oracle 的

@@ -59,7 +59,8 @@ func (h *Handler) LatestInspectionReports(c *gin.Context) {
 		resp.Fail(c, resp.CodeInternalError, "加载失败")
 		return
 	}
-	resp.OK(c, gin.H{"today": today, "items": rows})
+	// 界面据此显示定时巡检的状态,以及要不要提示"AI 诊断未开启"
+	resp.OK(c, gin.H{"today": today, "items": rows, "schedule": h.Svc.InspectScheduleInfo()})
 }
 
 // ListInspectionReports godoc
@@ -138,4 +139,57 @@ func (h *Handler) InspectionReportHTML(c *gin.Context) {
 	c.Header("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Data(http.StatusOK, "text/plain; charset=utf-8", html)
+}
+
+// ---- 网关巡检与智能诊断(.scratch/db-inspect) ----
+
+// RunInspection godoc
+// @Summary 立即巡检一台实例(网关采集),出今天的报告
+// @Router  /inspection-reports/run [post]
+func (h *Handler) RunInspection(c *gin.Context) {
+	var req struct {
+		InstanceID int64 `json:"instanceId"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.InstanceID <= 0 {
+		resp.Fail(c, resp.CodeBadRequest, "instanceId 必填")
+		return
+	}
+	v, err := h.Svc.InspectNow(c.Request.Context(), middleware.CurrentUser(c), req.InstanceID)
+	if err != nil {
+		inspectFail(c, err)
+		return
+	}
+	resp.OK(c, v)
+}
+
+// DiagnoseInstance godoc
+// @Summary 智能诊断:现采快照 + 规则 + AI 根因分析(不入报告表)
+// @Router  /inspection-reports/diagnose [post]
+func (h *Handler) DiagnoseInstance(c *gin.Context) {
+	var req struct {
+		InstanceID int64  `json:"instanceId"`
+		Question   string `json:"question"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.InstanceID <= 0 {
+		resp.Fail(c, resp.CodeBadRequest, "instanceId 必填")
+		return
+	}
+	res, err := h.Svc.Diagnose(c.Request.Context(), middleware.CurrentUser(c), req.InstanceID, req.Question)
+	if err != nil {
+		inspectFail(c, err)
+		return
+	}
+	resp.OK(c, res)
+}
+
+func inspectFail(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrNotFound):
+		resp.FailErr(c, resp.CodeNotFound, err)
+	case errors.Is(err, service.ErrInspectionPathUnset):
+		resp.FailErr(c, resp.CodeInspectionPathUnset, err)
+	default:
+		// 引擎不支持(FeatureError 自带 CodeEngineUnsupported)、连不上、没配凭据
+		resp.FailErr(c, resp.CodeBadRequest, err)
+	}
 }
