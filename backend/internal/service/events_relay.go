@@ -156,7 +156,7 @@ func (s *Services) pgListen(ctx context.Context, sqlDB *sql.DB, origin string) e
 	err = conn.Raw(func(dc any) error {
 		sc, ok := dc.(*stdlib.Conn)
 		if !ok {
-			return fmt.Errorf("%w: 不是 pgx 连接 (%T)", driver.ErrBadConn, dc)
+			return fmt.Errorf("%w: not a pgx connection (%T)", driver.ErrBadConn, dc) // 内部错误,不给用户看
 		}
 		pc := sc.Conn()
 		if _, err := pc.Exec(ctx, "LISTEN "+liveChannel); err != nil {

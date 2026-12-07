@@ -802,6 +802,8 @@
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     mongoHighRisk: 'MongoDB high-risk operation {op} (server-side JavaScript, dropping a whole database, an unrecognised or administrative database command) · needs approval',
+    cosmosHighRisk: 'Cosmos DB high-risk operation {op} (deleting a container, changing throughput (it is billed), an unrecognised operation) · needs approval',
+    cosmosCrossPartition: 'Strict mode · Cosmos DB cross-partition query (no filter on the partition key; fans out to every partition and is billed in RU)',
     cassandraHighRisk: 'Cassandra high-risk operation {op} (dropping or altering a keyspace, UDFs and triggers that load code on the server, cqlsh commands that read or write client files or switch identity, an unrecognised command) · needs approval',
     cassandraFullScan: 'Strict mode · Cassandra full table scan (no filter on the partition key, or ALLOW FILTERING; slows the cluster down)',
     dynamoHighRisk: 'DynamoDB high-risk operation {op} (deleting a table, restoring, importing or exporting a whole table, changing backups and global tables, streaming data out to Kinesis, changing resource policies, an unrecognised command) · needs approval',
@@ -1497,6 +1499,7 @@
   ef_location: 'Location (optional)', ef_maxBilledGiB: 'Max GiB scanned per query (maxBilledGiB, default 100)',
   ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP path', ef_credentials: 'Service account key (JSON)',
   ef_consistency: 'Consistency level (consistency, default LOCAL_QUORUM)', ef_localDC: 'Local data center (localDC)',
+  ef_accountKey: 'Account key',
   ef_authSource: 'Auth database (authSource)', ef_tls: 'TLS (true / false)', ef_replicaSet: 'Replica set (replicaSet)',
   ef_secretAccessKey: 'Secret Access Key', ef_token: 'Access token',
   connSecretKeep: 'Leave blank to keep (re-enter if the address or engine changes)',
@@ -1666,6 +1669,10 @@
     m6b7069aa: 'The gateway account of {0} is disabled; cannot grant access',
     // %s 第 %d 行第 %d 列 %s
     mfc648c5d: '{0} line {1} column {2} {3}',
+    // %s 要写 container(容器名)
+    mde72a73f: '{0} needs container (the container name)',
+    // %s 要写 item(条目的 JSON 对象)
+    mff335cd4: '{0} needs item (the item as a JSON object)',
     // %s 超出范围(%d ~ %d):%d
     m239545e0: '{0} is out of range ({1} ~ {2}): {3}',
     // %s 过长
@@ -1794,6 +1801,20 @@
     m0cbb7221: 'Invalid Cassandra data center name: {0}',
     // ClickHouse 一次只能执行一条语句
     m3ce84890: 'ClickHouse runs one statement at a time',
+    // Cosmos DB 地址写法不对:%s
+    me66d7de7: 'Invalid Cosmos DB address: {0}',
+    // Cosmos DB 的 tls 只能填 true 或 false
+    m3907998f: 'The Cosmos DB tls option must be true or false',
+    // Cosmos DB 的命令写 SELECT 查询,或「操作名 + JSON 参数」,例如 ReadItem {"container": "orders", "id": "1", "partitionKey": "u1"}
+    mf7b179a5: 'A Cosmos DB command is a SELECT query, or "operation name + JSON parameters", e.g. ReadItem {\'{\'}"container": "orders", "id": "1", "partitionKey": "u1"{\'}\'}',
+    // Cosmos DB 的数据库名写法不对:%s
+    m42ece264: 'Invalid Cosmos DB database name: {0}',
+    // Cosmos DB 的查询只能是 SELECT
+    med42311c: 'A Cosmos DB query can only be SELECT',
+    // Cosmos DB 的账号密钥写法不对
+    mc3f44f7e: 'Invalid Cosmos DB account key',
+    // CreateContainer 要写 partitionKey(分区键路径,如 "/userId";层级分区键写数组)
+    m82fb2a41: 'CreateContainer needs partitionKey (the partition key path, e.g. "/userId"; an array for hierarchical keys)',
     // DISTINCT ON 不支持下推,应改写为窗口函数或聚合
     ma8172170: 'DISTINCT ON cannot be pushed down; rewrite it with a window function or aggregation',
     // DROP %s %s 属于不可逆变更,需通过备份/回滚点流程执行
@@ -1878,6 +1899,8 @@
     m11e790b5: 'Use VARCHAR2 instead of VARCHAR in Oracle (VARCHAR semantics may change in future)',
     // Oracle 未指定目标库:请在「数据库名」填写服务名 service name(或用 sid/你的SID 指定 SID)
     m1d162f25: 'No Oracle target database: enter the service name in "Database name" (or use sid/YOUR_SID to specify a SID)',
+    // PatchItem 要写 operations(补丁操作的数组)
+    m606c7cfa: 'PatchItem needs operations (an array of patch operations)',
     // RENAME TABLE %s 会立即改变线上对象名,需与应用发布同步
     me047845b: 'RENAME TABLE {0} changes the live object name immediately; coordinate it with the application release',
     // RETURNING 不支持下推,会退化为单点执行
@@ -1984,6 +2007,8 @@
     m2ea06133: 'date cannot be later than tomorrow: {0}',
     // date 须为 YYYY-MM-DD,实际 %q
     m97b25f08: 'date must be YYYY-MM-DD; got {0}',
+    // defaultTtl 要是整数(秒,-1 表示不过期)
+    mab465206: 'defaultTtl must be an integer (seconds; -1 means never expire)',
     // dialect 取值无效: %q,可选值: %s
     meb4f5a38: 'Invalid dialect: {0}; allowed values: {1}',
     // email 不是有效的邮箱
@@ -2020,6 +2045,10 @@
     m67d233d5: 'httpPath is not the HTTP path of a SQL warehouse or cluster (like /sql/1.0/warehouses/…)',
     // id 不合法
     mdadb4c33: 'Invalid id',
+    // incr 的 value 要是整数
+    ma68fe64a: 'The value of incr must be an integer',
+    // indexingPolicy 写法不对
+    mff564121: 'Invalid indexingPolicy',
     // instance 不能用作目录名:%q
     m06e3d97a: 'instance cannot be used as a directory name: {0}',
     // instance 必填
@@ -2034,6 +2063,10 @@
     m9b20d40b: 'maxBilledGiB must be an integer from 1 to 9999999',
     // maxRows 不能超过全局上限 %d(0 或不填表示用默认值 %d)
     mc3457c12: 'maxRows cannot exceed the global limit {0} (0 or empty means the default {1})',
+    // partitionKey 只能是字符串、数字、布尔、null,或它们的数组
+    m141a4e1a: 'partitionKey must be a string, number, boolean, null, or an array of them',
+    // partitionKey 的数字写法不对
+    m34ebea2f: 'Invalid number in partitionKey',
     // project 不是 Google Cloud 项目 ID 的写法:%q
     m3fce159c: 'project is not a Google Cloud project ID: {0}',
     // releaseId 必填
@@ -2246,6 +2279,8 @@
     mf2ee5d8f: 'The partitioned table has no ttl; make sure partitions are dropped in time some other way, or old partitions will pile up forever',
     // 分区键有 %d 个字段,规范要求只能一个
     m358b0016: 'The partition key has {0} columns; the standard allows only one',
+    // 分区键路径要以 / 开头:%s
+    meb1f62a2: 'A partition key path must start with /: {0}',
     // 分块键 %s 的值 %q 无法解析: %w
     m03b0f3ec: 'Value {1} of chunk key {0} cannot be parsed: {2}',
     // 分块键的值类型 %T 无法写进检查点
@@ -2578,6 +2613,8 @@
     m6ff7d024: 'Approver role "{0}" ({1}) contains only service accounts or disabled accounts, which cannot sign in to the console to approve. Add active human members, or use another approver role',
     // 审批超时未处理
     m81da8912: 'Approval overdue',
+    // 容器名写法不对:%s
+    me1350248: 'Invalid container name: {0}',
     // 密码至少 %d 位
     m08cbac36: 'The password must be at least {0} characters',
     // 密码过于常见,请换一个
@@ -2818,6 +2855,8 @@
     mc3c1bae2: 'Submit failed: {0}',
     // 操作失败
     m09e424b5: 'Operation failed',
+    // 操作的参数要是一个 JSON 对象
+    m544953c9: 'Operation parameters must be a JSON object',
     // 改名: %w
     me40e4117: 'Rename: {0}',
     // 敏感字段导出未获批准: %s
@@ -2976,6 +3015,8 @@
     mffa84872: 'Your source IP is not on the allowlist',
     // 来源 IP 不在该凭据的白名单内
     m6c800abc: 'Your source IP is not on this credential\'s allowlist',
+    // 查询要写 FROM 容器名,例如 SELECT * FROM orders o WHERE o.id = '1'
+    m69ec4e71: 'A query must name the container after FROM, e.g. SELECT * FROM orders o WHERE o.id = \'1\'',
     // 标记失败
     m89050143: 'Failed to mark',
     // 标识符 %s 是保留字,使用时必须加引号,建议改名
@@ -3192,6 +3233,8 @@
     m01df1bcc: 'Missing type / name parameter',
     // 缺少必填项:%s
     mf9bdbe4a: 'Missing required field: {0}',
+    // 网关不执行 Cosmos DB 操作 %s(不在支持的清单里)
+    m536d80f9: 'The gateway does not run Cosmos DB operation {0} (it is not on the supported list)',
     // 网关不执行 DynamoDB API %s(不在支持的清单里)
     mc9e7c77e: 'The gateway does not run DynamoDB API {0} (it is not on the supported list)',
     // 网关不执行 PUT / GET / REMOVE:它们会在网关主机上读写文件
@@ -3282,6 +3325,10 @@
     m71d187ae: 'The row image has {0} columns but the table has {1}: the table structure changed during the migration',
     // 行镜像里有无法原样重放的值(%T)
     m29d1aa94: 'The row image contains a value that cannot be replayed as is ({0})',
+    // 补丁操作只能是 set、add、replace、remove、incr
+    m9f5aac5d: 'A patch operation must be one of set, add, replace, remove, incr',
+    // 补丁操作的 path 要以 / 开头
+    ma120af29: 'The path of a patch operation must start with /',
     // 表 %s 上没有索引 %s
     mc34aef0a: 'Table {0} has no index {1}',
     // 表 %s 未定义主键
@@ -3304,6 +3351,10 @@
     md40d52cc: 'The table or column name contains characters that cannot be safely quoted; data probing skipped',
     // 表名规则的正则无效: %s
     m20af8a86: 'The table name rule\'s regular expression is invalid: {0}',
+    // 要写 partitionKey(分区键的值)
+    mc39bfcd0: 'partitionKey (the partition key value) is required',
+    // 要写 throughput(手动,RU/s)或 autoscaleMax(自动伸缩的上限)
+    m4b54586c: 'Set throughput (manual, RU/s) or autoscaleMax (the autoscale ceiling)',
     // 规则不存在
     m3b1ed1cc: 'Rule not found',
     // 规则参数不是合法 JSON
