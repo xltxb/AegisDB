@@ -407,3 +407,48 @@ END pk;`,
 		}
 	}
 }
+
+// 带副作用的内置函数与引擎专属的高危操作(#287):名字都落在窗口库里,也不算"只碰这个库" —— 它们越出的
+// 正是这个库,窗口不替它们免审批。同一引擎里普通的库内读写照旧算。
+func TestStaysInDatabase_EffectfulAndEngineHighRisk(t *testing.T) {
+	out := []struct{ engine, stmt string }{
+		{"MySQL 8.0", "INSERT INTO app.t SELECT LOAD_FILE('/etc/hosts')"},
+		{"MariaDB 10.11", "UPDATE app.t SET v = LOAD_FILE('/etc/hosts') WHERE id = 1"},
+		{"PostgreSQL 16", "SELECT pg_read_file('/etc/hosts')"},
+		{"Oracle 19c", "SELECT UTL_HTTP.REQUEST('http://x') FROM dual"},
+		{"SQL Server 2022", "EXEC xp_cmdshell 'dir'"},
+		{"ClickHouse", "SELECT * FROM url('http://x/a.csv', CSV)"},
+		{"Snowflake", "COPY INTO @ext_stage FROM t"},
+		{"MongoDB", `db.t.find({$where: "1"})`},
+		{"Redis", `EVAL "return 1" 0`},
+		{"Redis", `CONFIG SET dir /tmp`},
+		{"Elasticsearch", `POST /_reindex {"source": {"remote": {"host": "http://x"}, "index": "a"}, "dest": {"index": "b"}}`},
+		{"DynamoDB", `ExportTableToPointInTime {"TableArn": "x", "S3Bucket": "b"}`},
+		{"Cassandra", `CREATE FUNCTION f(x int) RETURNS NULL ON NULL INPUT RETURNS int LANGUAGE java AS $$ return x; $$`},
+		{"Azure Cosmos DB", `ReplaceThroughput {"container": "t", "throughput": 100000}`},
+	}
+	for _, c := range out {
+		if StaysInDatabase(c.engine, "app", []string{c.stmt}) {
+			t.Errorf("%s: %s 不应算只碰窗口库", c.engine, c.stmt)
+		}
+	}
+	in := []struct{ engine, stmt string }{
+		{"MySQL 8.0", "UPDATE app.t SET a = 1 WHERE id = 2"},
+		{"PostgreSQL 16", "UPDATE t SET a = 1 WHERE id = 2"},
+		{"MongoDB", `db.t.deleteMany({a: 1})`},
+		{"Redis", `DEL k`},
+		{"Elasticsearch", `POST /t/_delete_by_query {"query": {"term": {"a": 1}}}`},
+		{"DynamoDB", `DELETE FROM t WHERE pk = 'a'`},
+		{"Cassandra", `DELETE FROM t WHERE k = 1`},
+		{"Azure Cosmos DB", `DeleteItem {"container": "t", "id": "1", "partitionKey": "a"}`},
+	}
+	for _, c := range in {
+		if !StaysInDatabase(c.engine, "app", []string{c.stmt}) {
+			t.Errorf("%s: %s 应算只碰窗口库", c.engine, c.stmt)
+		}
+	}
+	// 一批里只要有一条越出,整批都不放宽
+	if StaysInDatabase("MySQL 8.0", "app", []string{"UPDATE app.t SET a = 1 WHERE id = 2", "SELECT LOAD_FILE('/etc/hosts')"}) {
+		t.Error("整批")
+	}
+}

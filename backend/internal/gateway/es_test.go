@@ -5,7 +5,8 @@ package gateway
 // AEGISDB_TEST_ES=host:port/用户/口令。测试会删掉并重建以 aegis_ 开头的几个索引:
 //
 //	docker run -d --name es -p 9200:9200 -e discovery.type=single-node -e ELASTIC_PASSWORD=espw123 \
-//	  -e xpack.security.http.ssl.enabled=false -e ES_JAVA_OPTS="-Xms512m -Xmx512m" elasticsearch:8.15.3
+//	  -e xpack.security.http.ssl.enabled=false -e cluster.routing.allocation.disk.threshold_enabled=false \
+//	  -e ES_JAVA_OPTS="-Xms512m -Xmx512m" elasticsearch:8.15.3   # 关掉磁盘水位:磁盘用量过 90% 时它不分配新分片
 //	AEGISDB_TEST_ES=127.0.0.1:9200/elastic/espw123
 
 import (
