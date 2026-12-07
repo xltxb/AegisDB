@@ -60,9 +60,15 @@ func engineShapes() []engineShape {
 			option: "replicaSet", locates: "host",
 		},
 		{
+			// 没有库字段;账号可以不填(没开安全的集群)
+			engine:  "Elasticsearch",
+			body:    map[string]any{"host": "es.example.com", "username": "elastic", "password": "es-pw-1", "options": map[string]string{"tls": "true"}},
+			locates: "host", // tls 也决定去向
+		},
+		{
 			// 库是库号;账号可以不填(Redis 6 以前只有口令)
-			engine: "Redis",
-			body:   map[string]any{"host": "redis.example.com", "password": "redis-pw-1", "database": "3", "options": map[string]string{"tls": "true"}},
+			engine:  "Redis",
+			body:    map[string]any{"host": "redis.example.com", "password": "redis-pw-1", "database": "3", "options": map[string]string{"tls": "true"}},
 			locates: "host", // tls 也决定去向,没有"不决定去向的参数"可改
 		},
 	}
@@ -114,6 +120,9 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			}
 
 			c := app.storedConn(got.ID)
+			if sh.engine == "Elasticsearch" {
+				eq(t, c.Port, 9200, "Elasticsearch 的默认端口")
+			}
 			if sh.engine == "Redis" {
 				eq(t, c.Port, 6379, "Redis 的默认端口")
 				eq(t, c.Database, "3", "库号")
@@ -268,6 +277,10 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"MongoDB 缺地址", map[string]any{"engine": "MongoDB", "database": "aegis"}},
+		{"Elasticsearch 缺地址", map[string]any{"engine": "Elasticsearch"}},
+		{"Elasticsearch 填了库", map[string]any{"engine": "Elasticsearch", "host": "es.example.com", "database": "orders"}},
+		{"Elasticsearch tls 不是真假", map[string]any{"engine": "Elasticsearch", "host": "es.example.com", "options": map[string]string{"tls": "maybe"}}},
+		{"Elasticsearch 地址带协议", map[string]any{"engine": "Elasticsearch", "host": "https://es.example.com"}},
 		{"Redis 缺地址", map[string]any{"engine": "Redis", "database": "0"}},
 		{"Redis 库号不是数字", map[string]any{"engine": "Redis", "host": "r.example.com", "database": "users"}},
 		{"Redis 库号是负数", map[string]any{"engine": "Redis", "host": "r.example.com", "database": "-1"}},

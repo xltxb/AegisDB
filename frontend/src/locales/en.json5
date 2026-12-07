@@ -801,6 +801,7 @@
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     mongoHighRisk: 'MongoDB high-risk operation {op} (server-side JavaScript, dropping a whole database, an unrecognised or administrative database command) · needs approval',
+    esHighRisk: 'Elasticsearch high-risk operation {op} (running a script on the server, deleting several indices, changing cluster / node / snapshot / license / security configuration, pulling data from a remote cluster, cancelling other tasks, an unrecognised endpoint) · needs approval',
     redisHighRisk: 'Redis high-risk operation {op} (flushing a database, walking every key, running a script on the server, changing server configuration / persistence / replication / cluster, loading modules, debugging, changing ACLs, an unrecognised command) · needs approval',
     databricksHighRisk: 'Databricks high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading or writing storage outside it, managing credentials and external connections, sharing data with other accounts, writing functions in other languages) · needs approval',
     bigqueryHighRisk: 'BigQuery high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading storage outside it, connecting a remote function or model, buying capacity, changing project settings) · needs approval',
@@ -1775,6 +1776,12 @@
     m576c5969: 'Databricks connection parameters are incomplete',
     // EXPLAIN 后面要跟一条语句
     md0345132: 'EXPLAIN must be followed by a statement',
+    // Elasticsearch 命令的写法是「方法 路径 [JSON 请求体]」,例如 GET /orders/_search
+    md2ca59af: 'An Elasticsearch command is written as "METHOD path [JSON body]", e.g. GET /orders/_search',
+    // Elasticsearch 地址写法不对:%s
+    ma007ecbb: 'Invalid Elasticsearch address: {0}',
+    // Elasticsearch 的 tls 只能填 true 或 false
+    mc1c06e26: 'The Elasticsearch tls option must be true or false',
     // GRANT ALL 授权范围过大,应按最小权限逐项授予
     m2856344b: 'GRANT ALL is too broad; grant privileges individually following least privilege',
     // Hive 一次只能执行一条语句
@@ -2379,6 +2386,8 @@
     m19f376f6: 'Command refused: forbidden by the capability matrix',
     // 命令被拦截,需审批
     m519f19f9: 'Command intercepted; approval required',
+    // 回复超过 %d MB,请缩小查询范围
+    mfa5a2a06: 'The response is larger than {0} MB; narrow the query',
     // 回调地址
     mbce6707c: 'Callback URL',
     // 回调地址必须以 %s 结尾
@@ -2539,6 +2548,8 @@
     mbd300437: 'The object\'s definition is not visible (encrypted, or no VIEW DEFINITION permission)',
     // 对象类型 %q 不可编译(只有包 / 过程 / 函数 / 触发器 / 类型有编译单元)
     m3adbacf1: 'Object type {0} cannot be compiled (only packages / procedures / functions / triggers / types have compile units)',
+    // 对象里的键重复了:%s
+    m11cdaddf: 'Duplicate key in an object: {0}',
     // 导出仅允许单条只读查询语句
     m5c963526: 'Export only allows a single read-only query',
     // 导出任务 %d 不在待审批状态,未放行
@@ -3371,10 +3382,14 @@
     m0c63e7d3: 'Provide the confirmer account (confirmer, the gateway account email)',
     // 请提供脚本内容或已上传脚本的 uploadId
     m91802565: 'Provide script content or the uploadId of an uploaded script',
+    // 请求体不是合法的 JSON:%s
+    m2571be6e: 'The request body is not valid JSON: {0}',
     // 请求体过大
     mff21835f: 'Request body too large',
     // 请求体过大:脚本超过 15MB 上限
     m59a0e624: 'Request body too large: the script exceeds the 15 MB limit',
+    // 请求体里只能有一份 JSON
+    md7104402: 'The request body can hold only one JSON document',
     // 请输入 MFA 验证码
     m9c27b238: 'Please enter the MFA code',
     // 请输入当前登录密码
@@ -3455,6 +3470,12 @@
     m1f4ccf69: 'Timeout limit (seconds)',
     // 超过时限未审批，已自动作废：%s
     m6ab8e903: 'Not approved in time; voided automatically: {0}',
+    // 路径上的参数写法不对:%s
+    me5fa31f7: 'Invalid query string on the path: {0}',
+    // 路径不能带地址:%s
+    m3848acf5: 'The path cannot include a host: {0}',
+    // 路径写法不对:%s
+    m30fdb223: 'Invalid path: {0}',
     // 迁移期间表 %s.%s 的结构被改动(binlog 位点 %s),为避免按错位的列重放,迁移中止
     m297f7f2a: 'The structure of table {0}.{1} changed during the migration (binlog position {2}); the migration was aborted to avoid replaying into misaligned columns',
     // 迁移目标不能是被删除的环境本身
@@ -3523,6 +3544,8 @@
     m08d21309: 'Connection not found',
     // 连接不存在或执行失败
     m3bcbe677: 'Connection not found or execution failed',
+    // 连接地址不要带协议:%s(走 TLS 的引擎在参数里填 tls)
+    mce0a53cb: 'Do not include a scheme in the address: {0} (for TLS, set the tls option on engines that have one)',
     // 连接地址或引擎改了,请重新输入 %s(已保存的凭据不会发往新地址)
     m76eed6bb: 'The connection address or engine changed; please re-enter {0} (saved credentials are never sent to a new address)',
     // 连接地址改了,请重新输入口令(已保存的口令不会发往新地址)

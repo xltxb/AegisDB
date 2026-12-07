@@ -49,6 +49,8 @@ const (
 	FamilyDatabricks Family = "databricks"
 	// Redis 的 RESP 协议(go-redis v9,Runner,ADR 0043)。命令按 redis-cli 的写法,由网关解析与判定。
 	FamilyRedis Family = "redis"
+	// Elasticsearch 的 REST 接口(go-elasticsearch v8,Runner,ADR 0044)。命令按 Kibana Dev Tools 的写法。
+	FamilyElasticsearch Family = "elasticsearch"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -100,6 +102,8 @@ const (
 	MongoDB    = "mongodb"
 	// Redis(go-redis v9,经 Runner):库号 0–15 作为「库」;没有数据库层面的只读,只读执行只放行读命令(ADR 0043)。
 	Redis = "redis"
+	// Elasticsearch(go-elasticsearch v8,经 Runner):REST 命令与 SQL 接口;只读执行只放行读命令(ADR 0044)。
+	Elasticsearch = "elasticsearch"
 	// Snowflake(gosnowflake,按 account 连接):没有会话级只读,只读靠账号下没有能带出库外副作用的
 	// 函数(ADR 0036)。
 	Snowflake = "snowflake"
@@ -246,7 +250,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis, FamilyElasticsearch:
 		return true
 	}
 	return false
@@ -331,6 +335,14 @@ var catalogue = []Engine{
 		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
 		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
 		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: FieldUsername, Store: StoreColumn, Kind: KindText},
+		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
+		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
+	}},
+	// Elasticsearch(ADR 0044):账号可以不填(没开安全的集群);tls 填 true 走 HTTPS
+	{ID: Elasticsearch, Label: "Elasticsearch", Family: FamilyElasticsearch, Features: esFeatures, Review: ReviewGeneric, DefaultPort: 9200, Credential: FieldHost, Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
 		{Key: FieldUsername, Store: StoreColumn, Kind: KindText},
 		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
 		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
@@ -428,6 +440,8 @@ func Resolve(label string) Engine {
 		return pick(DynamoDB)
 	case has("redis", "valkey"):
 		return pick(Redis)
+	case has("elasticsearch", "elastic search", "opensearch"):
+		return pick(Elasticsearch)
 	case has("databricks"):
 		return pick(Databricks)
 	case has("cockroach", "crdb"):

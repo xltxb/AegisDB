@@ -67,6 +67,15 @@ const RE_REDIS_MIGRATE = new RegExp(`(\\bmigrate\\b[^\\n]*?\\b(?:auth|auth2\\s+$
 const RE_REDIS_CONFIG = new RegExp(`(\\bconfig\\s+set\\b[^\\n]*?\\b(?:requirepass|masterauth)\\s+)${REDIS_VAL}`, 'gi')
 const RE_REDIS_ACL_LINE = /^\s*acl\s+setuser\b[^\n]*/gim
 const RE_REDIS_ACL_SECRET = /(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)/g
+// Credential keys in a JSON request body (Elasticsearch _security, snapshot repository
+// settings): "password": "<pw>". The key carries its own double quote, which the
+// `password '…'` rule would otherwise take for the value — masking `": "` and leaving
+// the password in place. This one runs first; RE_PASSWORD_KV skips a keyword that is
+// immediately followed by a double quote (the end of a JSON string, see redactKV).
+const RE_JSON_SECRET = new RegExp(
+  `("(?:password|passwd|pwd|secret|secret_key|access_key|secret_access_key|access_key_id|aws_secret_access_key|client_secret|api_key|token|refresh_token)"\\s*:\\s*)${QUOTED}`,
+  'gi',
+)
 const RE_PASSWORD_KV = new RegExp(`((?:(?:un)?encrypted\\s+)?\\bpassword\\s*=?\\s*)${QUOTED}`, 'gi')
 
 /** Words that can follow IDENTIFIED BY without being the secret. Masking them
@@ -96,7 +105,8 @@ export function redactSecrets(sql: string): string {
     })
     .replace(RE_PASSWORD_FN, "$1'***'$2")
     .replace(RE_SET_PASSWORD, "$1'***'")
-    .replace(RE_PASSWORD_KV, "$1'***'")
+    .replace(RE_JSON_SECRET, "$1'***'")
+    .replace(RE_PASSWORD_KV, (m, key: string) => (/[^\s=]$/.test(key) && m[key.length] === '"' ? m : key + "'***'"))
     .replace(RE_MONGO_PWD, "$1'***'")
     .replace(RE_REDIS_AUTH, "$1'***'")
     .replace(RE_REDIS_HELLO, "$1'***'")

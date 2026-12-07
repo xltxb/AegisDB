@@ -108,6 +108,11 @@ var (
 	reRedisACLLine     = regexp.MustCompile(`(?im)^\s*acl\s+setuser\b[^\n]*`)
 	reRedisACLSecret   = regexp.MustCompile(`(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)`)
 
+	// JSON 请求体里的凭据键(Elasticsearch 的 _security、快照仓库的 settings 等):"password": "<值>"。
+	// 键名带着自己的双引号,上面那几条按 `password '…'` 写的规则认不出它 —— 反而会把 `": "` 当成值,
+	// 打一个看着像打过码、口令却原样留着的码。这一条先跑,那几条遇到紧跟着双引号的键名时跳过(redactKV)。
+	reJSONSecret = regexp.MustCompile(`(?i)("(?:password|passwd|pwd|secret|secret_key|access_key|secret_access_key|access_key_id|aws_secret_access_key|client_secret|api_key|token|refresh_token)"\s*:\s*)` + quotedVal)
+
 	// 对象存储/外表的密钥:DWS/GaussDB 的 OBS 外表、COPY … CREDENTIALS 都用它。
 	// 原先一条规则都没有。
 	reAccessKey = regexp.MustCompile(
@@ -140,17 +145,20 @@ var identifiedKeywords = map[string]bool{
 func RedactSecrets(sql string) string {
 	kw := secretKeywords(sql)
 	out := sql
+	if kw.password || kw.key || kw.pwd || kw.json {
+		out = reJSONSecret.ReplaceAllString(out, `${1}'***'`)
+	}
 	if kw.identified {
 		out = redactIdentifiedClauses(out)
 	}
 	if kw.password {
 		out = rePasswordFn.ReplaceAllString(out, `${1}'***'${2}`)
 		out = reSetPassword.ReplaceAllString(out, `${1}'***'`)
-		out = rePasswordKV.ReplaceAllString(out, `${1}'***'`)
+		out = redactKV(rePasswordKV, out)
 		out = reReplicaPassword.ReplaceAllString(out, `${1}'***'`)
 	}
 	if kw.key {
-		out = reAccessKey.ReplaceAllString(out, `${1}'***'`)
+		out = redactKV(reAccessKey, out)
 	}
 	if kw.pwd {
 		out = reMongoPwd.ReplaceAllString(out, `${1}'***'`)
@@ -176,7 +184,7 @@ func RedactSecrets(sql string) string {
 	return out
 }
 
-type secretKw struct{ identified, password, key, pwd, redis bool }
+type secretKw struct{ identified, password, key, pwd, redis, json bool }
 
 // secretKeywords 说文本里出现了哪些规则的关键词。
 //
@@ -190,7 +198,7 @@ type secretKw struct{ identified, password, key, pwd, redis bool }
 // 小写、不动;所以文本里有 ſ 就不做预检,全跑 —— 宁可慢,不能漏一条口令。
 func secretKeywords(sql string) secretKw {
 	if strings.ContainsRune(sql, 'ſ') {
-		return secretKw{true, true, true, true, true}
+		return secretKw{true, true, true, true, true, true}
 	}
 	low := strings.ToLower(sql)
 	return secretKw{
@@ -199,6 +207,7 @@ func secretKeywords(sql string) secretKw {
 		key:        strings.Contains(low, "_key"),
 		pwd:        strings.Contains(low, "pwd"),
 		redis:      strings.Contains(low, "auth") || strings.Contains(low, "setuser") || strings.Contains(low, "requirepass"),
+		json:       strings.Contains(low, "passwd") || strings.Contains(low, "secret") || strings.Contains(low, "token") || strings.Contains(low, "api_key"),
 	}
 }
 
@@ -234,5 +243,28 @@ func redactIdentifiedClauses(sql string) string {
 		}
 	}
 	b.WriteString(sql[last:])
+	return b.String()
+}
+
+// redactKV 把 re 的每个匹配里的值(第 1 组之后的部分)换成 '***',但跳过 JSON 字符串的结尾:键名后面紧跟着
+// 双引号("password": …、"grant_type": "password", …)时,那个引号是键名 / 值自己的,不是口令的开头 ——
+// 真正的 JSON 口令已经由 reJSONSecret 打过码。
+func redactKV(re *regexp.Regexp, s string) string {
+	ms := re.FindAllStringSubmatchIndex(s, -1)
+	if ms == nil {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range ms {
+		keyEnd, valEnd := m[3], m[1]
+		if keyEnd < len(s) && s[keyEnd] == '"' && keyEnd > 0 && s[keyEnd-1] != ' ' && s[keyEnd-1] != '=' && s[keyEnd-1] != '\t' {
+			continue
+		}
+		b.WriteString(s[last:keyEnd])
+		b.WriteString("'***'")
+		last = valEnd
+	}
+	b.WriteString(s[last:])
 	return b.String()
 }
