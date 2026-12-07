@@ -13,6 +13,7 @@ const (
 	dialectTiDB      = "tidb"      // TiDB
 	dialectOceanBase = "oceanbase" // OceanBase(MySQL 模式)
 	dialectMSSQL     = "mssql"     // SQL Server
+	dialectOracle    = "oracle"    // Oracle
 )
 
 // inspectDialect:引擎用哪一套采集器;没有采集器的返回 ""。
@@ -28,6 +29,8 @@ func inspectDialect(engine string) string {
 		return dialectOceanBase
 	case engines.MSSQL:
 		return dialectMSSQL
+	case engines.Oracle:
+		return dialectOracle
 	}
 	return ""
 }

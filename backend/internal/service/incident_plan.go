@@ -89,8 +89,7 @@ type IncidentPlan struct {
 	SQL string `json:"sql,omitempty"`
 }
 
-var killStmtRe = regexp.MustCompile(`^(KILL [0-9]+|SELECT pg_terminate_backend\([0-9]+\))$`)
-var digitsRe = regexp.MustCompile(`[0-9]+`)
+var killStmtRe = regexp.MustCompile(`^(KILL [0-9]+|SELECT pg_terminate_backend\([0-9]+\)|ALTER SYSTEM KILL SESSION '[0-9]+,[0-9]+' IMMEDIATE)$`)
 
 func levelRank(l string) int {
 	return map[string]int{model.InspectionOK: 0, model.InspectionWarning: 1, model.InspectionCritical: 2}[l]
@@ -152,7 +151,7 @@ func buildIncidentPlan(conn *model.Connection, snap *gateway.InspectSnapshot, ai
 		p.Source, p.Title, p.Detail = "ai", primary.Title, primary.Detail
 		switch primary.Action {
 		case "kill_session":
-			target := digitsRe.FindString(primary.Target)
+			target := gateway.NormalizeSessionTarget(conn.Engine, primary.Target)
 			if target == "" {
 				target = topRoot // AI 说要止血但没点名:取挡人最多的根阻塞源
 			}

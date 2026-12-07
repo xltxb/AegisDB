@@ -106,3 +106,50 @@ func TestStripMSSQLParamDecl(t *testing.T) {
 		}
 	}
 }
+
+// #281:各方言的止血语句只由会话号拼出;Oracle 是 sid,serial#。
+func TestKillStatementByDialect(t *testing.T) {
+	for _, tc := range []struct{ engine, id, want string }{
+		{"MySQL 8.0", "42", "KILL 42"},
+		{"TiDB 7.5", "2097158", "KILL 2097158"},
+		{"OceanBase", "3221487639", "KILL 3221487639"},
+		{"SQL Server 2022", "57", "KILL 57"},
+		{"PostgreSQL 16", "99", "SELECT pg_terminate_backend(99)"},
+		{"Oracle", "61,23352", "ALTER SYSTEM KILL SESSION '61,23352' IMMEDIATE"},
+	} {
+		got, err := KillStatement(tc.engine, tc.id)
+		if err != nil || got != tc.want {
+			t.Errorf("%s %s → %q %v, want %q", tc.engine, tc.id, got, err, tc.want)
+		}
+	}
+	for _, bad := range []struct{ engine, id string }{{"Oracle", "61"}, {"Oracle", "61,1' IMMEDIATE --"}, {"MySQL 8.0", "61,1"}} {
+		if _, err := KillStatement(bad.engine, bad.id); err != ErrBadSessionID {
+			t.Errorf("%s %q 应被拒: %v", bad.engine, bad.id, err)
+		}
+	}
+}
+
+func TestNormalizeSessionTarget(t *testing.T) {
+	for _, tc := range []struct{ engine, raw, want string }{
+		{"Oracle", "会话 61, 23352(根阻塞源)", "61,23352"},
+		{"Oracle", "会话 61", ""},
+		{"MySQL 8.0", "会话 100", "100"},
+		{"SQL Server 2022", "spid 57", "57"},
+	} {
+		if got := NormalizeSessionTarget(tc.engine, tc.raw); got != tc.want {
+			t.Errorf("%s %q → %q, want %q", tc.engine, tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestOracleInterval(t *testing.T) {
+	if v := oracleInterval("+00 00:01:05"); v == nil || *v != 65 {
+		t.Errorf("+00 00:01:05 → %v", v)
+	}
+	if v := oracleInterval("+01 02:00:00"); v == nil || *v != 93600 {
+		t.Errorf("+01 02:00:00 → %v", v)
+	}
+	if v := oracleInterval(""); v != nil {
+		t.Errorf("空值应为 nil: %v", *v)
+	}
+}

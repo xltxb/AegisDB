@@ -10,6 +10,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,39 @@ type SessionPrint struct {
 // ErrBadSessionID:会话号不是正整数。
 var ErrBadSessionID = errors.New("会话号不合法")
 
+// oracleSessionRe:Oracle 的会话号是 "sid,serial#"(serial# 防止 sid 被复用后误杀)
+var oracleSessionRe = regexp.MustCompile(`^([0-9]+),([0-9]+)$`)
+
+// validSessionID 按方言校验会话号:Oracle 是 "sid,serial#",其余是正整数。
+func validSessionID(engine, id string) error {
+	id = strings.TrimSpace(id)
+	if inspectDialect(engine) == dialectOracle {
+		if !oracleSessionRe.MatchString(id) {
+			return ErrBadSessionID
+		}
+		return nil
+	}
+	_, err := sessionID(id)
+	return err
+}
+
+// NormalizeSessionTarget 从一段文本(模型给的 target 字段)里取出会话号:Oracle 取 "sid,serial#",其余取第一串数字。
+// 取不到返回 ""。
+func NormalizeSessionTarget(engine, raw string) string {
+	if inspectDialect(engine) == dialectOracle {
+		if m := oracleTargetRe.FindStringSubmatch(raw); m != nil {
+			return m[1] + "," + m[2]
+		}
+		return ""
+	}
+	return digitsRe.FindString(raw)
+}
+
+var (
+	oracleTargetRe = regexp.MustCompile(`([0-9]+)\s*,\s*([0-9]+)`)
+	digitsRe       = regexp.MustCompile(`[0-9]+`)
+)
+
 func sessionID(id string) (uint64, error) {
 	n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
 	if err != nil || n == 0 {
@@ -46,6 +80,13 @@ func sessionID(id string) (uint64, error) {
 
 // KillStatement 是终止会话的语句。只由会话号拼出。
 func KillStatement(engine, id string) (string, error) {
+	if inspectDialect(engine) == dialectOracle {
+		m := oracleSessionRe.FindStringSubmatch(strings.TrimSpace(id))
+		if m == nil {
+			return "", ErrBadSessionID
+		}
+		return "ALTER SYSTEM KILL SESSION '" + m[1] + "," + m[2] + "' IMMEDIATE", nil
+	}
 	n, err := sessionID(id)
 	if err != nil {
 		return "", err
@@ -64,7 +105,7 @@ func KillStatement(engine, id string) (string, error) {
 
 // RealSessionPrint 现场取一个会话的指纹:它是谁、事务开了多久、此刻挡着几个人。
 func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*SessionPrint, error) {
-	if _, err := sessionID(id); err != nil {
+	if err := validSessionID(conn.Engine, id); err != nil {
 		return nil, err
 	}
 	if !SupportsInspect(conn) {
@@ -107,6 +148,8 @@ func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*
 			q = obSessionLookup(id)
 		case dialectMSSQL:
 			q = mssqlSessionLookup(id)
+		case dialectOracle:
+			q = oracleSessionLookup(id)
 		case dialectMySQL:
 			q = `SELECT p.ID AS id, IFNULL(p.USER,'') AS u, IFNULL(p.HOST,'') AS h, IFNULL(p.DB,'') AS db, IFNULL(p.COMMAND,'') AS st,
 				IFNULL(TIMESTAMPDIFF(SECOND, t.trx_started, NOW()),0) AS ts

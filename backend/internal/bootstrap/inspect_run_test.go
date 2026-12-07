@@ -124,10 +124,10 @@ func TestInspectRun_UnsupportedEngineIsRefused(t *testing.T) {
 	app := newTestApp(t)
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
 	app.setSettings(admin, map[string]any{"inspection.savePath": t.TempDir()})
-	id := app.addConn(admin, "insp-ora", "Oracle", "dev", "10.0.0.1", "ORCL", "u", "p")
+	id := app.addConn(admin, "insp-ch", "ClickHouse", "dev", "10.0.0.1", "default", "u", "p")
 	for _, path := range []string{"/run", "/diagnose"} {
 		if r := app.do(http.MethodPost, "/api/v1/inspection-reports"+path, admin, map[string]any{"instanceId": id}); r.Code != 42700 {
-			t.Errorf("%s: Oracle 应返回 42700,实际 %d %s", path, r.Code, r.Msg)
+			t.Errorf("%s: ClickHouse 应返回 42700,实际 %d %s", path, r.Code, r.Msg)
 		}
 	}
 	// 研发只读没有巡检菜单

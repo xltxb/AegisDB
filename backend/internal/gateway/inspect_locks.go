@@ -31,11 +31,13 @@ func (in *inspector) addEdge(e InspectLockEdge) {
 }
 
 // lockPIDs:图上出现的全部会话号(只取数字,拼进 IN 列表是安全的),最多 inspectLockNodeMax 个。
+// Oracle 的会话号是 "sid,serial#",这里取 sid 部分。
 func (in *inspector) lockPIDs() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range in.snap.LockEdges {
 		for _, id := range []string{e.Waiter, e.Blocker} {
+			id, _, _ = strings.Cut(id, ",")
 			if _, err := strconv.ParseUint(id, 10, 64); err != nil || seen[id] || len(out) >= inspectLockNodeMax {
 				continue
 			}
@@ -68,6 +70,8 @@ func (in *inspector) lockGraph() {
 		in.obLockGraph()
 	case dialectMSSQL:
 		in.mssqlLockGraph()
+	case dialectOracle:
+		in.oracleLockGraph()
 	}
 }
 

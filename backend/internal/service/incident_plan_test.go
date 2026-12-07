@@ -105,3 +105,29 @@ func TestCheckPrint(t *testing.T) {
 		t.Error("容 3 秒误差")
 	}
 }
+
+// #281:Oracle 的会话号是 sid,serial#;AI 给的目标文本里取出完整会话号,止血语句是 ALTER SYSTEM KILL SESSION,并通过白名单护栏。
+func TestBuildIncidentPlan_Oracle(t *testing.T) {
+	snap := &gateway.InspectSnapshot{
+		CollectedAt: planAt,
+		LockEdges:   []gateway.InspectLockEdge{{Waiter: "179,17544", Blocker: "61,23352"}},
+		LockNodes: []gateway.InspectLockNode{
+			{ID: "61,23352", User: "APP", TrxSec: 90, State: "idle in transaction"}, {ID: "179,17544", User: "APP"},
+		},
+	}
+	conn := &model.Connection{Engine: "Oracle"}
+	for _, ai := range []*InspectAIView{
+		aiWith(InspectAdvice{Priority: "high", Action: "kill_session", Target: "会话 61, 23352"}),
+		{Ran: false},
+	} {
+		p := buildIncidentPlan(conn, snap, ai, 5*time.Minute)
+		if p.Level != RiskL2 || p.Target != "61,23352" || p.Statement != "ALTER SYSTEM KILL SESSION '61,23352' IMMEDIATE" || p.Blocked != 1 {
+			t.Fatalf("Oracle 止血方案: %+v", p)
+		}
+		for _, g := range p.Guards[:3] {
+			if !g.OK {
+				t.Errorf("护栏 %s 应通过: %+v", g.Key, g)
+			}
+		}
+	}
+}
