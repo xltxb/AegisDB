@@ -272,7 +272,7 @@ func TestES_Mask(t *testing.T) {
 		{`GET /users/_search`, []string{"_index", "contact.phone"}, [][]string{{"users", "138"}}, [][]string{{"users", full("138")}}, []string{"contact.phone"}},
 		{`GET /orders/_search`, []string{"_index", "contact"}, [][]string{{"orders", `{"phone":"1"}`}}, [][]string{{"orders", `{"phone":"1"}`}}, nil},
 	} {
-		names := esMask(c.cmd, c.cols, c.data, rules)
+		names := esMask(c.cmd, c.cols, c.data, rules, nil)
 		if !slices.EqualFunc(c.data, c.want, slices.Equal) || !slices.Equal(names, c.names) {
 			t.Errorf("%s: %q %q,应为 %q %q", c.cmd, c.data, names, c.want, c.names)
 		}

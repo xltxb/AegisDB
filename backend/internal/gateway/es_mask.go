@@ -2,25 +2,62 @@ package gateway
 
 // Elasticsearch 结果的打码补充(#263,ADR 0044),在按列名的那一步之后做,只会多打:
 //
-//   - 列名带点号(addr.phone)时,任何一段是敏感字段:整列打码;
+//   - 列名(带点号时任何一段,如 addr.phone)是敏感字段:整列打码;
 //   - 值是对象或数组(嵌套字段)、里面有敏感字段名的键:那个单元格打码;
 //   - field / value 形状的结果:字段名是敏感字段的那几行,value 打码;
 //   - 请求体在聚合、脚本字段、运行时字段、fields / docvalue_fields 里引用了敏感字段:结果里的值可能就是它,
 //     除 _index / _id / _score / aggregation / doc_count 以外的列整列打码。
 //
-// 按表限定的规则,表名对的是路径里的索引(与 SQL 接口里 FROM 的名字)。
+// 按表限定的规则,表名对的是路径里的索引与 SQL 接口里 FROM 的名字,以及它们解析出来的实际索引与别名。
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 var esWordRe = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
-// MaskResult 实现 resultMasker:就地打码,返回动过的列名。
+// MaskResult 实现 resultMasker:就地打码,返回动过的列名。路径里的别名、通配解析成实际的索引名再对规则;
+// 解析不了时按所有规则都生效处理(多打)。
 func (r *esRunner) MaskResult(query string, cols []string, data [][]string, rules []SensitiveRule) []string {
-	return esMask(query, cols, data, rules)
+	c, err := esParse(query)
+	if err != nil || len(rules) == 0 {
+		return nil
+	}
+	extra := map[string]bool{}
+	targets := []string{}
+	for name := range esReferencedNames(c) {
+		targets = append(targets, name)
+	}
+	if len(targets) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		status, body, err := r.do(ctx, http.MethodGet, "/"+url.PathEscape(strings.Join(targets, ","))+"/_alias",
+			map[string][]string{"ignore_unavailable": {"true"}, "allow_no_indices": {"true"}}, nil, "")
+		var resolved map[string]any
+		if err != nil || status >= 400 || json.Unmarshal(body, &resolved) != nil {
+			for _, rl := range rules {
+				extra[strings.ToLower(strings.TrimSpace(rl.Table))] = true
+			}
+		} else {
+			for idx, v := range resolved {
+				extra[strings.ToLower(idx)] = true
+				if m, ok := v.(map[string]any); ok { // 索引上的别名也算:规则可能是按别名写的
+					if al, ok := m["aliases"].(map[string]any); ok {
+						for a := range al {
+							extra[strings.ToLower(a)] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return esMask(query, cols, data, rules, extra)
 }
 
 // esDerivingKeys:请求体里这些键之下引用的字段,值会出现在结果里、但不叫那个字段名。
@@ -29,7 +66,7 @@ var esDerivingKeys = map[string]bool{
 	"docvalue_fields": true, "collapse": true, "sort": true,
 }
 
-func esMask(query string, cols []string, data [][]string, rules []SensitiveRule) []string {
+func esMask(query string, cols []string, data [][]string, rules []SensitiveRule, extra map[string]bool) []string {
 	if len(cols) == 0 || len(rules) == 0 {
 		return nil
 	}
@@ -38,7 +75,11 @@ func esMask(query string, cols []string, data [][]string, rules []SensitiveRule)
 		return nil
 	}
 	ix := newSensitiveIndex(rules)
-	active := ix.active(esReferencedNames(c))
+	tables := esReferencedNames(c)
+	for t := range extra {
+		tables[t] = true
+	}
+	active := ix.active(tables)
 	if active.empty() {
 		return nil
 	}
@@ -111,9 +152,9 @@ func esMask(query string, cols []string, data [][]string, rules []SensitiveRule)
 		return redisMaskedNames(cols, touched)
 	}
 
-	// 带点号的列名
+	// 列名(带点号时任一段)是敏感字段
 	for i, col := range cols {
-		if strings.Contains(col, ".") && sensitive(col) {
+		if !meta(col) && sensitive(col) {
 			maskCol(i, ix.styleFor(col[strings.LastIndexByte(col, '.')+1:]))
 		}
 	}

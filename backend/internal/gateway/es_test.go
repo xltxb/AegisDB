@@ -43,6 +43,7 @@ func esConnT(t *testing.T) *model.Connection {
 	conn := &model.Connection{ID: 9263, Name: "es", Engine: "Elasticsearch", Host: host, Port: port, Username: p[1], Password: p[2]}
 	t.Cleanup(func() { closeCachedRunners("elasticsearch") })
 	ctx := context.Background()
+	_, _ = RealRun(ctx, conn, `DELETE /aegis_orders/_alias/aegis_people`, time.Minute)
 	for _, idx := range []string{"aegis_orders", "aegis_items", "aegis_slow"} {
 		_, _ = RealRun(ctx, conn, "DELETE /"+idx+"?ignore_unavailable=true", time.Minute)
 	}
@@ -158,6 +159,21 @@ func TestES_ExecuteAndBrowse(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(rows(r2), ""), "13800138000") {
 		t.Errorf("聚合打码: %q", rows(r2))
+	}
+
+	// 经别名、通配查也照样打码(按索引限定的规则对的是实际的索引)
+	run(`POST /_aliases {"actions": [{"add": {"index": "aegis_orders", "alias": "aegis_people"}}]}`)
+	SensitiveRulesProvider = func() []SensitiveRule {
+		return []SensitiveRule{{Table: "aegis_orders", Column: "phone", Style: MaskFull}}
+	}
+	ra := run(`GET /aegis_people/_search`)
+	rw := run(`GET /aegis_ord*/_search`)
+	rs := run(`SELECT name, phone FROM aegis_people`)
+	SensitiveRulesProvider = prev
+	for _, x := range []ExecResult{ra, rw, rs} {
+		if strings.Contains(strings.Join(rows(x), ""), "13800138000") || !slices.Contains(x.MaskedColumns, "phone") {
+			t.Errorf("别名 / 通配打码: %q %q", rows(x), x.MaskedColumns)
+		}
 	}
 
 	// 浏览
