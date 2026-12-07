@@ -1,0 +1,35 @@
+.cmdk-mask {
+  position: fixed; inset: 0; z-index: 1500; background: rgba(8, 12, 20, .42);
+  display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px;
+}
+.cmdk {
+  width: 600px; max-width: 100%; max-height: 70vh; display: flex; flex-direction: column;
+  background: var(--surface-card); border: 1px solid var(--border-default); border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .28); overflow: hidden;
+}
+.cmdk-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); }
+.cmdk-in input { flex: 1; border: 0; outline: none; background: transparent; font: 15px var(--font-body); color: var(--text-strong); }
+.cmdk-list { overflow-y: auto; padding: 6px; flex: 1; min-height: 0; }
+.cmdk-sec { padding: 10px 10px 4px; font: 600 11px var(--font-body); color: var(--text-faint); letter-spacing: .04em; }
+.cmdk-item {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 8px;
+  cursor: pointer; color: var(--text-body); font: 13px var(--font-body);
+}
+.cmdk-item.on { background: var(--accent-subtle); color: var(--accent-text); }
+.cmdk-item .ci { flex-shrink: 0; opacity: .85; }
+.cmdk-item .ct { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-item .cs { color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cmdk-item.on .cs { color: inherit; opacity: .75; }
+.cmdk-item .ch { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-faint); flex-shrink: 0; }
+.cmdk-item.on .ch { color: inherit; }
+.cmdk-empty { padding: 28px 10px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.cmdk-foot {
+  display: flex; gap: 14px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--border-subtle);
+  font-size: 11.5px; color: var(--text-muted); background: var(--surface-sunken);
+}
+.cmdk-foot .tip { margin-left: auto; }
+.cmdk kbd {
+  font-family: var(--font-mono); font-size: 10.5px; padding: 1px 5px; margin-right: 2px; border-radius: 4px;
+  border: 1px solid var(--border-default); background: var(--surface-card); color: var(--text-muted);
+}
+@media (max-width: 640px) { .cmdk-foot .tip { display: none; } }

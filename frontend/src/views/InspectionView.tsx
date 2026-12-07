@@ -19,6 +19,7 @@ import api from '@/api'
 import { NewIncident } from '@/views/IncidentsView'
 import { useUIStore } from '@/stores/ui'
 import { useEnvTierStore } from '@/stores/envtier'
+import { useEnvVisible } from '@/stores/envFilter'
 import { saveBlob } from '@/lib/download'
 import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
@@ -65,11 +66,14 @@ export default function InspectionView() {
   }
   const tierCode = (env: string) => (envtier.tierOf(env)?.code || env || '').toUpperCase()
 
+  // 顶栏全局环境筛选:列表、计数一起收窄(详情页按 id 打开,不受影响)
+  const envVisible = useEnvVisible()
+  const envRows = rows.filter((r) => envVisible(r.env))
   const counts: Record<State, number> = { critical: 0, warning: 0, missing: 0, ok: 0 }
-  for (const r of rows) counts[state(r)]++
-  const received = rows.length - counts.missing
+  for (const r of envRows) counts[state(r)]++
+  const received = envRows.length - counts.missing
   const q = kw.trim().toLowerCase()
-  const shown = rows
+  const shown = envRows
     .filter((r) => (filter === 'all' || state(r) === filter) && (!q || r.instance.toLowerCase().includes(q)))
     .sort((a, b) => rank[state(a)] - rank[state(b)] || a.instance.localeCompare(b.instance))
 
@@ -152,7 +156,7 @@ export default function InspectionView() {
           <div className="v-eyebrow">INSPECTION</div>
           <div className="v-h1">{t('t_inspection')}</div>
           <div className="v-sub" data-testid="insp-summary">
-            {t('inspSummary', { got: received, total: rows.length, c: counts.critical, w: counts.warning })}
+            {t('inspSummary', { got: received, total: envRows.length, c: counts.critical, w: counts.warning })}
           </div>
           {schedule && (
             <div className="v-sub" data-testid="insp-schedule">

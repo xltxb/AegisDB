@@ -14,6 +14,7 @@ import { saveBlob } from '@/lib/download'
 import { useMountEffect } from '@/hooks/effects'
 import { useI18n } from '@/hooks/useI18n'
 import { useStateRef } from '@/hooks/useStateRef'
+import { useEnvFilter } from '@/stores/envFilter'
 import type { Connection, ConnectionSchema, DbObjects, SchemaDB } from '@/types'
 import './DbTree.scoped.css'
 
@@ -414,6 +415,8 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
    * exist and still be reachable, just invisible here, which is the worst of the
    * available outcomes.
    */
+  // 顶栏全局环境筛选(.scratch/layout):选了分层时,别的分层的环境整个不列(否则一排"无匹配实例")
+  const envTier = useEnvFilter((s) => s.tier)
   const groups = useMemo<TreeGroup[]>(() => {
     if (groupMode === 'type') {
       const byType: Record<string, Connection[]> = {}
@@ -432,6 +435,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
     // Environments in their own display order, which follows their tier's — so the
     // production clusters still come first.
     for (const tier of envtier.tiers) {
+      if (envTier && tier.code !== envTier) continue
       for (const e of envtier.envsByTier[tier.code] ?? []) {
         claimed.add(e.code)
         const conns = byEnv[e.code] ?? []
@@ -466,7 +470,7 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
       })
     }
     return out
-  }, [groupMode, matching, searching, envtier, t])
+  }, [groupMode, matching, searching, envtier, envTier, t])
 
   function toggle(key: string) { setCollapsed((c) => ({ ...c, [key]: !c[key] })) }
   // Searching expands everything: a hit two levels down is useless if the levels
@@ -488,6 +492,12 @@ function DbTree({ connections, selectedId, selectedDb, onSelect, onSelectDb, onC
       return next
     })
   }, [tiers, environments])
+  // 顶栏全局环境筛选选了某个分层:树里只剩它的环境,把它们展开 —— 否则筛完看到的是一排收起的箭头。
+  useLayoutEffect(() => {
+    if (!envTier) return
+    const codes = environments.filter((e) => e.tierCode === envTier).map((e) => e.code)
+    if (codes.length) setCollapsed((c) => ({ ...c, ...Object.fromEntries(codes.map((k) => [k, false])) }))
+  }, [envTier, environments])
 
   // Per-instance collapse of its database list. Clicking an instance selects it and
   // expands the list; clicking the already-selected instance collapses/expands it.

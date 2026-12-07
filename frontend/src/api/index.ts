@@ -240,8 +240,9 @@ export const api = {
   inspectionRun: (instanceId: number) =>
     http.post<any, Envelope<InspectionReport>>('/inspection-reports/run', { instanceId }, { timeout: 180_000 }).then(ok),
   // 诊断单(.scratch/ai-incident 一期):发起即返回,后台采集与推理,详情页轮询
-  incidents: (status = '', page = 1, pageSize = 20, instanceId = 0) =>
-    http.get<any, Envelope<IncidentList>>('/incidents', { params: { status: status || undefined, page, pageSize, instanceId: instanceId || undefined } }).then(ok),
+  // envs:顶栏全局环境筛选(null = 不筛;[] = 选中的分层下没有环境)
+  incidents: (status = '', page = 1, pageSize = 20, instanceId = 0, envs: string[] | null = null) =>
+    http.get<any, Envelope<IncidentList>>('/incidents', { params: { status: status || undefined, page, pageSize, instanceId: instanceId || undefined, envs: envs?.join(',') } }).then(ok),
   incidentCreate: (instanceId: number, question: string) => http.post<any, Envelope<Incident>>('/incidents', { instanceId, question }).then(ok),
   incident: (id: number) => http.get<any, Envelope<Incident>>(`/incidents/${id}`).then(ok),
   incidentRediagnose: (id: number) => http.post<any, Envelope<Incident>>(`/incidents/${id}/rediagnose`).then(ok),
@@ -255,15 +256,15 @@ export const api = {
   incidentTransfer: (id: number) => http.post<any, Envelope<{ connectionId: number; title: string; sql: string; reason: string }>>(`/incidents/${id}/transfer`).then(ok),
   incidentLinkRelease: (id: number, releaseId: number) => http.post<any, Envelope<null>>(`/incidents/${id}/release`, { releaseId }).then(ok),
   // 三期:告警、知识库
-  alerts: (q: { status?: string; severity?: string; unmatched?: boolean; page?: number }) =>
-    http.get<any, Envelope<AlertList>>('/alerts', { params: { status: q.status || undefined, severity: q.severity || undefined, unmatched: q.unmatched ? '1' : undefined, page: q.page || 1, pageSize: 30 } }).then(ok),
+  alerts: (q: { status?: string; severity?: string; unmatched?: boolean; page?: number; envs?: string[] | null }) =>
+    http.get<any, Envelope<AlertList>>('/alerts', { params: { status: q.status || undefined, severity: q.severity || undefined, unmatched: q.unmatched ? '1' : undefined, page: q.page || 1, pageSize: 30, envs: q.envs?.join(',') } }).then(ok),
   alertsSummary: () => http.get<any, Envelope<AlertSummary>>('/alerts/summary').then(ok),
   alertDiagnose: (id: number) => http.post<any, Envelope<{ incidentId: number }>>(`/alerts/${id}/diagnose`).then(ok),
   alertSilence: (id: number, minutes: number) => http.post<any, Envelope<Alert>>(`/alerts/${id}/silence`, { minutes }).then(ok),
   incidentAlerts: (id: number) => http.get<any, Envelope<Alert[]>>(`/incidents/${id}/alerts`).then(ok),
   incidentCase: (id: number, c: { archived: boolean; rootCause: string; note: string }) => http.put<any, Envelope<Incident>>(`/incidents/${id}/case`, c).then(ok),
-  knowledge: (q: { rootCause?: string; q?: string; page?: number }) =>
-    http.get<any, Envelope<IncidentList>>('/knowledge', { params: { rootCause: q.rootCause || undefined, q: q.q || undefined, page: q.page || 1 } }).then(ok),
+  knowledge: (q: { rootCause?: string; q?: string; page?: number; envs?: string[] | null }) =>
+    http.get<any, Envelope<IncidentList>>('/knowledge', { params: { rootCause: q.rootCause || undefined, q: q.q || undefined, page: q.page || 1, envs: q.envs?.join(',') } }).then(ok),
   incidentChanges: (id: number) => http.get<any, Envelope<IncidentChange[]>>(`/incidents/${id}/changes`).then(ok),
   inspectionDiagnose: (instanceId: number, question: string) =>
     http.post<any, Envelope<DiagnoseResult>>('/inspection-reports/diagnose', { instanceId, question }, { timeout: 240_000 }).then(ok),

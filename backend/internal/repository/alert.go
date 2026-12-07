@@ -45,11 +45,12 @@ type AlertFilter struct {
 	Severity  string
 	Unmatched bool
 	Incident  int64
+	Envs      []string // nil = 不筛
 }
 
 // ListAlerts 按条件倒序分页。
 func (r *Repo) ListAlerts(f AlertFilter, offset, limit int) ([]model.Alert, int64, error) {
-	q := r.db.Model(&model.Alert{})
+	q := r.connEnvScope(r.db.Model(&model.Alert{}), f.Envs)
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
@@ -88,12 +89,12 @@ func (r *Repo) ActiveAlertCounts(now time.Time) (map[string]int64, error) {
 }
 
 // AlertStatusCounts:各状态的总数与未关联实例的数,告警栏筛选按钮用。
-func (r *Repo) AlertStatusCounts() (map[string]int64, error) {
+func (r *Repo) AlertStatusCounts(envs []string) (map[string]int64, error) {
 	var rows []struct {
 		Status string
 		N      int64
 	}
-	if err := r.db.Model(&model.Alert{}).Select("status, COUNT(*) AS n").Group("status").Scan(&rows).Error; err != nil {
+	if err := r.connEnvScope(r.db.Model(&model.Alert{}), envs).Select("status, COUNT(*) AS n").Group("status").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := map[string]int64{}
@@ -101,7 +102,7 @@ func (r *Repo) AlertStatusCounts() (map[string]int64, error) {
 		out[x.Status] = x.N
 	}
 	var un int64
-	r.db.Model(&model.Alert{}).Where("connection_id = 0").Count(&un)
+	r.connEnvScope(r.db.Model(&model.Alert{}), envs).Where("connection_id = 0").Count(&un)
 	out["unmatched"] = un
 	return out, nil
 }
@@ -122,11 +123,12 @@ type KBFilter struct {
 	RootCause string
 	ConnID    int64
 	Keyword   string
+	Envs      []string // nil = 不筛
 }
 
 // ListKB 列归档的案例(新的在前)。关键词匹配实例名、现象描述、人工结论、症状。
 func (r *Repo) ListKB(f KBFilter, offset, limit int) ([]model.Incident, int64, error) {
-	q := r.db.Model(&model.Incident{}).Where("kb_archived = ?", true)
+	q := envScope(r.db.Model(&model.Incident{}), f.Envs).Where("kb_archived = ?", true)
 	if f.RootCause != "" {
 		q = q.Where("kb_root_cause = ?", f.RootCause)
 	}

@@ -5,6 +5,7 @@ package handler
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -50,7 +51,7 @@ func (h *Handler) ListIncidents(c *gin.Context) {
 	conn, _ := strconv.ParseInt(c.Query("instanceId"), 10, 64)
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("pageSize", "20"))
-	out, err := h.Svc.ListIncidents(c.Query("status"), conn, page, size)
+	out, err := h.Svc.ListIncidents(c.Query("status"), conn, envsParam(c), page, size)
 	if err != nil {
 		resp.Fail(c, resp.CodeInternalError, "加载失败")
 		return
@@ -239,4 +240,20 @@ func (h *Handler) LinkIncidentRelease(c *gin.Context) {
 		return
 	}
 	resp.OK(c, nil)
+}
+
+// envsParam 读顶栏全局环境筛选(?envs=fat,uat)。没带这个参数 = 不筛(nil);带了但为空 = 选中的分层下没有环境(空切片,什么都不返回)。
+// 只是视图筛选,看得见什么仍由各接口自己的权限决定。
+func envsParam(c *gin.Context) []string {
+	raw, ok := c.GetQuery("envs")
+	if !ok {
+		return nil
+	}
+	out := []string{}
+	for _, e := range strings.Split(raw, ",") {
+		if e = strings.TrimSpace(e); e != "" && len(e) <= 32 && len(out) < 50 {
+			out = append(out, e)
+		}
+	}
+	return out
 }

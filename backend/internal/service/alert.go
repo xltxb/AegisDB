@@ -386,7 +386,7 @@ func (s *Services) ListAlerts(f repository.AlertFilter, page, size int) (*AlertL
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.Repo.AlertStatusCounts()
+	counts, err := s.Repo.AlertStatusCounts(f.Envs)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +415,7 @@ func (s *Services) AlertsSummary() (*AlertSummary, error) {
 		return nil, err
 	}
 	out := &AlertSummary{Critical: c["critical"], Warning: c["warning"], Info: c["info"]}
-	if ic, err := s.Repo.CountIncidentsByStatus(); err == nil {
+	if ic, err := s.Repo.CountIncidentsByStatus(nil); err == nil {
 		out.Pending = ic[model.IncidentPending]
 	}
 	total, agreed, err := s.Repo.KBAdoption()

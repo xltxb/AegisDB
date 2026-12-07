@@ -117,6 +117,26 @@ func TestAlerts_AlertmanagerMatchConvergeAndDiagnose(t *testing.T) {
 		t.Errorf("诊断单上的告警: %+v", linked)
 	}
 
+	// 顶栏全局环境筛选(?envs=):按实例的环境收窄告警与诊断单;未关联实例的告警在筛选下不出现;带了空值 = 什么都没有
+	if l, c := app.alerts(admin, "?envs=dev"); len(l) != 3 || c["firing"] != 3 || c["unmatched"] != 0 {
+		t.Errorf("envs=dev 的告警: %d 条 %+v", len(l), c)
+	}
+	for _, q := range []string{"?envs=prod", "?envs="} {
+		if l, _ := app.alerts(admin, q); len(l) != 0 {
+			t.Errorf("%s 不该有告警: %+v", q, l)
+		}
+	}
+	incTotal := func(q string) int64 {
+		var out struct {
+			Total int64 `json:"total"`
+		}
+		_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/incidents"+q, admin, nil).Data, &out)
+		return out.Total
+	}
+	if incTotal("?envs=prod") != 0 || incTotal("?envs=dev,prod") != 1 || incTotal("") != 1 {
+		t.Errorf("诊断单环境筛选: prod=%d dev,prod=%d all=%d", incTotal("?envs=prod"), incTotal("?envs=dev,prod"), incTotal(""))
+	}
+
 	// 同指纹重复推送:只计数,不新建诊断单;resolved 记结束
 	app.openDo(http.MethodPost, "/api/v1/open/alerts/alertmanager", mon, amPayload(
 		amAlert("fp-1", "MySQLLockWait", "critical", "firing", map[string]string{"aegisdb_instance": "alert-pg"})))

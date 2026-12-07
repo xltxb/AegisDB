@@ -3063,6 +3063,7 @@ paths:
         - { name: status, in: query, schema: { type: string, enum: [diagnosing, pending, rechecking, closed] } }
         - { name: instanceId, in: query, schema: { type: integer, format: int64 } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: envs, in: query, schema: { type: string }, description: '顶栏全局环境筛选:逗号分隔的环境代码。不带 = 不筛;带了但为空 = 什么都不返回。只是视图筛选,不改权限' }
         - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
       responses:
         '200':
@@ -3333,6 +3334,7 @@ paths:
         - { name: status, in: query, schema: { type: string, enum: [firing, resolved] } }
         - { name: severity, in: query, schema: { type: string, enum: [critical, warning, info] } }
         - { name: unmatched, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: envs, in: query, schema: { type: string }, description: '顶栏全局环境筛选:逗号分隔的环境代码。不带 = 不筛;带了但为空 = 什么都不返回。只是视图筛选,不改权限;未关联实例的告警在筛选下不出现' }
         - { name: page, in: query, schema: { type: integer } }
         - { name: pageSize, in: query, schema: { type: integer, maximum: 100 } }
       responses:
@@ -3400,6 +3402,7 @@ paths:
         - { name: rootCause, in: query, schema: { type: string } }
         - { name: instanceId, in: query, schema: { type: integer, format: int64 } }
         - { name: q, in: query, schema: { type: string }, description: 匹配实例名、现象描述、人工结论、症状 }
+        - { name: envs, in: query, schema: { type: string }, description: '顶栏全局环境筛选:逗号分隔的环境代码。不带 = 不筛;带了但为空 = 什么都不返回。只是视图筛选,不改权限' }
         - { name: page, in: query, schema: { type: integer } }
       responses:
         '200': { description: 'OK:items / total' }

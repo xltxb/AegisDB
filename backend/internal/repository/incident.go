@@ -3,6 +3,8 @@ package repository
 import (
 	"time"
 
+	"gorm.io/gorm"
+
 	"aegisdb/internal/model"
 )
 
@@ -45,8 +47,8 @@ func (r *Repo) CloseIncident(id int64, kind, note, by string, at time.Time) (boo
 }
 
 // ListIncidents 按状态("" = 全部)、实例(0 = 全部)倒序分页。
-func (r *Repo) ListIncidents(status string, connID int64, offset, limit int) ([]model.Incident, int64, error) {
-	q := r.db.Model(&model.Incident{})
+func (r *Repo) ListIncidents(status string, connID int64, envs []string, offset, limit int) ([]model.Incident, int64, error) {
+	q := envScope(r.db.Model(&model.Incident{}), envs)
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}
@@ -63,12 +65,12 @@ func (r *Repo) ListIncidents(status string, connID int64, offset, limit int) ([]
 }
 
 // CountIncidentsByStatus 各状态的单子数。
-func (r *Repo) CountIncidentsByStatus() (map[string]int64, error) {
+func (r *Repo) CountIncidentsByStatus(envs []string) (map[string]int64, error) {
 	var rows []struct {
 		Status string
 		N      int64
 	}
-	if err := r.db.Model(&model.Incident{}).Select("status, COUNT(*) AS n").Group("status").Scan(&rows).Error; err != nil {
+	if err := envScope(r.db.Model(&model.Incident{}), envs).Select("status, COUNT(*) AS n").Group("status").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := map[string]int64{}
@@ -115,4 +117,27 @@ func (r *Repo) DueIncidentRechecks(now time.Time) ([]int64, error) {
 // LinkIncidentRelease 记下 L3 转入的发布单。
 func (r *Repo) LinkIncidentRelease(id, releaseID int64) error {
 	return r.db.Model(&model.Incident{}).Where("id = ?", id).Update("release_id", releaseID).Error
+}
+
+// envScope 顶栏全局环境筛选(.scratch/layout):envs 为 nil 不筛;非 nil 但为空 = 选中的分层下没有环境,什么都不返回。
+// 诊断单自带 env 列(建单时从实例拷过来)。
+func envScope(q *gorm.DB, envs []string) *gorm.DB {
+	if envs == nil {
+		return q
+	}
+	if len(envs) == 0 {
+		return q.Where("1 = 0")
+	}
+	return q.Where("env IN ?", envs)
+}
+
+// connEnvScope 同上,给只有 connection_id 的表(告警):按实例当前的环境筛。未关联实例的告警在筛选下不出现。
+func (r *Repo) connEnvScope(q *gorm.DB, envs []string) *gorm.DB {
+	if envs == nil {
+		return q
+	}
+	if len(envs) == 0 {
+		return q.Where("1 = 0")
+	}
+	return q.Where("connection_id IN (?)", r.db.Model(&model.Connection{}).Select("id").Where("env IN ?", envs))
 }
