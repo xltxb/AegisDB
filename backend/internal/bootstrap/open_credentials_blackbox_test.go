@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"aegisdb/internal/model"
 )
@@ -184,7 +185,10 @@ func TestBB03_CredentialLifecycleIsAudited(t *testing.T) {
 func TestBB03_OpenAbortAndReviewAreAudited(t *testing.T) {
 	app := newTestApp(t)
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	// 先过人工确认:发布单建好后由流水线在后台推进,只有一步执行时它几毫秒内就跑完了,终止就成了和后台
+	// 执行赛跑(单独跑这个用例必输)。停在人工确认上,"还没开始执行的发布单可以终止"才是确定的。
 	pid := app.createPipeline(admin, "审计流程", "", []map[string]any{
+		{"name": "人工确认", "type": "manual"},
 		{"name": "执行变更", "type": "execute"},
 	})
 	_, _, tok := app.issueSA(admin, "abort-bot", "终止方", []string{"owner"},
@@ -196,6 +200,19 @@ func TestBB03_OpenAbortAndReviewAreAudited(t *testing.T) {
 	eq(t, r.Code, 0, "create")
 	var rel openRelease
 	_ = json.Unmarshal(r.Data, &rel)
+	// 等它停在人工确认上(状态 waiting)再终止
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var cur openRelease
+		_ = json.Unmarshal(app.openDo(http.MethodGet, "/api/v1/open/releases/"+rel.RelNo, tok, nil).Data, &cur)
+		if cur.Status == "waiting" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("发布单没有停在人工确认上: %s", cur.Status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	eq(t, app.openDo(http.MethodPost, "/api/v1/open/releases/"+rel.RelNo+"/abort", tok, nil).Code, 0, "abort")
 
 	n, rows := bb03Audit(app, "open.release.abort %")
