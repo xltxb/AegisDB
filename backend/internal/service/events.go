@@ -3,7 +3,9 @@ package service
 // 控制台实时推送(.scratch/ai-incident 三期,UI/UX 规范 4.2):进程内的事件总线,由 SSE 接口转给浏览器。
 //
 // 事件只带"什么变了"(类别、ID、状态),不带内容 —— 页面收到后按自己的权限再取一次。这样推送通道不必
-// 重新实现一遍谁能看什么;漏推一条也只是晚几秒,轮询兜底。单进程部署;多副本时各副本只推自己产生的事件。
+// 重新实现一遍谁能看什么;漏推一条也只是晚几秒,轮询兜底。
+//
+// 多副本部署(#276):事件先投给本进程的订阅者,再经存储库转给别的副本(见 events_relay.go)。
 
 import (
 	"sync"
@@ -21,6 +23,8 @@ type LiveEvent struct {
 type eventBus struct {
 	mu   sync.Mutex
 	subs map[chan LiveEvent]struct{}
+	// out:RunEventRelay 跑起来后才有,发布方往里放、转发协程写到存储库。没跑(测试、单进程工具)就只在本进程投递。
+	out chan LiveEvent
 }
 
 // SubscribeEvents 订阅;返回的取消函数必须调用。慢的订阅者丢事件而不是拖住发布方。
@@ -41,6 +45,20 @@ func (s *Services) SubscribeEvents() (<-chan LiveEvent, func()) {
 }
 
 func (s *Services) publish(e LiveEvent) {
+	s.deliverLocal(e)
+	s.events.mu.Lock()
+	out := s.events.out
+	s.events.mu.Unlock()
+	if out != nil {
+		select {
+		case out <- e:
+		default: // 存储库写不过来就丢:别的副本有轮询兜底,不能拖住诊断流程
+		}
+	}
+}
+
+// deliverLocal 投给本进程的订阅者。
+func (s *Services) deliverLocal(e LiveEvent) {
 	b := &s.events
 	b.mu.Lock()
 	defer b.mu.Unlock()
