@@ -14,6 +14,7 @@ import { mongoMeta } from './mongoShell'
 import { redisMeta } from './redisShell'
 import { esMeta } from './esShell'
 import { dynamoMeta } from './dynamoShell'
+import { cqlMeta } from './cqlShell'
 
 /** A message to display, as an i18n id plus its parameters. This module holds no
  *  human-language text: it cannot know the active locale, and returning a literal
@@ -60,6 +61,10 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isBQ = engineFamily(engine) === 'bigquery'
   const isDBX = engineFamily(engine) === 'databricks'
   const q = (sql: string): MetaTranslation => ({ sql })
+
+  // Cassandra:翻成 CQL(lib/cqlShell)
+  const cq = cqlMeta(verb, arg, engine)
+  if (cq !== undefined) return cq ? q(cq.sql) : null
 
   // DynamoDB:翻成 API 调用(lib/dynamoShell)
   const dd = dynamoMeta(verb, arg, engine)

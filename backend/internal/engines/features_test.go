@@ -149,7 +149,7 @@ func TestFeatures_Declared(t *testing.T) {
 		}
 	}
 	// 认不出的引擎什么都不声明。
-	if Supports("Cassandra 4", FeatExec) || Supports("", FeatExec) {
+	if Supports("Neo4j 5", FeatExec) || Supports("", FeatExec) {
 		t.Error("an unrecognised engine supports nothing")
 	}
 	// DynamoDB(#269,ADR 0045):执行、取消、库表浏览、只读执行;不声明导出与审核。
