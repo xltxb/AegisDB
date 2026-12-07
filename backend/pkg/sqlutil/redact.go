@@ -105,8 +105,9 @@ var (
 	reRedisHelloAuth   = regexp.MustCompile(`(?i)(\bhello\b[^\n]*?\bauth\s+` + redisVal + `\s+)` + redisVal)
 	reRedisMigrateAuth = regexp.MustCompile(`(?i)(\bmigrate\b[^\n]*?\b(?:auth|auth2\s+` + redisVal + `)\s+)` + redisVal)
 	reRedisConfigPass  = regexp.MustCompile(`(?i)(\bconfig\s+set\b[^\n]*?\b(?:requirepass|masterauth)\s+)` + redisVal)
-	// cqlsh 的 LOGIN 用户 '口令'(只认行首,不碰 CQL 里的 LOGIN = true)
-	reCQLLogin       = regexp.MustCompile(`(?im)^(\s*login\s+` + redisVal + `\s+)` + redisVal)
+	// cqlsh 的 LOGIN 用户 '口令':整行就是这条命令、口令带引号(cqlsh 的写法)。不碰 CQL 里的 LOGIN = true,
+	// 也不碰审计里 "login via sso" 这类说明文字。
+	reCQLLogin       = regexp.MustCompile(`(?im)^(\s*login\s+` + redisVal + `\s+)` + quotedVal + `[ \t]*;?[ \t]*$`)
 	reRedisACLLine   = regexp.MustCompile(`(?im)^\s*acl\s+setuser\b[^\n]*`)
 	reRedisACLSecret = regexp.MustCompile(`(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)`)
 

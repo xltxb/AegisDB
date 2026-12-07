@@ -65,8 +65,9 @@ const RE_REDIS_AUTH = new RegExp(`^(\\s*auth\\s+(?:${REDIS_VAL}\\s+)?)${REDIS_VA
 const RE_REDIS_HELLO = new RegExp(`(\\bhello\\b[^\\n]*?\\bauth\\s+${REDIS_VAL}\\s+)${REDIS_VAL}`, 'gi')
 const RE_REDIS_MIGRATE = new RegExp(`(\\bmigrate\\b[^\\n]*?\\b(?:auth|auth2\\s+${REDIS_VAL})\\s+)${REDIS_VAL}`, 'gi')
 const RE_REDIS_CONFIG = new RegExp(`(\\bconfig\\s+set\\b[^\\n]*?\\b(?:requirepass|masterauth)\\s+)${REDIS_VAL}`, 'gi')
-// cqlsh's LOGIN user 'pw' (line start only, so CQL's `LOGIN = true` is left alone).
-const RE_CQL_LOGIN = new RegExp(`^(\\s*login\\s+${REDIS_VAL}\\s+)${REDIS_VAL}`, 'gim')
+// cqlsh's LOGIN user 'pw': the whole line, password quoted — so neither CQL's
+// `LOGIN = true` nor prose such as "login via sso" is touched.
+const RE_CQL_LOGIN = new RegExp(`^(\\s*login\\s+${REDIS_VAL}\\s+)${QUOTED}[ \\t]*;?[ \\t]*$`, 'gim')
 const RE_REDIS_ACL_LINE = /^\s*acl\s+setuser\b[^\n]*/gim
 const RE_REDIS_ACL_SECRET = /(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)/g
 // Credential keys in a JSON request body (Elasticsearch _security, snapshot repository
