@@ -724,7 +724,8 @@ export const catalogue = {
         "precheck",
         "export",
         "review",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {

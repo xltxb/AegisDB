@@ -94,3 +94,15 @@ func TestRealExplainDigest_Postgres(t *testing.T) {
 		t.Fatalf("应是顺序扫描: %+v", res.Plan)
 	}
 }
+
+func TestStripMSSQLParamDecl(t *testing.T) {
+	for in, want := range map[string]string{
+		"(@1 varchar(8000))SELECT * FROM [dbo].[e] WHERE [phone]=@1": "SELECT * FROM [dbo].[e] WHERE [phone]=@1",
+		"(@P1 nvarchar(4000),@P2 int) SELECT 1":                      "SELECT 1",
+		"SELECT (1)":                                                 "SELECT (1)",
+	} {
+		if got := stripMSSQLParamDecl(in); got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
+	}
+}

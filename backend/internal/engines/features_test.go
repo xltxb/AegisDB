@@ -15,7 +15,7 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 		}
 		for _, f := range AllFeatures {
 			want := (f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)) &&
-				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG, TiDB, OceanBase}, e.ID))
+				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG, TiDB, OceanBase, MSSQL}, e.ID))
 			if e.Supports(f) != want {
 				t.Errorf("%s supports %s = %v, want %v", e.ID, f, e.Supports(f), want)
 			}
@@ -23,11 +23,11 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 	}
 }
 
-// SQL Server(#241):没有业务查询、执行窗口、结构对比、在线变更,别的都有。
+// SQL Server(#241):没有业务查询、执行窗口、结构对比、在线变更,别的都有(巡检 #281 起有)。
 func TestFeatures_MSSQL(t *testing.T) {
 	e, _ := ByID(MSSQL)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("mssql supports %s = %v, want %v", f, e.Supports(f), want)
 		}

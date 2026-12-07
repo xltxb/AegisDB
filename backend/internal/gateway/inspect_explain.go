@@ -103,6 +103,8 @@ func RealExplainDigest(ctx context.Context, conn *model.Connection, digest strin
 		return explainTiDB(ctx, c, digest)
 	case dialectOceanBase:
 		return explainOceanBase(ctx, c, digest)
+	case dialectMSSQL:
+		return explainMSSQL(ctx, c, digest)
 	}
 	return nil, FeatureErr(conn.Engine, engines.FeatInspect)
 }
