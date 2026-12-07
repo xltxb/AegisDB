@@ -15,7 +15,7 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 		}
 		for _, f := range AllFeatures {
 			want := (f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)) &&
-				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG}, e.ID))
+				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG, TiDB, OceanBase}, e.ID))
 			if e.Supports(f) != want {
 				t.Errorf("%s supports %s = %v, want %v", e.ID, f, e.Supports(f), want)
 			}

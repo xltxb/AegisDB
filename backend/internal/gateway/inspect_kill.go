@@ -50,10 +50,13 @@ func KillStatement(engine, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch engineFamily(engine) {
-	case familyMySQL:
+	switch inspectDialect(engine) {
+	case dialectMySQL, dialectOceanBase:
 		return "KILL " + strconv.FormatUint(n, 10), nil
-	case familyPostgres:
+	case dialectTiDB:
+		// TiDB 6.1 起连接号全局唯一(global kill),KILL 在任一 TiDB 节点上都能终止别的节点上的会话
+		return "KILL " + strconv.FormatUint(n, 10), nil
+	case dialectPostgres:
 		return "SELECT pg_terminate_backend(" + strconv.FormatUint(n, 10) + ")", nil
 	}
 	return "", FeatureErr(engine, engines.FeatInspect)
@@ -78,13 +81,8 @@ func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*
 		defer release()
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		in := &inspector{ctx: cctx, db: db, snap: &InspectSnapshot{Family: engineFamily(conn.Engine)}}
-		switch in.snap.Family {
-		case familyMySQL:
-			in.mysqlLockGraph()
-		case familyPostgres:
-			in.pgLockGraph()
-		}
+		in := &inspector{ctx: cctx, db: db, snap: &InspectSnapshot{Family: engineFamily(conn.Engine), Dialect: inspectDialect(conn.Engine)}}
+		in.lockGraph()
 		p := &SessionPrint{TakenAt: time.Now()}
 		for _, e := range in.snap.LockEdges {
 			if e.Blocker == id {
@@ -99,8 +97,15 @@ func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*
 		}
 		// 不在锁图上(已经不挡人了):单独查一下它还在不在
 		var q string
-		switch in.snap.Family {
-		case familyMySQL:
+		switch in.snap.Dialect {
+		case dialectTiDB:
+			q = `SELECT p.ID AS id, IFNULL(p.USER,'') AS u, IFNULL(p.HOST,'') AS h, IFNULL(p.DB,'') AS db, IFNULL(p.COMMAND,'') AS st,
+				IFNULL(TIMESTAMPDIFF(SECOND, t.START_TIME, NOW()),0) AS ts
+				FROM information_schema.CLUSTER_PROCESSLIST p LEFT JOIN information_schema.CLUSTER_TIDB_TRX t ON t.SESSION_ID = p.ID
+				WHERE p.ID = ` + id
+		case dialectOceanBase:
+			q = obSessionLookup(id)
+		case dialectMySQL:
 			q = `SELECT p.ID AS id, IFNULL(p.USER,'') AS u, IFNULL(p.HOST,'') AS h, IFNULL(p.DB,'') AS db, IFNULL(p.COMMAND,'') AS st,
 				IFNULL(TIMESTAMPDIFF(SECOND, t.trx_started, NOW()),0) AS ts
 				FROM information_schema.PROCESSLIST p LEFT JOIN information_schema.INNODB_TRX t ON t.trx_mysql_thread_id = p.ID

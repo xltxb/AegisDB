@@ -25,7 +25,8 @@ import (
 
 // InspectSnapshot 是一次采集的结果。数值拿不到时为 nil / 空。
 type InspectSnapshot struct {
-	Family    string `json:"family"` // mysql | postgres
+	Family    string `json:"family"`  // 协议家族:mysql | postgres | …
+	Dialect   string `json:"dialect"` // 采集方言(inspect_dialect.go):mysql | postgres | tidb | oceanbase | …
 	Version   string `json:"version"`
 	UptimeSec *int64 `json:"uptimeSec,omitempty"`
 	ReadOnly  *bool  `json:"readOnly,omitempty"` // MySQL read_only / PG 处于恢复(备库)
@@ -52,10 +53,12 @@ type InspectSnapshot struct {
 	Skipped    []InspectSkipped `json:"skipped"`    // 没采到的项
 	// 锁等待图(.scratch/ai-incident):边是"等待者 → 阻塞者",节点是图上每个会话的详情。
 	// 诊断详情页据此画锁阻塞树。行锁与元数据锁(MySQL MDL)都在里面,Object 说锁的是什么。
-	LockEdges   []InspectLockEdge `json:"lockEdges"`
-	LockNodes   []InspectLockNode `json:"lockNodes"`
-	CollectedAt time.Time         `json:"collectedAt"` //
-	TookMs      int64             `json:"tookMs"`
+	LockEdges []InspectLockEdge `json:"lockEdges"`
+	LockNodes []InspectLockNode `json:"lockNodes"`
+	// Health:引擎特有的健康结论(见 InspectHealth),规则层原样列进问题清单
+	Health      []InspectHealth `json:"health,omitempty"`
+	CollectedAt time.Time       `json:"collectedAt"` //
+	TookMs      int64           `json:"tookMs"`
 }
 
 // InspectSession 是一个值得注意的会话。Kind:query 长查询 / trx 长事务 / idle-trx 事务中空闲 / lock-wait 等锁。
@@ -148,7 +151,7 @@ var inspectSlowSec = 60
 
 // SupportsInspect:连接的引擎有没有巡检采集器。
 func SupportsInspect(conn *model.Connection) bool {
-	return conn != nil && engines.Resolve(conn.Engine).Supports(engines.FeatInspect)
+	return conn != nil && engines.Resolve(conn.Engine).Supports(engines.FeatInspect) && inspectDialect(conn.Engine) != ""
 }
 
 // RealInspect 采一份快照。连接中途被断开时换新连接重试一次(与元数据读取同一规则)。
@@ -175,16 +178,20 @@ func realInspectOnce(parent context.Context, conn *model.Connection) (*InspectSn
 	defer cancel()
 	started := time.Now()
 	in := &inspector{ctx: ctx, db: db, snap: &InspectSnapshot{
-		Family: engineFamily(conn.Engine), CollectedAt: started,
+		Family: engineFamily(conn.Engine), Dialect: inspectDialect(conn.Engine), CollectedAt: started,
 		Sessions: []InspectSession{}, Blocked: []InspectSession{}, Replicas: []InspectReplica{},
 		Tables: []InspectTable{}, DeadTuples: []InspectTable{}, NoPKTables: []string{}, TopSQL: []InspectStmt{},
 		Databases: []InspectTable{}, Skipped: []InspectSkipped{}, LockEdges: []InspectLockEdge{}, LockNodes: []InspectLockNode{},
 	}}
-	switch in.snap.Family {
-	case familyMySQL:
+	switch in.snap.Dialect {
+	case dialectMySQL:
 		err = in.mysql()
-	case familyPostgres:
+	case dialectPostgres:
 		err = in.postgres()
+	case dialectTiDB:
+		err = in.tidb()
+	case dialectOceanBase:
+		err = in.oceanbase()
 	default:
 		err = FeatureErr(conn.Engine, engines.FeatInspect)
 	}

@@ -93,3 +93,14 @@ func TestSanitizeSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// #281:采集器给出的引擎特有健康结论原样列进问题清单,并参与打分。
+func TestInspectFindings_EngineHealth(t *testing.T) {
+	s := &gateway.InspectSnapshot{Dialect: "tidb", Health: []gateway.InspectHealth{
+		{Severity: "critical", Category: "replication", Title: "TiKV 节点不在线", Object: "store 4", Detail: "状态 Down"},
+	}}
+	fs := inspectFindings(s)
+	if len(fs) != 1 || fs[0].Severity != "critical" || fs[0].Object != "store 4" || fs[0].Category != "replication" {
+		t.Fatalf("健康结论: %+v", fs)
+	}
+}

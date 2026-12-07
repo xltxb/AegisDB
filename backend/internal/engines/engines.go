@@ -267,9 +267,9 @@ var catalogue = []Engine{
 	{ID: MySQL, Label: "MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
 	{ID: PolarDB, Label: "PolarDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
 	{ID: Aurora, Label: "Aurora MySQL", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: withOSCInspect},
-	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlFeatures},
+	{ID: TiDB, Label: "TiDB", Family: FamilyMySQL, Review: ReviewTiDB, DefaultPort: 4000, Features: sqlInspect},
 	{ID: MariaDB, Label: "MariaDB", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 3306, Features: sqlInspect},
-	{ID: OceanBase, Label: "OceanBase", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 2881, Features: sqlFeatures},
+	{ID: OceanBase, Label: "OceanBase", Family: FamilyMySQL, Review: ReviewMySQL, DefaultPort: 2881, Features: sqlInspect},
 	// StarRocks:审核用通用方言 —— MySQL 方言的建议(ENGINE=InnoDB、utf8mb4)在它上面是错的。
 	// 没有事务,只读执行靠"实例上没有自定义函数"保证(gateway/olap_udf.go,ADR 0030)。
 	{ID: StarRocks, Label: "StarRocks", Family: FamilyMySQL, Review: ReviewGeneric, DefaultPort: 9030, Features: sqlFeatures},

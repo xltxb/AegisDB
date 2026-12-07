@@ -155,7 +155,9 @@ func TestRealInspect_UnsupportedEngine(t *testing.T) {
 }
 
 // 锁等待图:一条"等待者 → 阻塞者"的边,两端的会话都有详情(账号、客户端),都不是系统线程。
-func assertLockGraph(t *testing.T, s *InspectSnapshot) {
+func assertLockGraph(t *testing.T, s *InspectSnapshot) { assertLockGraphUser(t, s, "it") }
+
+func assertLockGraphUser(t *testing.T, s *InspectSnapshot, user string) {
 	t.Helper()
 	if len(s.LockEdges) == 0 {
 		t.Fatalf("应有锁等待边: %+v skipped=%+v", s.LockEdges, s.Skipped)
@@ -170,7 +172,7 @@ func assertLockGraph(t *testing.T, s *InspectSnapshot) {
 	}
 	for _, id := range []string{e.Waiter, e.Blocker} {
 		n, ok := nodes[id]
-		if !ok || n.User != "it" || n.System {
+		if !ok || n.User != user || n.System {
 			t.Errorf("会话 %s 的详情: %+v (all %+v)", id, n, s.LockNodes)
 		}
 	}
