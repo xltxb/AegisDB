@@ -228,6 +228,8 @@ func main() {
 
 	// Background: 跨副本实时推送(#276):诊断单 / 告警的变化经存储库(PG 用 pg_notify,MySQL 用事件表)转给别的副本。
 	go svc.RunEventRelay(context.Background())
+	// 「在线用户」跨副本可见(#278):每 10 秒把本副本的在线快照写进存储库;token 作废经上面的总线通知别的副本。
+	go svc.RunPresenceSync(context.Background())
 
 	tls := cfg.Server.TLSCert != "" && cfg.Server.TLSKey != ""
 	slog.Info("AegisDB listening", "version", version, "addr", cfg.Server.Addr, "env", cfg.Env, "driver", cfg.Database.Driver, "tls", tls)

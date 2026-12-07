@@ -35,6 +35,8 @@ type Services struct {
 	inspect inspectState
 	// events:控制台实时推送的事件总线(events.go)
 	events eventBus
+	// replica:本进程的随机标识(跨副本推送去回声、在线快照一副本一行,#276 / #278)
+	replica string
 	// 聊天渠道与绑定码的频控(chat_binding.go)
 	chatMu         sync.RWMutex
 	chatTransports map[chat.Channel]chat.Transport
@@ -103,6 +105,7 @@ func New(repo *repository.Repo, engine *gateway.RiskEngine, jwtMgr *jwt.Manager)
 		chatTests:     newFailBook[chatTester](1, chatTestEvery, chatTestEvery),
 		chatReplies:   newFailBook[chatAccount](chatReplyMax, time.Minute, time.Minute),
 		chatRefusals:  newFailBook[chatRefusal](1, time.Minute, time.Minute),
+		replica:       newOrigin(),
 	}
 	// Seed counters from the MAX existing sequence (never reuse a number, even
 	// after rows are deleted); fall back to the demo base on a fresh DB.

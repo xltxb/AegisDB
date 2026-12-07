@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"aegisdb/internal/model"
+	"aegisdb/internal/presence"
 )
 
 const (
@@ -49,7 +50,7 @@ func newOrigin() string {
 // RunEventRelay 把本进程的推送转给别的副本,并把别的副本的推送投给本进程的订阅者。阻塞到 ctx 结束。
 // 由 main 启动;测试里不启动时 publish 只在本进程投递(与从前一样)。
 func (s *Services) RunEventRelay(ctx context.Context) {
-	origin := newOrigin()
+	origin := s.replica
 	out := make(chan LiveEvent, 256)
 	s.events.mu.Lock()
 	s.events.out = out
@@ -105,7 +106,27 @@ func (s *Services) receive(origin string, m relayMsg) {
 	if m.Origin == origin || m.Kind == "" {
 		return
 	}
+	if m.Kind == kindPresenceDrop { // 副本之间的内部消息,不推给浏览器
+		presence.Default.DropUserLocal(m.ID)
+		return
+	}
 	s.deliverLocal(m.LiveEvent)
+}
+
+// kindPresenceDrop:某人的 token 全部作废了(退出、停用、重置口令、改角色),各副本删掉他的在线会话(#278)。
+const kindPresenceDrop = "presence-drop"
+
+// publishRemote 只发给别的副本(总线没跑就什么都不做)。
+func (s *Services) publishRemote(e LiveEvent) {
+	s.events.mu.Lock()
+	out := s.events.out
+	s.events.mu.Unlock()
+	if out != nil {
+		select {
+		case out <- e:
+		default:
+		}
+	}
 }
 
 // ---------------- PostgreSQL ----------------
