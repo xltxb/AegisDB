@@ -77,6 +77,8 @@ export const appRoutes: AppRoute[] = [
   { path: 'admin/exec-windows', name: 'admin-exec-windows', view: () => import('@/views/ExecWindowsView'), menuKey: 'execwindow', portal: 'admin' },
   { path: 'admin/pipelines', name: 'pipelines', view: () => import('@/views/PipelinesView'), menuKey: 'pipelines', gate: 'pipeline', portal: 'admin' },
   { path: 'admin/settings', name: 'settings', view: () => import('@/views/SettingsView'), menuKey: 'settings', portal: 'admin' },
+  // 值班排班(#289):系统设置同一道门
+  { path: 'admin/oncall', name: 'oncall', view: () => import('@/views/OnCallView'), menuKey: 'oncall', gate: 'settings', portal: 'admin' },
 ]
 
 // 旧地址:书签、文档里的链接照样能打开(query 一并带过去)

@@ -9,8 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus,
-} from '@/types'
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
 // from/to window takes precedence over the relative range on the backend.
@@ -607,6 +606,15 @@ export const api = {
   adminEnter: () => http.post<any, Envelope<any>>('/admin/enter', null, { quietAdminGate: true }),
   adminHeartbeat: () => http.post<any, Envelope<any>>('/admin/heartbeat'),
   settings: () => http.get<any, Envelope<SettingsResp>>('/settings').then(ok),
+  // 值班排班(#289)
+  onCallSchedules: () => http.get<any, Envelope<OnCallSchedule[]>>('/oncall/schedules').then(ok),
+  onCallSave: (id: number, body: OnCallInput) =>
+    (id ? http.put<any, Envelope<OnCallSchedule>>(`/oncall/schedules/${id}`, body) : http.post<any, Envelope<OnCallSchedule>>('/oncall/schedules', body)).then(ok),
+  onCallDelete: (id: number) => http.delete<any, Envelope<null>>(`/oncall/schedules/${id}`).then(ok),
+  onCallPreview: (id: number, days = 14) => http.get<any, Envelope<OnCallShift[]>>(`/oncall/schedules/${id}/preview`, { params: { days } }).then(ok),
+  onCallAddOverride: (id: number, body: { layer: string; userId: number; startsAt: string; endsAt: string; note: string }) =>
+    http.post<any, Envelope<OnCallOverride>>(`/oncall/schedules/${id}/overrides`, body).then(ok),
+  onCallDeleteOverride: (id: number) => http.delete<any, Envelope<null>>(`/oncall/overrides/${id}`).then(ok),
   // 必须过 ok():服务端会拒绝(例如 SSO 配置不合法,回 40001),不认业务码的话,被拒的保存
   // 也会弹"设置已保存" —— 人以为 SSO 开了,其实一项都没存。
   saveSettings: (body: Record<string, any>) => http.put<any, Envelope<any>>('/settings', body).then(ok),

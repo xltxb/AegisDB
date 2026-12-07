@@ -1446,3 +1446,19 @@ export interface SchemaDiffResp {
   /** 这一边一张表都没读到(不是错误,多半是库名写错了) */
   emptySide?: 'left' | 'right' | 'both'
 }
+
+// 值班排班(#289)
+export interface OnCallPerson { userId: number; name: string; email: string; source: 'rotation' | 'override' | 'pagerduty' }
+export interface OnCallNow { scheduleId: number; scheduleName: string; primary?: OnCallPerson; secondary?: OnCallPerson; notes?: string[] }
+export interface OnCallMember { userId: number; name: string; email: string; active: boolean }
+export interface OnCallOverride { id: number; scheduleId: number; layer: 'primary' | 'secondary'; userId: number; startsAt: string; endsAt: string; note: string; createdBy: string }
+export interface OnCallSchedule {
+  id: number; name: string; tierCodes: string; tiers: string[]; rotation: 'daily' | 'weekly'; handoffTime: string; startDate: string
+  pdPrimaryId: string; pdSecondaryId: string; enabled: boolean
+  primary: OnCallMember[]; secondary: OnCallMember[]; overrides: OnCallOverride[]; now: OnCallNow
+}
+export interface OnCallInput {
+  name: string; tiers: string[]; rotation: 'daily' | 'weekly'; handoffTime: string; startDate: string
+  primary: number[]; secondary: number[]; pdPrimaryId: string; pdSecondaryId: string; enabled: boolean
+}
+export interface OnCallShift { start: string; end: string; primary?: OnCallPerson; secondary?: OnCallPerson }
