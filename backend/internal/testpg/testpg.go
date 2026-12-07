@@ -618,7 +618,7 @@ func defaultGlobs() []string {
 var globVersionRe = regexp.MustCompile(`(?i)postgresql(?:@|[/\\])(\d+)`)
 
 const installHint = "install PostgreSQL >= 13 (macOS: `brew install postgresql@18`; Linux/Windows: the official PostgreSQL packages from postgresql.org), " +
-	"(initdb/pg_ctl refuse to run as root, common in containers: run the tests as a non-root user or point " + envStorePG + " at a server), " +
+	"(as root, initdb/pg_ctl/postgres are run as the unprivileged user postgres, or nobody if there is none), " +
 	"or set " + envPGBin + " to the directory holding initdb/pg_ctl/postgres, " +
 	"or set " + envStorePG + " to a libpq key=value string (no dbname) of a disposable server tests may use"
 
@@ -695,6 +695,7 @@ type instance struct {
 func command(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
 	cmd.WaitDelay = cmdWaitDelay // never hang on a pipe a daemon inherited
+	dropPrivileges(cmd)          // root 下 initdb / pg_ctl 拒绝运行:降权到非特权用户(testpg_unix.go)
 	return cmd
 }
 
@@ -715,6 +716,10 @@ func startInstance(bin, root string, firstPort int) (*instance, error) {
 		return nil, fmt.Errorf("testpg: %w", err)
 	}
 	inst := &instance{bin: bin, dir: dir}
+	if err := prepareInstanceDir(dir); err != nil {
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("testpg: prepare %s: %w", dir, err)
+	}
 	ok := false
 	defer func() {
 		if !ok {

@@ -30,3 +30,7 @@ func processAlive(pid int) bool {
 // startWatchdog is unix-only; on Windows a crashed run's directory is
 // removed by the next run's stale-directory sweep.
 func startWatchdog(pgCtl, dir string) *exec.Cmd { return nil }
+
+// root 下降权只在 unix 上有意义。
+func dropPrivileges(*exec.Cmd)        {}
+func prepareInstanceDir(string) error { return nil }
