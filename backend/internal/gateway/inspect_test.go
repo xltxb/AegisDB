@@ -30,6 +30,12 @@ func inspectPG(t *testing.T) *model.Connection {
 // holdLock 在一个连接里开事务锁住一行,再让另一个连接去改同一行而等锁;返回收尾函数。
 func holdLock(t *testing.T, conn *model.Connection, setup []string, lock, wait string) func() {
 	t.Helper()
+	return holdLockBegin(t, conn, setup, "BEGIN", lock, wait)
+}
+
+// holdLockBegin 同 holdLock,开事务的语句由调用方给(T-SQL 是 BEGIN TRANSACTION)。
+func holdLockBegin(t *testing.T, conn *model.Connection, setup []string, begin, lock, wait string) func() {
+	t.Helper()
 	rawExec(t, conn, setup...)
 	drv, dsn, _ := engineDriver(conn)
 	dsn = strings.Replace(dsn, "sslmode=require", "sslmode=disable", 1)
@@ -42,7 +48,7 @@ func holdLock(t *testing.T, conn *model.Connection, setup []string, lock, wait s
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := holder.ExecContext(ctx, "BEGIN"); err != nil {
+	if _, err := holder.ExecContext(ctx, begin); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := holder.ExecContext(ctx, lock); err != nil {

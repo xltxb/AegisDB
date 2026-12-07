@@ -51,7 +51,7 @@ func KillStatement(engine, id string) (string, error) {
 		return "", err
 	}
 	switch inspectDialect(engine) {
-	case dialectMySQL, dialectOceanBase:
+	case dialectMySQL, dialectOceanBase, dialectMSSQL:
 		return "KILL " + strconv.FormatUint(n, 10), nil
 	case dialectTiDB:
 		// TiDB 6.1 起连接号全局唯一(global kill),KILL 在任一 TiDB 节点上都能终止别的节点上的会话
@@ -105,6 +105,8 @@ func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*
 				WHERE p.ID = ` + id
 		case dialectOceanBase:
 			q = obSessionLookup(id)
+		case dialectMSSQL:
+			q = mssqlSessionLookup(id)
 		case dialectMySQL:
 			q = `SELECT p.ID AS id, IFNULL(p.USER,'') AS u, IFNULL(p.HOST,'') AS h, IFNULL(p.DB,'') AS db, IFNULL(p.COMMAND,'') AS st,
 				IFNULL(TIMESTAMPDIFF(SECOND, t.trx_started, NOW()),0) AS ts

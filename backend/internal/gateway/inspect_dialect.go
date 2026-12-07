@@ -12,6 +12,7 @@ const (
 	dialectPostgres  = "postgres"  // PostgreSQL、PolarDB-PG
 	dialectTiDB      = "tidb"      // TiDB
 	dialectOceanBase = "oceanbase" // OceanBase(MySQL 模式)
+	dialectMSSQL     = "mssql"     // SQL Server
 )
 
 // inspectDialect:引擎用哪一套采集器;没有采集器的返回 ""。
@@ -25,6 +26,8 @@ func inspectDialect(engine string) string {
 		return dialectTiDB
 	case engines.OceanBase:
 		return dialectOceanBase
+	case engines.MSSQL:
+		return dialectMSSQL
 	}
 	return ""
 }

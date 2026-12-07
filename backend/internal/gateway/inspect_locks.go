@@ -66,6 +66,8 @@ func (in *inspector) lockGraph() {
 		in.tidbLockGraph()
 	case dialectOceanBase:
 		in.obLockGraph()
+	case dialectMSSQL:
+		in.mssqlLockGraph()
 	}
 }
 

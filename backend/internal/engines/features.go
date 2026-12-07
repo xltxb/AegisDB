@@ -75,6 +75,7 @@ var (
 // 目录)、在线变更。
 var mssqlFeatures = []Feature{
 	FeatExec, FeatCancel, FeatBrowse, FeatExplain, FeatPrecheck, FeatExport, FeatReview, FeatReadOnly,
+	FeatInspect, // #281:DMV 采集器,见 gateway/inspect_mssql.go
 }
 
 // clickhouseFeatures:ClickHouse(ADR 0035)。暂不声明的:业务查询与执行窗口(要按 ClickHouse 的
