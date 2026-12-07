@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyDynamo {
+		return dynamoSchema(conn) // region → 表(dynamo_browse.go)
+	}
 	if fam == familyES {
 		return esSchema(conn) // 集群 → 索引与数据流(es_browse.go)
 	}

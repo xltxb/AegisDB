@@ -208,7 +208,7 @@ func (s *Services) approvedScriptDenied(actor *model.User, ap *model.Approval, c
 	}
 	roleIDs := s.Repo.EffectiveRoleIDs(actor)
 	for i, sql := range splitStatements(content) {
-		if v := s.Engine.EvaluateFor(roleIDs, conn.Engine, tier, sql); v.Action == gateway.ActionDeny {
+		if v := s.Engine.EvaluateConn(roleIDs, conn, tier, sql); v.Action == gateway.ActionDeny {
 			return apimsg.Errorf("第 %d 条语句现在被禁止执行(%s),请确认你有权执行这份脚本", i+1, v.Rule)
 		}
 	}
@@ -262,7 +262,7 @@ func (s *Services) runApprovedScript(ctx context.Context, actor *model.User, ap 
 	exitPos := 0
 	for i, sql := range stmts {
 		flow.Observe(sql)
-		if v := s.Engine.EvaluateFor(roleIDs, conn.Engine, tier, sql); v.Action == gateway.ActionDeny {
+		if v := s.Engine.EvaluateConn(roleIDs, conn, tier, sql); v.Action == gateway.ActionDeny {
 			err := apimsg.Errorf("第 %d 条语句已被规则禁止(%s),脚本在此中止", i+1, v.Rule)
 			m := apimsg.Sprintf("· 已执行 %d/%d 条后中止 · %s", i, len(stmts), err)
 			return gateway.ExecResult{Output: m.S, OutputRef: m.Ref, Rows: i, Err: err}

@@ -254,7 +254,7 @@ func (s *Services) rawVerdict(u *model.User, conn *model.Connection, stmts []str
 	roleIDs := s.Repo.EffectiveRoleIDs(u)
 	var hits []model.RuleRef // one entry per gated statement, in script order
 	for i, st := range stmts {
-		v := s.Engine.EvaluateFor(roleIDs, conn.Engine, tier, st)
+		v := s.Engine.EvaluateConn(roleIDs, conn, tier, st)
 		if v.Action != gateway.ActionAllow && v.Ref != nil {
 			hits = append(hits, *batchHitRef(i+1, v))
 		}
@@ -336,7 +336,7 @@ func (s *Services) execJudged(ctx context.Context, u *model.User, conn *model.Co
 	}
 	// 这条路不经过 strictestVerdict(它按单条语句判),所以放宽要在这里显式接上 ——
 	// 否则同一条语句在终端里免审批、走脚本执行却要审批。
-	v, win := s.relaxByWindow(conn, []string{sql}, s.Engine.EvaluateFor(s.Repo.EffectiveRoleIDs(u), conn.Engine, tier, sql), time.Now())
+	v, win := s.relaxByWindow(conn, []string{sql}, s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(u), conn, tier, sql), time.Now())
 	return s.applyVerdict(ctx, u, conn, sql, v, reason, win)
 }
 
@@ -1252,7 +1252,7 @@ func (s *Services) judgeScan(u *model.User, conn *model.Connection, scan *dto.Sc
 	for i := range scan.Statements {
 		st := &scan.Statements[i]
 		p.at(i+1, st.SQL)
-		v, win := s.relaxByWindow(conn, []string{st.SQL}, s.Engine.EvaluateFor(roleIDs, conn.Engine, tier, st.SQL), now)
+		v, win := s.relaxByWindow(conn, []string{st.SQL}, s.Engine.EvaluateConn(roleIDs, conn, tier, st.SQL), now)
 		st.Action = v.Action
 		if win != nil { // 本该审批,窗口放行:报告里写明是哪个窗口
 			st.Rule = v.Rule

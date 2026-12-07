@@ -51,6 +51,8 @@ const (
 	FamilyRedis Family = "redis"
 	// Elasticsearch 的 REST 接口(go-elasticsearch v8,Runner,ADR 0044)。命令按 Kibana Dev Tools 的写法。
 	FamilyElasticsearch Family = "elasticsearch"
+	// DynamoDB 的 JSON 协议(aws-sdk-go-v2 的签名,Runner,ADR 0045)。PartiQL 与「API 名 + JSON 参数」。
+	FamilyDynamoDB Family = "dynamodb"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -250,7 +252,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis, FamilyElasticsearch:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis, FamilyElasticsearch, FamilyDynamoDB:
 		return true
 	}
 	return false
@@ -349,7 +351,8 @@ var catalogue = []Engine{
 	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlInspect},
-	{ID: DynamoDB, Label: "DynamoDB", Features: runnerFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
+	// DynamoDB(ADR 0045):region 必填;endpoint 只在连 DynamoDB Local 或私有端点时填;凭据是访问密钥
+	{ID: DynamoDB, Label: "DynamoDB", Family: FamilyDynamoDB, Features: dynamoFeatures, Review: ReviewGeneric, Credential: "secretAccessKey", Fields: []Field{
 		{Key: "region", Store: StoreOption, Kind: KindText, Required: true, Locates: true},
 		{Key: "endpoint", Store: StoreOption, Kind: KindText, Locates: true},
 		{Key: "accessKeyId", Store: StoreOption, Kind: KindText, Required: true},

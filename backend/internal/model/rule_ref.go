@@ -30,6 +30,7 @@ const (
 	RuleDictDeny           = "dictDeny"           // 高危命令字典判该分层禁止直接执行(args: tier)
 	RuleDictApprove        = "dictApprove"        // 高危命令字典判需审批
 	RuleStrictNoWhere      = "strictNoWhere"      // 严格模式:无 WHERE 的 DELETE / UPDATE
+	RuleDynamoFullScan     = "dynamoFullScan"     // 严格模式:DynamoDB 的全表扫描(没有按分区键过滤的读,按读取量计费)
 	RuleWritesFile         = "writesFile"         // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK、COPY INTO @stage、PUT / GET、Trino 的 file: / local: 位置、Hive 的 INSERT OVERWRITE DIRECTORY / dfs:写出文件
 	RuleTSQLHighRisk       = "tsqlHighRisk"       // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
 	RuleCHHighRisk         = "chHighRisk"         // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
@@ -37,6 +38,7 @@ const (
 	RuleTrinoHighRisk      = "trinoHighRisk"      // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
 	RuleHiveHighRisk       = "hiveHighRisk"       // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
 	RuleMongoHighRisk      = "mongoHighRisk"      // MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令)(args: op)
+	RuleDynamoHighRisk     = "dynamoHighRisk"     // DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令)(args: op)
 	RuleESHighRisk         = "esHighRisk"         // Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点)(args: op)
 	RuleRedisHighRisk      = "redisHighRisk"      // Redis 的高危操作(清库、KEYS、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令)(args: op)
 	RuleDatabricksHighRisk = "databricksHighRisk" // Databricks 越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数)(args: op)
@@ -277,6 +279,8 @@ func RenderRule(r *RuleRef) string {
 		return "高危命令字典 · 需审批"
 	case RuleStrictNoWhere:
 		return "严格模式 · 无 WHERE 的 DELETE / UPDATE"
+	case RuleDynamoFullScan:
+		return "严格模式 · DynamoDB 全表扫描(没有按分区键过滤,按读取量计费)"
 	case RuleSQLiteFileOp:
 		return "SQLite 的 ATTACH / DETACH / VACUUM INTO 会碰网关主机上的文件 · 禁止"
 	case RuleWritesFile:
@@ -291,6 +295,8 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleDynamoHighRisk:
+		return "DynamoDB 高危操作 " + r.Args["op"] + "(删除表、从备份恢复或导入导出整表、改备份与全局表、把数据流出到 Kinesis、改资源策略、认不出的命令)· 需审批"
 	case RuleESHighRisk:
 		return "Elasticsearch 高危操作 " + r.Args["op"] + "(在服务器上跑脚本、删除多个索引、改集群 / 节点 / 快照 / 许可 / 安全配置、从远端集群搬数据、停别的任务、认不出的端点)· 需审批"
 	case RuleRedisHighRisk:

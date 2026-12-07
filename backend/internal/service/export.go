@@ -276,7 +276,7 @@ func (s *Services) enqueueExport(u *model.User, connID int64, sql, name, databas
 	if err != nil {
 		return nil, ErrBadRequest // unresolvable tier — see tierOf; not judged as allow
 	}
-	if v := s.Engine.EvaluateFor(s.Repo.EffectiveRoleIDs(u), conn.Engine, tier, sql); v.Action != gateway.ActionAllow {
+	if v := s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(u), conn, tier, sql); v.Action != gateway.ActionAllow {
 		s.recordAuditSrc(model.AuditSourceExport, u, conn, sql, v.Risk, model.ResultRejected, "", "intercept")
 		return nil, ErrForbidden
 	}

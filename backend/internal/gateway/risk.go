@@ -2,10 +2,12 @@
 package gateway
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
+	"time"
 
 	"aegisdb/internal/model"
 	"aegisdb/pkg/sqlutil"
@@ -1229,6 +1231,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if engineFamily(engine) == familyRedis {
 		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
 	}
+	if engineFamily(engine) == familyDynamo {
+		dictText = dynamoDictText(sql) // 同上:DeleteTable → DROP,DELETE → DELETE …(dynamo_judge.go)
+	}
 	if engineFamily(engine) == familyES {
 		dictText = esDictText(sql) // 同上:删索引 → DROP,_delete_by_query → DELETE …(es_judge.go)
 	}
@@ -1250,6 +1255,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if strict && (d.UnscopedMutation(sql) || (!nonSQL(engine) && NoWhereFor(engine, sql))) {
 		lvl = model.RiskHigh
 		ref = model.NewRuleRef(model.RuleStrictNoWhere)
+		if engineFamily(engine) == familyDynamo && cap == "select" { // 读的"全量"是全表扫描(成本护栏)
+			ref = model.NewRuleRef(model.RuleDynamoFullScan)
+		}
 	}
 	// SQL Server 上越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …):不管字典怎么配,至少高危审批
 	if isMSSQL(engine) && ref == nil && lvl != model.RiskHigh {
@@ -1305,6 +1313,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := MongoHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
+		}
+	}
+	// DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令):至少高危审批
+	if engineFamily(engine) == familyDynamo && ref == nil && lvl != model.RiskHigh {
+		if op := DynamoHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleDynamoHighRisk, "op", op)
 		}
 	}
 	// Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点):至少高危审批
@@ -1504,7 +1519,7 @@ func stricterLevel(a, b string) string {
 // nonSQLDialect:不是 SQL 的方言(MongoDB、Redis、Elasticsearch):读不出动词就是解析不了,不往 SQL 的客户端命令上靠。
 func nonSQLDialect(d Dialect) bool {
 	switch d.Name() {
-	case "mongo", "redis", "elasticsearch":
+	case "mongo", "redis", "elasticsearch", "dynamodb":
 		return true
 	}
 	return false
@@ -1514,4 +1529,36 @@ func nonSQLDialect(d Dialect) bool {
 // 一起决定读写)。读不出的按写。
 type stmtCapabilityDialect interface {
 	StatementCapability(stmt string) (verb, cap string)
+}
+
+// EvaluateConn 是 EvaluateFor,另外用得上这个连接的判定在这里加:
+//
+//   - DynamoDB 的全表扫描(成本护栏,ADR 0045):有 WHERE 的 SELECT 是不是全表扫描,要看表(或索引)的分区键。
+//     按连接查表结构(带缓存),WHERE 没有对分区键做等值 / IN 过滤时,在严格模式开着的分层上至少审批。
+//     查不到表结构时按会扫描算。没有 WHERE 的 SELECT 与 Scan 只看文本就知道,EvaluateFor 已经判了。
+//
+// 服务层拿得到连接的地方都应该调它;EvaluateFor 留给只有引擎名的调用方(以及测试)。
+func (e *RiskEngine) EvaluateConn(roleIDs []int64, conn *model.Connection, tier, sql string) Verdict {
+	if conn == nil {
+		return e.EvaluateFor(roleIDs, "", tier, sql)
+	}
+	v := e.EvaluateFor(roleIDs, conn.Engine, tier, sql)
+	if engineFamily(conn.Engine) != familyDynamo || v.Action == ActionDeny {
+		return v
+	}
+	strict, err := e.store.StrictNoWhere(tier)
+	if err != nil {
+		return unavailableVerdict(v.Command, err)
+	}
+	if !strict {
+		return v
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, st := range SplitForJudge(conn.Engine, sql) {
+		if dynamoScans(ctx, conn, st) {
+			return stricterVerdict(v, verdict(ActionApprove, model.RiskHigh, v.Command, model.NewRuleRef(model.RuleDynamoFullScan)))
+		}
+	}
+	return v
 }
