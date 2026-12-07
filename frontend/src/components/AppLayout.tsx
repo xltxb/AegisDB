@@ -6,7 +6,7 @@ import { FolderKanban, ShieldHalf, ArrowLeftRight,
   LayoutDashboard, SquareTerminal, ClipboardCheck, Database, ShieldAlert, Layers, UsersRound, Rocket, GitBranch, SpellCheck,
   ScrollText, Settings, Activity as ActivityIcon, Languages, Bell, BellOff, BellRing, Play, ChevronRight, Hourglass,
   CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren,
-  LockKeyhole, Ellipsis, Bot, Link2, Unlink2, ChevronDown, PanelLeftClose, PanelLeftOpen, Search,
+  LockKeyhole, Ellipsis, Bot, Link2, Unlink2, ChevronDown, PanelLeftClose, PanelLeftOpen, Search, CalendarClock,
 } from 'lucide-react'
 import Watermark from '@/components/Watermark'
 import BrandMark from '@/components/BrandMark'
@@ -86,6 +86,7 @@ const adminNavItems: NavItem[] = [
   { key: 'execwindow', group: 'achange', admin: true, path: '/admin/exec-windows', icon: Clock, label: 'navExecWindowAll' },
   { key: 'pipelines', group: 'achange', admin: true, gate: 'pipeline', path: '/admin/pipelines', icon: GitBranch, label: 'navPipelines' },
   { key: 'audit', group: 'aaudit', auditor: true, path: '/admin/audit', icon: ScrollText, label: 'navAuditFull' },
+  { key: 'oncall', group: 'asystem', admin: true, gate: 'settings', path: '/admin/oncall', icon: CalendarClock, label: 'navOnCall' },
   { key: 'settings', group: 'asystem', admin: true, path: '/admin/settings', icon: Settings, label: 'navSettings' },
 ]
 

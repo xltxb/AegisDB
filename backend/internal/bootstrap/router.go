@@ -448,6 +448,15 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		// 读它等于读凭据 —— 与写配置同级,收归管理员(L-13)。
 		a.GET("/settings/webhook/deliveries", menu("settings"), admin, h.WebhookDeliveries)
 
+		// 值班排班(#289):管理员配
+		a.GET("/oncall/schedules", menu("settings"), admin, h.ListOnCallSchedules)
+		a.POST("/oncall/schedules", menu("settings"), admin, h.SaveOnCallSchedule)
+		a.PUT("/oncall/schedules/:id", menu("settings"), admin, h.SaveOnCallSchedule)
+		a.DELETE("/oncall/schedules/:id", menu("settings"), admin, h.DeleteOnCallSchedule)
+		a.GET("/oncall/schedules/:id/preview", menu("settings"), admin, h.PreviewOnCall)
+		a.POST("/oncall/schedules/:id/overrides", menu("settings"), admin, h.AddOnCallOverride)
+		a.DELETE("/oncall/overrides/:id", menu("settings"), admin, h.DeleteOnCallOverride)
+
 		// 服务账号 — the machine principal an API credential acts as. Creation is
 		// admin-only for the same reason issuing a credential is: together they
 		// are a standing grant of change rights to an external system. Lifecycle

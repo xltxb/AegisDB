@@ -2815,6 +2815,77 @@ paths:
       summary: '[settings · admin] 最近的投递结果'
       parameters: [{ name: limit, in: query, schema: { type: integer, default: 50 } }]
       responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /oncall/schedules:
+    get:
+      tags: [settings]
+      summary: '[settings · admin] 值班排班列表'
+      description: |
+        #289。每份排班管若干环境分层(tiers 空 = 全部),主值班 / 二线各一组人按天或按周轮换,到交班时刻(服务器本地时间)换下一位;
+        临时换班在其时段内顶替轮值;配了 PagerDuty 排班 ID 的那一层,此刻值班人以 PagerDuty 为准(按邮箱对到网关账号,拉不到退回内置轮值,
+        原因写在 now.notes)。返回每份排班的成员、未结束的换班与此刻值班人。
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    post:
+      tags: [settings]
+      summary: '[settings · admin] 新建值班排班'
+      description: 同一分层(或"不限分层")只能有一份启用的排班。PagerDuty token 在系统设置 oncall.pagerdutyToken(加密存储)。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 64 }
+                tiers: { type: array, items: { type: string } }
+                rotation: { type: string, enum: [daily, weekly] }
+                handoffTime: { type: string, example: '09:00' }
+                startDate: { type: string, example: '2026-12-07' }
+                primary: { type: array, items: { type: integer, format: int64 }, description: 按轮值顺序的用户 ID }
+                secondary: { type: array, items: { type: integer, format: int64 } }
+                pdPrimaryId: { type: string }
+                pdSecondaryId: { type: string }
+                enabled: { type: boolean }
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /oncall/schedules/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+    put:
+      tags: [settings]
+      summary: '[settings · admin] 修改值班排班(请求体同新建)'
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+    delete:
+      tags: [settings]
+      summary: '[settings · admin] 删除值班排班(连同它的换班)'
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /oncall/schedules/{id}/preview:
+    get:
+      tags: [settings]
+      summary: '[settings · admin] 接下来若干天的班次(内置轮值 + 换班,不含 PagerDuty)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: days, in: query, schema: { type: integer, default: 14, maximum: 60 } }
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /oncall/schedules/{id}/overrides:
+    post:
+      tags: [settings]
+      summary: '[settings · admin] 临时换班:[startsAt, endsAt) 由 userId 顶替某一层(最长 31 天)'
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layer: { type: string, enum: [primary, secondary] }
+                userId: { type: integer, format: int64 }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                note: { type: string, maxLength: 200 }
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /oncall/overrides/{id}:
+    delete:
+      tags: [settings]
+      summary: '[settings · admin] 撤销一次临时换班'
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
   /settings/lark/test:
     post:
       tags: [settings]

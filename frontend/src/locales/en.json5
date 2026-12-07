@@ -529,6 +529,7 @@
   connNeedPwAddr: 'The address changed: re-enter the password (a saved password is never sent to a new address)', connNeedPwReplicaMain: 'The replica address changed and it reuses the primary account: re-enter the primary password above, or give the replica its own account and password (a saved password is never sent to a new address)', connNeedPwReplicaOwn: 'The replica address changed: re-enter the replica password (a saved password is never sent to a new address)',
   qServedReplica: 'Replica', qServedFallback: 'Replica unavailable; served by the primary this time', qServedReadonly: 'Read-only account',
   navSchemaDiff: 'Schema diff', navInspection: 'Inspect', t_schemadiff: 'Schema diff', t_schemadiffSub: 'Table structure differences of one database across environments', t_inspection: 'Inspection reports', t_inspectionSub: 'Daily health reports per instance: from scheduled gateway inspection or an external AI inspection system', inspSummary: 'Reports received today: {got} / {total} · critical {c} · warning {w}', inspSearchPh: 'Search by instance name', inspFilter_all: 'All', inspFilter_critical: 'Critical', inspFilter_warning: 'Warning', inspFilter_missing: 'Not received today', inspFilter_ok: 'OK', inspLevel_critical: 'Critical', inspLevel_warning: 'Warning', inspLevel_ok: 'OK', inspLevel_none: 'No report', inspMissing: 'Not received today', inspSev_critical: 'Critical', inspSev_warning: 'Warning', inspSev_info: 'Info', inspScore: 'Score', inspCounts: 'critical {c} · warning {w} · info {i}', inspBackList: 'Back to instances', inspBackHistory: 'Back to report history', inspHistorySub: '{n} reports', inspHistoryNone: 'No inspection reports for this instance yet', inspDownload: 'Download original report', inspFindingsAll: 'Show all {n} findings', inspFindingsLess: 'Show less', inspPrevPage: 'Previous', inspNextPage: 'Next', inspNoInstances: 'No instances yet', dashStatInsp: 'Instances with inspection issues (critical {c})', dashInspTitle: 'Today\'s inspection found issues', dashInspSub: 'critical on {c} instances · warning on {w}', dashInspAll: 'Inspection reports', dashInspMore: '{n} more instances — view all', inspBadgeTip: 'Inspected {date} · {level} · critical {c} · warning {w}', aoInspTitle: 'Today\'s inspection', aoInspSub: 'Received today: {got} / {total} · critical {c} · warning {w}', aoInspAllOk: 'All {n} instances passed today\'s inspection', aoInspMissing: '{n} instances have no report today', aoInspMissingHide: 'Hide instances without a report', aoInspViewAll: 'All reports', aoInspNone: 'No inspection reports received yet', inspNoReportsYet: 'No reports yet: turn on scheduled inspection in Settings · Metadata sync, or open an instance and click Inspect now; reports pushed by an external AI inspection system also appear here', m_schemadiff: 'Schema diff', m_inspection: 'Inspection reports', inspRunNow: 'Inspect now', inspRunning: 'Inspecting…', inspRunDone: 'Inspection done: health score {score} · {level}', inspRunFailed: 'Inspection failed', inspDiagnose: 'AI diagnosis', inspDiagFailed: 'Diagnosis failed', inspScheduleOn: 'Gateway inspection: daily at {at}', inspScheduleOff: 'Scheduled gateway inspection is off', inspScheduleAI: 'AI diagnosis on', inspScheduleNoAI: 'AI diagnosis off', inspSource_gateway: 'Gateway', inspSource_api: 'External system', inspDiagPh: 'Describe what you are seeing (optional), e.g. queries on the order DB got slow from 10:00, the app reports lock wait timeouts. Do not paste business data.', inspDiagNote: 'The gateway takes a live snapshot (read-only system views) and sends it with your description to the AI. Only metrics, object names and SQL with literals removed are sent.', inspDiagNoteNoAI: 'AI diagnosis is off, so only the rule verdict is shown. An admin can turn it on in Settings · AI assist.', inspDiagBusy: 'Collecting and analysing, this can take a minute or two…', inspDiagRun: 'Diagnose', inspDiagTook: 'collected in {ms} ms', inspDiagRootCause: 'Analysis: ', inspPrio_high: 'High', inspPrio_medium: 'Medium', inspPrio_low: 'Low', inspDiagCopy: 'Copy statement', inspDiagCopied: 'Copied', inspDiagCopyFailed: 'Copy failed, please select it manually', inspDiagAIFoot: 'Model {model}. Suggestions are for reference only; assess the impact first. The gateway never runs them.', inspDiagNoAI: 'AI not involved: ', inspDiagHealthy: 'The rules found no problems', inspMConn: 'Connections / max', inspMActive: 'Active sessions', inspMCache: 'Cache hit ratio', inspMLong: 'Long sessions', inspMBlocked: 'Waiting for locks', inspMUptime: 'Uptime', inspKind_query: 'Long query', inspKind_trx: 'Long transaction', 'inspKind_idle-trx': 'Idle in transaction', 'inspKind_lock-wait': 'Lock wait', navIncidents: 'Diagnose', t_incidents: 'Incidents', t_incidentsSub: 'One diagnosis: read-only collection → AI reasoning → graded remediation → auto recheck. The AI only suggests; a person confirms, the gateway executes', incNew: 'New diagnosis', incNewNote: 'The gateway takes a live read-only snapshot and sends it with your description to the AI; diagnosis runs in the background, see the details page.', incInstance: 'Instance', incPickInstance: 'Pick an instance (only those that support inspection)', incCreateFailed: 'Failed to start the diagnosis', incNone: 'No incidents yet', incStatus_all: 'All', incStatus_diagnosing: 'Diagnosing', incStatus_pending: 'Pending', incStatus_closed: 'Closed', incSym_connections: 'Connections', incSym_sessions: 'Long sessions', incSym_locks: 'Lock waits', incSym_cache: 'Cache', incSym_replication: 'Replication', incSym_storage: 'Storage', incSym_schema: 'Schema', incSym_sql: 'SQL', incSym_collect: 'Collection', incLoading: 'Loading…', incBackList: 'Back to incidents', incLasted: 'Lasted', incLag: 'Replica lag', incRerun: 'Re-collect & diagnose', incRerunFailed: 'Failed to re-collect', incAudit: 'Audit trail', incDiagnosing: 'Collecting read-only and running AI reasoning, usually tens of seconds to a couple of minutes…', incLowConf: 'Low confidence: downgraded to reference only', incCollectFailed: 'Collection failed: ', incQuestion: 'Symptoms: ', incCat_LOCK_CONTENTION: 'Lock contention', incCat_LONG_TRANSACTION: 'Long transaction', incCat_SLOW_QUERY: 'Slow query', incCat_CONNECTION_EXHAUSTION: 'Connection exhaustion', incCat_REPLICATION_LAG: 'Replication lag', incCat_CACHE_PRESSURE: 'Cache pressure', incCat_STORAGE_BLOAT: 'Storage bloat', incCat_CONFIGURATION: 'Configuration', incCat_NO_ISSUE: 'No issue', incCat_UNKNOWN: 'Unclassified', incStep_created: 'Started', incStep_collect: 'Read-only collection', incStep_ai: 'AI reasoning', incStep_pending: 'Human handling', incStep_closed: 'Closed', incCurrent: 'current', incAICall: 'Model {model} · {ms} ms · input {i} tokens · output {o} tokens', incTabLocks: 'Lock blocking tree', incTabSQL: 'Top SQL & plans', incTabChanges: 'Recent changes', incTabFindings: 'Findings', incNoSnapshot: 'No snapshot (collection failed)', incNoLocks: 'No lock waits at collection time', incLockSummary: '{roots} root blockers · {n} blocked sessions', incLockStorm: 'Lock storm: {n} sessions, grouped by root blocker', incViewTree: 'Tree', incViewTable: 'Table', incBackGroups: '← Back to groups', incRootBlocker: 'Root blocker', incUser: 'Account', incTrxAge: 'Transaction age', incState: 'State', incSQL: 'Statement (literals removed)', incBlocked: 'Blocked sessions', incWaiter: 'Waiter', incBlocker: 'Blocker', incWaited: 'Waited', incLockMode: 'Lock mode', incObject: 'Object', incIdleInTrx: 'Idle in transaction', incBlocksN: 'Blocks {n} sessions', incWaitFor: 'waiting {s}', incClient: 'Client', incDB: 'Database', incTrxStart: 'Transaction start', incSystemThread: 'System / replication thread, never a target for remediation', incLocksOf: 'Lock relations', incWaitsOnX: 'waits on {id}', incBlocksX: 'blocks {id}', incNoTopSQL: 'No statement statistics collected (the statement digest / plan cache views are unreadable or still empty, e.g. MySQL performance_schema, PG pg_stat_statements)', incExplain: 'Get plan (read-only)', incExplaining: 'Getting the plan…', incPlanIndex: 'index', incPlanRows: 'rows', incPlanCost: 'cost', 'incWarn_full-scan': 'Full scan', 'incWarn_full-index-scan': 'Full index scan', 'incWarn_row-amplification': 'Row amplification', 'incWarn_implicit-conversion': 'Implicit conversion', incWarn_filesort: 'Filesort', incWarn_temporary: 'Temporary table', incNoChanges: 'No schema changes or releases since 2 hours before the diagnosis', incChange_ddl: 'DDL', incChange_release: 'Release', incGoDiff: 'Open schema diff →', incConsole: 'Handling console', incAdvice: 'AI suggestions', incCloseTitle: 'Human verdict', incClosed_resolved: 'Resolved', incClosed_ignored: 'Ignored', incCloseNotePh: 'Handling note (required): what was done and the outcome', incCloseBtn: 'Close', incCloseFailed: 'Failed to close', auditTrace: 'Filtered by incident trace', auditTraceClear: 'Clear', incStep_exec: 'Gateway approval', incStep_recheck: 'Auto recheck', incStatus_rechecking: 'Rechecking', incRisk_L1: 'Observe', incRisk_L2: 'Emergency stop-bleed', incRisk_L3: 'Schema change', incRisk_L4: 'High-risk, manual', incPlanSource_ai: 'Based on the top AI suggestion', incPlanSource_rule: 'Based on the lock graph (no AI)', incRecheckIn: 'Stopped; auto recheck in {t}', incTTLLeft: 'This stop-bleed order expires in {t}', incTTLExpired: 'Snapshot expired, re-collect first', incStatement: 'Statement to run (generated by the gateway)', incRollbackImpact: 'Rollback and expected impact', incRollback: 'Terminating the session rolls back its uncommitted transaction; it cannot be undone and has no rollback statement.', incImpact: 'Expected to release {n} blocked sessions.', incGuards: 'Gateway guardrails', incGuard_consistent: 'AI conclusion matches the lock graph (target is a root blocker)', incGuard_whitelist: 'Statement allowlist (single session termination, integer id)', incGuard_nonsystem: 'Not a system or replication thread', incGuard_runaway: 'Target is a business operation / connection still running in the snapshot (this engine has no lock graph)', incImpactRunaway: 'Expected to end this long-running operation / connection and release what it holds.', incGuard_fingerprint: 'Live session fingerprint check', incGuardPending: 'checked live before confirming', incExecBtn: 'Confirm and stop the bleeding', incDDLDraft: 'AI-suggested change (draft)', incTransferBtn: 'Move to a standard change', incTransferNote: 'Opens a prefilled release that then goes through review and approval. The incident never runs DDL.', incLinkedRelease: 'Moved to release #{id}', incCopyAdvice: 'Copy troubleshooting advice', incConfirmTitle: 'Confirm stop-bleed', incTargetPID: 'Target session', incConfirmWarn: 'This interrupts the session and rolls back its uncommitted transaction.', incPreflighting: 'Checking the session live…', incMfaPh: 'Production: enter the 6-digit MFA code', incExecConfirm: 'Terminate the session', alDiagnose: 'Diagnose', alFilter_firing: 'Firing', alFilter_resolved: 'Resolved', alFilter_unmatched: 'Not linked', alFilter_all: 'All', alHowTo: 'Alerts are pushed by your monitoring: point an Alertmanager webhook at /api/v1/open/alerts/alertmanager, or push the generic format to /api/v1/open/alerts, with a credential that has alert:write. Critical alerts are diagnosed automatically; alerts on one instance within 10 minutes converge into one incident.', alMatched_name: 'by name', alMatched_hostport: 'by host:port', alMatched_host: 'by host', alNone: 'No alerts', alSev_any: 'All severities', alSev_critical: 'Critical', alSev_warning: 'Warning', alSev_info: 'Info', alSilenced: 'silenced', alStatus_firing: 'Firing', alStatus_resolved: 'Resolved', alUnmatched: 'Not linked to an instance', alUnsilence: 'Unsilence', alSilence1h: 'Silence 1h', alertBadge: 'Alerts', alertBadgeNone: 'No alerts', alertBadgeTip: 'Active alerts: critical {c} · warning {w}', hubAdoption: 'AI diagnosis adoption ({n} cases)', hubAdoptionTip: 'Among archived cases with an AI root cause, the share where the human-confirmed root cause matches the AI; uncorrected counts as adopted', hubCritical: 'Critical alerts', hubPending: 'Pending incidents', hubWarning: 'Warning alerts', hubTab_alerts: 'Alerts', hubTab_incidents: 'Incidents', hubTab_kb: 'Knowledge base', incSilence: 'Silence this alert', incSilenced: 'Silenced for 1 hour', incStep_alert: 'Alerts converged · {n}', incTabAlerts: 'Alerts', kbAIWas: 'AI said {c}', kbAllCauses: 'All root causes', kbArchived: 'Archive to the knowledge base', kbCase: 'Knowledge-base case', kbHowTo: 'Incidents closed as resolved are archived automatically with the AI root cause; correct the root cause and conclusion in the handling console. New diagnoses consult cases from the same instance and with similar symptoms (sent to the model with literals removed).', kbNone: 'No cases yet', kbNotePh: 'Conclusion: root cause, how it was handled, how to avoid it (sent to the model as a similar case, with literals removed)', kbSave: 'Save case', kbSaved: 'Saved', kbSearchPh: 'Search instance, symptoms, conclusion',
+  ocTitle: 'On-call schedules', ocHowTo: 'Each schedule covers some environment tiers (none selected = all). Primary and secondary each rotate through an ordered list of people, handing over at the handoff time; an override replaces the rotation for its period. A layer with a PagerDuty schedule ID follows PagerDuty, falling back to the built-in rotation when it is unreachable. Alert and incident notifications go to the people computed here.', ocNew: 'New schedule', ocEditTitle: 'Edit schedule', ocNone: 'No on-call schedules yet', ocPdToken: 'PagerDuty token', ocPdSet: 'Configured (leave blank to keep)', ocPdUnset: 'Not configured', ocPdClear: 'Clear', ocPdHint: 'A read-only REST API key; PagerDuty on-call people are matched to gateway accounts by email', ocDisabled: 'Disabled', ocAllTiers: 'All tiers', ocTiersN: '{n} tiers', ocRot_daily: 'Daily rotation', ocRot_weekly: 'Weekly rotation', ocHandoff: 'handoff at {at}', ocOverride: 'Override', ocPrimary: 'Primary', ocSecondary: 'Secondary', ocPrimaryRot: 'Primary rotation', ocSecondaryRot: 'Secondary rotation', ocOverrides: 'Overrides', ocNobody: 'Nobody', ocSrc_rotation: 'Rotation', ocSrc_override: 'Override', ocSrc_pagerduty: 'PagerDuty', ocPreview: 'Next two weeks', ocDeleteTitle: 'Delete schedule “{name}”?', ocDeleteBody: 'Its overrides are deleted too; alerts for these tiers will have nobody on call to notify.', ocName: 'Name', ocTiers: 'Environment tiers covered', ocRotation: 'Rotation', ocHandoffTime: 'Handoff time (server time)', ocStartDate: 'Start date (the first person takes over that day)', ocAddMember: 'Add member', ocPdPrimary: 'PagerDuty primary schedule ID', ocPdSecondary: 'PagerDuty secondary schedule ID', ocPdNote: 'A layer with a PagerDuty schedule ID follows PagerDuty for who is on call now; the rotation list stays as the fallback when PagerDuty is unavailable.', ocEnabled: 'Enabled', ocLayer: 'Layer to override', ocWho: 'Covered by', ocFrom: 'From', ocTo: 'To', ocNote: 'Note', navOnCall: 'On-call', t_oncall: 'On-call schedules', t_oncallSub: 'Who is on call · rotation · overrides · PagerDuty',
   navGroup_ops: 'Operations', navGroup_work: 'Workbench', navGroup_change: 'Changes', navGroup_log: 'Records', navGroup_aoverview: 'Overview', navGroup_assets: 'Assets & policy', navGroup_achange: 'Changes', navGroup_aaudit: 'Audit', navGroup_asystem: 'System', railExpand: 'Expand sidebar', railCollapse: 'Collapse sidebar', envSwitch: 'Environment filter', envAll: 'All environments', cmdkSearch: 'Search', cmdkTip: 'Search pages, instances, ticket numbers', cmdkPlaceholder: 'Search pages and instances, or type a number (INC-12 / AP-123 / REL-8)', cmdkRecent: 'Recent', cmdkTickets: 'Tickets', cmdkPages: 'Pages', cmdkInstances: 'Instances', cmdkEmpty: 'No matches', cmdkNav: 'select', cmdkGo: 'open', cmdkTicketTip: 'Jump straight to INC- / AP- / REL- numbers', cmdkOpenIncident: 'Open incident', cmdkOpenApproval: 'Open approval', cmdkOpenRelease: 'Open release', cmdkInTerminal: 'Open in terminal', cmdkInInspection: 'Inspection',
   sdLeft: 'Left', sdRight: 'Right', sdDbPh: 'Database (schema on Oracle)', sdDbSearchPh: 'Type to filter, or use what you typed', sdPickRight: 'Pick an instance to compare…',
   sdIgnoreOrder: 'Ignore column order', sdIgnoreComments: 'Ignore comments', sdIgnoreIndexNames: 'Ignore index names', sdRun: 'Compare', sdRunning: 'Comparing…',
@@ -1899,6 +1900,18 @@
     m11e790b5: 'Use VARCHAR2 instead of VARCHAR in Oracle (VARCHAR semantics may change in future)',
     // Oracle 未指定目标库:请在「数据库名」填写服务名 service name(或用 sid/你的SID 指定 SID)
     m1d162f25: 'No Oracle target database: enter the service name in "Database name" (or use sid/YOUR_SID to specify a SID)',
+    // PagerDuty 上此刻没人值班
+    mea22e6d5: 'Nobody is on call in PagerDuty right now',
+    // PagerDuty 值班人 %s 在网关里没有对应账号
+    mef229584: 'PagerDuty on-call person {0} has no account on the gateway',
+    // PagerDuty 值班人 %s 的网关账号已停用
+    m331c871f: 'The gateway account of PagerDuty on-call person {0} is disabled',
+    // PagerDuty 排班 ID 只能是大写字母与数字
+    mc0f27e3e: 'A PagerDuty schedule ID may contain only upper-case letters and digits',
+    // PagerDuty 返回 %d
+    ma03ee282: 'PagerDuty returned {0}',
+    // PagerDuty 返回无法解析
+    m96c1c15a: 'Could not parse the PagerDuty response',
     // PatchItem 要写 operations(补丁操作的数组)
     m606c7cfa: 'PatchItem needs operations (an array of patch operations)',
     // RENAME TABLE %s 会立即改变线上对象名,需与应用发布同步
@@ -2135,6 +2148,8 @@
     m64dc7536: 'Only one statement can run at a time',
     // 一次性窗口的结束时间须晚于当前时间,且时长不超过 31 天
     mc2294d7c: 'A one-off window must end in the future and last no more than 31 days',
+    // 一次换班最长 31 天
+    m4deaffd7: 'An override can last at most 31 days',
     // 一次最多下载 %d 个程序包,当前选了 %d 个
     m5bb89e93: 'At most {0} packages can be downloaded at once; {1} selected',
     // 上传失败:%s
@@ -2167,10 +2182,14 @@
     m1e2d1e81: 'Temporary/intermediate table {0} does not end with _YYYYMMDD, so cleanup cannot tell which day it belongs to',
     // 为确定拷贝起点短暂锁表: %w
     m090e60d5: 'Briefly locking the table to fix the copy starting point: {0}',
+    // 主值班至少要有一个人,或填 PagerDuty 排班 ID
+    m028d8279: 'The primary layer needs at least one person, or a PagerDuty schedule ID',
     // 主键有 %d 个字段,超过上限 %d
     m1d766f7a: 'The primary key has {0} columns, exceeding the limit of {1}',
     // 主键约束 %s 未使用约定前缀 %s
     m803aed5b: 'Primary key constraint {0} does not use the required prefix {1}',
+    // 交班时刻的格式是 HH:MM
+    m50bc3b82: 'The handoff time must be HH:MM',
     // 人工审批
     m83c3f720: 'Approval',
     // 人工确认
@@ -2285,6 +2304,8 @@
     m03b0f3ec: 'Value {1} of chunk key {0} cannot be parsed: {2}',
     // 分块键的值类型 %T 无法写进检查点
     m522adc4c: 'Chunk key value type {0} cannot be written to the checkpoint',
+    // 分层 %s 已由排班「%s」负责
+    meb65e105: 'Tier {0} is already covered by schedule “{1}”',
     // 分层 %s 未开启「允许自动执行」,不能使用「自动执行」阶段;请改用「执行变更」,或先在分层管理里打开该开关
     m96395eab: 'Tier {0} does not have "Allow auto execute" enabled, so the "Auto execute" stage cannot be used. Use "Execute change" instead, or turn the switch on in tier management first',
     // 分层标签不存在
@@ -2367,6 +2388,8 @@
     m9c09d919: 'Setting {0} must be a list of text values',
     // 参数 %s 须为正整数
     m37152ef2: 'Setting {0} must be a positive integer',
+    // 参数不合法
+    m9ff1dab7: 'Invalid parameters',
     // 参数错误
     m3e64edf2: 'Invalid parameters',
     // 参数错误: %s
@@ -2453,6 +2476,8 @@
     md176c83c: 'The same migration cannot run twice',
     // 同一地址上的只读账号请填写它自己的口令
     m6b4440d2: 'For a read-only account on the same address, enter that account\'s own password',
+    // 同一层里有重复的人
+    m3e2de86b: 'The same person appears twice in one layer',
     // 同一张表 %s 有 %d 条 ALTER 语句,建议合并为一条以避免多次表重建
     m8eebe297: 'Table {0} has {1} ALTER statements; merge them into one to avoid rebuilding the table repeatedly',
     // 同名服务账号已存在: %s
@@ -2515,6 +2540,8 @@
     maa8efc10: 'Port {0} in the address does not match port {1}',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
+    // 备注不超过 200 个字
+    m8e93377c: 'The note cannot exceed 200 characters',
     // 复制表会在每个 DN 上各存一份:请确认该表在百万行以下,且不是事实表或维表
     m32ac1a72: 'A replicated table is stored once on every DN; make sure it is under a million rows and is not a fact or dimension table',
     // 姓名过长(上限 %d 个字符)
@@ -2697,6 +2724,8 @@
     m63684e96: 'Inspection reports are only available to platform admins, DBA leads and DBA L2',
     // 巡检报告字段不合法
     maefcc665: 'Invalid inspection report fields',
+    // 巡检账号没有 killop 权限
+    m5c97bbd8: 'The inspection account lacks the killop privilege',
     // 工单不存在
     mb77fd7a1: 'Ticket not found',
     // 工单已被撤回
@@ -2713,6 +2742,10 @@
     m31bd4fb1: 'Abandoned; the original table is untouched',
     // 已放弃,原表未动;%s
     m044b4c3f: 'Abandoned; the original table is untouched; {0}',
+    // 已有一份不限分层的排班「%s」
+    mc3220d03: 'There is already a schedule for all tiers: “{0}”',
+    // 已有同名排班
+    md9df0e66: 'A schedule with this name already exists',
     // 已有同名角色「%s」
     m70106936: 'A role named "{0}" already exists',
     // 已有命令正在执行,请等待完成
@@ -2837,12 +2870,20 @@
     m78e3ea85: 'Replay did not catch up to {1} within {0} while holding the lock',
     // 按语句模板取执行计划需要 PostgreSQL 16 及以上(EXPLAIN GENERIC_PLAN)
     m4c6a9ba2: 'Fetching a plan for a statement template needs PostgreSQL 16 or later (EXPLAIN GENERIC_PLAN)',
+    // 换班已经结束
+    m5156b8d3: 'The override has already ended',
+    // 换班的层只能是主值班或二线
+    m86ad57f1: 'An override layer must be primary or secondary',
     // 授权不存在
     mc561c0c6: 'Grant not found',
     // 授权或实例不存在
     m22042d84: 'The grant or the instance does not exist',
     // 授权最长有效期(天)
     m01d57090: 'Maximum grant validity (days)',
+    // 排班不存在
+    m6507e489: 'Schedule not found',
+    // 排班名称必填,不超过 64 个字
+    md1fe1993: 'A schedule name is required, at most 64 characters',
     // 推送口令不能超过 256 个字符
     m8ce72384: 'The push secret cannot exceed 256 characters',
     // 推送地址不能指向云元数据服务:%s
@@ -3011,6 +3052,8 @@
     ma52c44f0: 'Unknown row change type {0}',
     // 未能读取依赖对象,未连带编译: %s
     md2a3f3a9: 'Could not read dependent objects, so they were not recompiled: {0}',
+    // 未配置 PagerDuty token
+    me61f23e4: 'No PagerDuty token configured',
     // 未配置真实执行凭据
     mf52fe686: 'No real execution credentials configured',
     // 机器人令牌无效或已被撤销,请重新填写
@@ -3053,6 +3096,8 @@
     m58dadd9c: 'Queries per user per day (0 = unlimited)',
     // 每实例并发
     m273e5f6e: 'Concurrent queries per instance',
+    // 每层最多 %d 人
+    m614f84d8: 'At most {0} people per layer',
     // 比较运算的一侧是子查询(标量子查询),应改为 LEFT JOIN + 聚合
     mdf480bdf: 'One side of a comparison is a subquery (scalar subquery); rewrite it as LEFT JOIN + aggregation',
     // 没有命令
@@ -3097,6 +3142,8 @@
     m9d563ebb: 'Add failed',
     // 环境不存在
     m7e63ff7f: 'Environment not found',
+    // 环境分层 %s 不存在
+    m1876f836: 'Environment tier {0} does not exist',
     // 生产操作需要 MFA 二次验证
     m912d1f8f: 'Production operations require MFA verification',
     // 生成失败
@@ -3107,6 +3154,8 @@
     m8c8beb3e: 'EXISTS / IN with a subquery makes a stable plan hard for the optimizer; rewrite it as a JOIN',
     // 用到的 %s 带自治事务(PRAGMA AUTONOMOUS_TRANSACTION),在查询里调用也会真的改数据
     mef5687fd: '{0} uses an autonomous transaction (PRAGMA AUTONOMOUS_TRANSACTION) and really changes data even when called in a query',
+    // 用户 %d 不存在或已停用
+    mcabe9d93: 'User {0} does not exist or is disabled',
     // 用户不存在
     m1b2a3e6b: 'User not found',
     // 申请 %s 已批准,但生成授权时失败:%s
@@ -3225,6 +3274,8 @@
     m76ad63bb: 'Calls a package with side effects outside the database via {0}',
     // 绑定失败
     mfceff76d: 'Bind failed',
+    // 结束时间要晚于开始时间
+    m1053a08c: 'The end time must be after the start time',
     // 结果通知
     mce5a58a8: 'Notify',
     // 续跑所需的 binlog 已被清理
@@ -3601,6 +3652,8 @@
     m6a5bc13e: 'the account status changed',
     // 账号被停用
     me2cae465: 'the account was disabled',
+    // 起始日期的格式是 YYYY-MM-DD
+    m88a6a136: 'The start date must be YYYY-MM-DD',
     // 超时上限(秒)
     m1f4ccf69: 'Timeout limit (seconds)',
     // 超过时限未审批，已自动作废：%s
@@ -3611,6 +3664,8 @@
     m3848acf5: 'The path cannot include a host: {0}',
     // 路径写法不对:%s
     m30fdb223: 'Invalid path: {0}',
+    // 轮换方式只能是按天或按周
+    m319b933d: 'Rotation must be daily or weekly',
     // 迁移期间表 %s.%s 的结构被改动(binlog 位点 %s),为避免按错位的列重放,迁移中止
     m297f7f2a: 'The structure of table {0}.{1} changed during the migration (binlog position {2}); the migration was aborted to avoid replaying into misaligned columns',
     // 迁移目标不能是被删除的环境本身
@@ -3673,6 +3728,8 @@
     mdefcf80e: 'This statement runs in database {0} but the instance connects to {1}, so no plan can be fetched',
     // 进度不存在或已过期
     mce4611b2: 'Progress not found or expired',
+    // 连不上 PagerDuty
+    m17cb12f8: 'Cannot reach PagerDuty',
     // 连不上目标库,影子表 _%s_gho 未清理,请 DBA 处理
     m227cd15b: 'Cannot connect to the target database; shadow table _{0}_gho was not cleaned up; a DBA needs to handle it',
     // 连带编译未执行: %s

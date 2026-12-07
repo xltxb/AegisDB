@@ -318,6 +318,9 @@ var settingSchema = map[string]settingCheck{
 	service.SettingAIReviewAssist: boolean,
 	service.SettingAIInspectAssist: boolean,
 
+	// 值班排班(#289):PagerDuty REST API token,加密存储
+	service.SettingPagerDutyToken: trimmedSecret,
+
 	// 安全
 	"security.sessionTTL":          oneOf("4h", "8h", "24h"),
 	"security.requireMFA":          boolean,

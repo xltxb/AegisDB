@@ -37,6 +37,7 @@ var encryptedSettingKeys = map[string]bool{
 	"chat.telegram.proxyToken":         true,
 	"sso.clientSecret":                 true,
 	"ai.apiKey":                        true,
+	"oncall.pagerdutyToken":            true,
 }
 
 // ---------------------------------------------------------------- Connections
