@@ -46,6 +46,10 @@ func connHostPort(e engines.Engine, label, raw string, port *int) (string, int, 
 		}
 		return "", 0, nil
 	}
+	if strings.Contains(raw, "://") {
+		// 写成 https://host 时,按冒号拆会拆出主机 https、端口取默认值,悄悄存下一个连不上的地址
+		return "", 0, invalidf("连接地址不要带协议:%s(走 TLS 的引擎在参数里填 tls)", raw)
+	}
 	if raw == "" {
 		return "", 0, invalidf("缺少必填项:%s", engines.FieldHost)
 	}
@@ -63,6 +67,10 @@ func updateHostPort(e engines.Engine, label, raw string) (string, int, error) {
 			return "", 0, invalidf("%s 不用连接地址", engineName(e, label))
 		}
 		return "", 0, nil
+	}
+	if strings.Contains(raw, "://") {
+		// 写成 https://host 时,按冒号拆会拆出主机 https、端口取默认值,悄悄存下一个连不上的地址
+		return "", 0, invalidf("连接地址不要带协议:%s(走 TLS 的引擎在参数里填 tls)", raw)
 	}
 	if raw == "" {
 		return "", 0, invalidf("缺少必填项:%s", engines.FieldHost)
