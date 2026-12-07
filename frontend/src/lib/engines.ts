@@ -18,12 +18,13 @@
 // Non-SQL engines need their own judgement model, not just a dropdown entry: the
 // risk engine reads SQL, and an unrecognised verb must never resolve to READ
 // (`db.orders.drop()` judged a harmless read). MongoDB has one (backend
-// gateway/mongo_*.go, ADR 0042), and so does Redis (gateway/redis_*.go, ADR 0043).
+// gateway/mongo_*.go, ADR 0042), and so do Redis (gateway/redis_*.go, ADR 0043) and
+// Elasticsearch (gateway/es_*.go, ADR 0044).
 
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | 'elasticsearch' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -67,7 +68,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis', 'elasticsearch'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE
@@ -102,6 +103,7 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   if (has('bigquery')) return byId('bigquery')
   if (has('dynamo')) return byId('dynamodb')
   if (has('redis', 'valkey')) return byId('redis')
+  if (has('elasticsearch', 'elastic search', 'opensearch')) return byId('elasticsearch')
   if (has('databricks')) return byId('databricks')
   // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认
   // CockroachDB 走 PostgreSQL 协议;标签里写了 PostgreSQL 也是它

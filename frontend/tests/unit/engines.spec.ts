@@ -54,6 +54,16 @@ test('MongoDB is drivable', () => {
   expect(engineDefaultPort('mongodb')).toBe(27017)
 })
 
+// Elasticsearch 接入之后可以驱动(#263):命令按 Kibana Dev Tools 的写法,由网关解析、判定后执行
+test('Elasticsearch is drivable', () => {
+  for (const e of ['elasticsearch', 'Elasticsearch 8', 'OpenSearch 2']) {
+    expect(engineFamily(e), e).toBe('elasticsearch')
+    expect(isDrivable(e), e).toBe(true)
+  }
+  expect(ENGINES.some((e) => e.id === 'elasticsearch')).toBe(true)
+  expect(engineDefaultPort('elasticsearch')).toBe(9200)
+})
+
 // Redis 接入之后可以驱动(#259):命令按 redis-cli 的写法,由网关解析、判定后执行
 test('Redis is drivable', () => {
   for (const e of ['redis', 'Redis 7', 'Valkey 8']) {

@@ -1229,6 +1229,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if engineFamily(engine) == familyRedis {
 		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
 	}
+	if engineFamily(engine) == familyES {
+		dictText = esDictText(sql) // 同上:删索引 → DROP,_delete_by_query → DELETE …(es_judge.go)
+	}
 	matched, lvl, err := e.matchCommand(dictText, tier)
 	if err != nil {
 		return unavailableVerdict(verb, err)
@@ -1302,6 +1305,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := MongoHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
+		}
+	}
+	// Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点):至少高危审批
+	if engineFamily(engine) == familyES && ref == nil && lvl != model.RiskHigh {
+		if op := ElasticsearchHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleESHighRisk, "op", op)
 		}
 	}
 	// Redis 的高危操作(清库、KEYS、脚本、改服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令):至少高危审批
@@ -1392,7 +1402,7 @@ var unknownGates = []string{"write", "ddl", "grant"}
 // actually run, via the same rewrite the executor uses (clientCommandSQL); only
 // then does "no readable verb" mean the gateway cannot tell what it does.
 func judgedText(engine string, d Dialect, stmt string) string {
-	if d.Name() != "mongo" && d.Name() != "redis" && d.Verb(stmt) == "" {
+	if !nonSQLDialect(d) && d.Verb(stmt) == "" {
 		if t := clientCommandSQL(engine, stmt); t != stmt {
 			return t
 		}
@@ -1403,9 +1413,12 @@ func judgedText(engine string, d Dialect, stmt string) string {
 // statementCapability is the verb and capability one split statement is gated by:
 // the dialect's mapping, except that SQL text with no readable verb is capUnknown.
 func statementCapability(d Dialect, stmt string) (verb, cap string) {
+	if sc, ok := d.(stmtCapabilityDialect); ok { // 能力要看整条命令,不只看动词(Elasticsearch)
+		return sc.StatementCapability(stmt)
+	}
 	verb = d.Verb(stmt)
 	cap = d.Capability(verb)
-	if verb == "" && d.Name() != "mongo" && d.Name() != "redis" && hasCommandText(stmt) {
+	if verb == "" && !nonSQLDialect(d) && hasCommandText(stmt) {
 		cap = capUnknown
 	}
 	return verb, cap
@@ -1486,4 +1499,19 @@ func stricterLevel(a, b string) string {
 		return b
 	}
 	return a
+}
+
+// nonSQLDialect:不是 SQL 的方言(MongoDB、Redis、Elasticsearch):读不出动词就是解析不了,不往 SQL 的客户端命令上靠。
+func nonSQLDialect(d Dialect) bool {
+	switch d.Name() {
+	case "mongo", "redis", "elasticsearch":
+		return true
+	}
+	return false
+}
+
+// stmtCapabilityDialect:能力由整条命令定、不能只由动词推出的方言(Elasticsearch:同一个端点,方法与路径
+// 一起决定读写)。读不出的按写。
+type stmtCapabilityDialect interface {
+	StatementCapability(stmt string) (verb, cap string)
 }
