@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, ChatBinding, ChatBindCode, ChatStatus,
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, ChatBinding, ChatBindCode, ChatStatus,
 } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
@@ -249,6 +249,11 @@ export const api = {
     http.post<any, Envelope<Incident>>(`/incidents/${id}/close`, { kind, note }).then(ok),
   incidentExplain: (id: number, digest: string) =>
     http.post<any, Envelope<ExplainResult>>(`/incidents/${id}/explain`, { digest }, { timeout: 60_000 }).then(ok),
+  // 二期:止血(现场核对 → 执行;生产分层 42800 时带 MFA 码重发)、L3 转发布单
+  incidentPreflight: (id: number) => http.post<any, Envelope<{ guards: IncidentGuard[] }>>(`/incidents/${id}/preflight`, {}, { timeout: 60_000 }).then(ok),
+  incidentExecute: (id: number, mfaCode = '') => http.post<any, Envelope<Incident>>(`/incidents/${id}/execute`, { mfaCode }, { timeout: 60_000 }).then(ok),
+  incidentTransfer: (id: number) => http.post<any, Envelope<{ connectionId: number; title: string; sql: string; reason: string }>>(`/incidents/${id}/transfer`).then(ok),
+  incidentLinkRelease: (id: number, releaseId: number) => http.post<any, Envelope<null>>(`/incidents/${id}/release`, { releaseId }).then(ok),
   incidentChanges: (id: number) => http.get<any, Envelope<IncidentChange[]>>(`/incidents/${id}/changes`).then(ok),
   inspectionDiagnose: (instanceId: number, question: string) =>
     http.post<any, Envelope<DiagnoseResult>>('/inspection-reports/diagnose', { instanceId, question }, { timeout: 240_000 }).then(ok),

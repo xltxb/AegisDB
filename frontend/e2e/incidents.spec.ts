@@ -184,7 +184,8 @@ test('处置台:建议按优先级排、只能复制;闭环必须写说明', asy
   const adv = page.getByTestId('inc-advice')
   await expect(adv.first()).toContainText('终止根阻塞会话')
   await expect(adv.first()).toContainText('KILL 100;')
-  await expect(page.getByTestId('inc-console')).toContainText('网关不执行')
+  // 没有处置方案(一期的单子):处置台没有执行入口
+  await expect(page.getByTestId('inc-exec-open')).toHaveCount(0)
   await expect(page.getByTestId('inc-console').getByRole('button', { name: /执行/ })).toHaveCount(0)
   await expect(page.getByTestId('inc-close')).toBeDisabled()
   await page.getByTestId('inc-close-note').fill('已与业务确认并提交')
@@ -218,4 +219,99 @@ test('审计页按处置链路筛:请求带 trace,页头有提示可清除', asy
   await page.getByTestId('audit-trace-clear').click()
   await expect(page.getByTestId('audit-trace')).toHaveCount(0)
   await expect.poll(() => seen[seen.length - 1]).toBe('')
+})
+
+// ---- 二期:分级处置台 ----
+
+const future = () => new Date(Date.now() + 4 * 60_000 + 12_000).toISOString()
+const killPlan = (over: Record<string, unknown> = {}) => ({
+  level: 'L2', kind: 'kill_session', source: 'ai', title: '终止根阻塞会话', target: '100', statement: 'KILL 100', blocked: 2,
+  expiresAt: future(), print: { user: 'app_order_rw', client: '10.1.2.3' },
+  guards: [{ key: 'consistent', ok: true }, { key: 'whitelist', ok: true }, { key: 'nonsystem', ok: true }, { key: 'fingerprint', ok: false, note: 'pending' }],
+  ...over,
+})
+const GUARDS_OK = [{ key: 'consistent', ok: true }, { key: 'whitelist', ok: true }, { key: 'nonsystem', ok: true }, { key: 'fingerprint', ok: true, note: '仍在阻塞 2 个会话' }]
+
+test('L2 止血:风险头、TTL 倒计时、语句由网关生成、护栏;确认时现场核对,生产要 MFA,执行后进入复检中', async ({ page }) => {
+  await stub(page, detail({ riskLevel: 'L2', plan: killPlan() }))
+  const bodies: unknown[] = []
+  let n = 0
+  await page.route('**/api/v1/incidents/12/preflight', (r) => r.fulfill(envelope({ guards: GUARDS_OK })))
+  await page.route('**/api/v1/incidents/12/execute', (r) => {
+    bodies.push(r.request().postDataJSON())
+    if (++n === 1) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 42800, msg: '请输入 MFA 验证码', data: null }) })
+    return r.fulfill(envelope(detail({ status: 'rechecking', riskLevel: 'L2', recheckAt: new Date(Date.now() + 180_000).toISOString(),
+      plan: killPlan({ executedAt: new Date().toISOString() }),
+      timeline: [...detail().timeline, { step: 'exec', at: AT, ok: true, by: '林伟', note: 'KILL 100(app_order_rw@10.1.2.3,阻塞 2 个会话)' }] })))
+  })
+  await page.goto('/#/incidents?id=12')
+  await expect(page.getByTestId('inc-risk')).toContainText('L2 紧急止血')
+  await expect(page.getByTestId('inc-ttl')).toContainText('止血单将在 04:')
+  await expect(page.getByTestId('inc-statement')).toHaveText('KILL 100')
+  await expect(page.getByTestId('guard-fingerprint')).toContainText('确认前实时核对')
+  await page.getByTestId('inc-exec-open').click()
+  const dlg = page.getByTestId('inc-confirm')
+  await expect(dlg).toContainText('app_order_rw@10.1.2.3')
+  await expect(dlg).toContainText('回滚其未提交事务')
+  await expect(dlg.getByTestId('guard-fingerprint')).toContainText('仍在阻塞 2 个会话')
+  await page.getByTestId('inc-exec').click()
+  await page.getByTestId('inc-mfa').fill('123456')
+  await page.getByTestId('inc-exec').click()
+  expect(bodies).toEqual([{ mfaCode: '' }, { mfaCode: '123456' }])
+  await expect(page.getByTestId('inc-status')).toHaveText('复检中')
+  await expect(page.getByTestId('inc-rechecking')).toContainText('后自动复检')
+  await expect(page.getByTestId('tl-exec')).toHaveClass(/done/)
+  await expect(page.getByTestId('tl-recheck')).toHaveClass(/cur/)
+})
+
+test('L2:快照过期按钮置灰;现场核对不过时不能确认', async ({ page }) => {
+  await stub(page, detail({ riskLevel: 'L2', plan: killPlan({ expiresAt: new Date(Date.now() - 1000).toISOString() }) }))
+  await page.goto('/#/incidents?id=12')
+  await expect(page.getByTestId('inc-ttl')).toHaveText('快照已过期,请重新采集')
+  await expect(page.getByTestId('inc-ttl')).toHaveClass(/red/)
+  await expect(page.getByTestId('inc-exec-open')).toBeDisabled()
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await stub(page, detail({ riskLevel: 'L2', plan: killPlan() }))
+  await page.route('**/api/v1/incidents/12/preflight', (r) => r.fulfill(envelope({ guards: [...GUARDS_OK.slice(0, 3), { key: 'fingerprint', ok: false, note: '事务开始时间不一致(会话号被复用,或事务已换)' }] })))
+  await page.goto('/#/incidents?id=12')
+  await page.reload()
+  await page.getByTestId('inc-exec-open').click()
+  await expect(page.getByTestId('inc-confirm').getByTestId('guard-fingerprint')).toContainText('会话号被复用')
+  await expect(page.getByTestId('inc-exec')).toBeDisabled()
+})
+
+test('L3:转入标准变更工单,发布单预填草稿,提交后回填关联', async ({ page }) => {
+  await stub(page, detail({ riskLevel: 'L3', plan: { level: 'L3', kind: 'ddl', source: 'ai', title: '给 phone 建索引', sql: 'CREATE INDEX idx_phone ON orders(phone)' } }))
+  let transferred = 0
+  await page.route('**/api/v1/incidents/12/transfer', (r) => { transferred++; return r.fulfill(envelope({ connectionId: 2, title: 'INC-12 给 phone 建索引', sql: 'CREATE INDEX idx_phone ON orders(phone)', reason: '诊断单 INC-12' })) })
+  await page.goto('/#/incidents?id=12')
+  await expect(page.getByTestId('inc-risk')).toContainText('L3 结构变更')
+  await expect(page.getByTestId('inc-exec-open')).toHaveCount(0)
+  await page.getByTestId('inc-transfer').click()
+  await expect(page).toHaveURL(/#\/releases\?fromIncident=12/)
+  await expect.poll(() => transferred).toBe(1)
+  await expect(page.locator('textarea').filter({ hasText: 'CREATE INDEX idx_phone' }).first()).toBeVisible()
+})
+
+test('L4:不渲染任何执行按钮,只能复制排查建议', async ({ page }) => {
+  await stub(page, detail({ riskLevel: 'L4', plan: { level: 'L4', kind: 'manual', source: 'ai', reason: 'AI 的首要建议(config)需要人工操作', title: '调大 innodb_buffer_pool_size' } }))
+  await page.goto('/#/incidents?id=12')
+  await expect(page.getByTestId('inc-risk')).toContainText('L4 高危人工')
+  await expect(page.getByTestId('inc-plan-reason')).toContainText('需要人工操作')
+  await expect(page.getByTestId('inc-exec-open')).toHaveCount(0)
+  await expect(page.getByTestId('inc-transfer')).toHaveCount(0)
+  await expect(page.getByTestId('inc-copy-advice')).toBeVisible()
+})
+
+test('自动复检通过后自动闭环:时间轴两步都完成,处置台写明由自动复检闭环', async ({ page }) => {
+  await stub(page, detail({ status: 'closed', riskLevel: 'L2', plan: killPlan({ executedAt: AT }), closeKind: 'resolved', closedByName: '自动复检', closedAt: AT,
+    closeNote: '止血后自动复检通过:会话 100 阻塞 0 个',
+    timeline: [...detail().timeline, { step: 'exec', at: AT, ok: true, by: '林伟', note: 'KILL 100' }, { step: 'recheck', at: AT, ok: true, note: '会话 100 阻塞 0 个' }, { step: 'closed', at: AT, ok: true, by: '自动复检' }] }))
+  await page.goto('/#/incidents?id=12')
+  await expect(page.getByTestId('tl-exec')).toHaveClass(/done/)
+  await expect(page.getByTestId('tl-recheck')).toHaveClass(/done/)
+  await expect(page.getByTestId('inc-closed')).toContainText('自动复检')
+  await page.getByTestId('tl-recheck').click()
+  await expect(page.getByTestId('tl-note')).toContainText('阻塞 0 个')
 })

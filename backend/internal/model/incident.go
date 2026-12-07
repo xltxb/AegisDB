@@ -15,7 +15,7 @@ type Incident struct {
 	InstanceName string `gorm:"size:64;not null" json:"instanceName"`
 	Engine       string `gorm:"size:64;not null;default:''" json:"engine"`
 	Env          string `gorm:"size:32;not null;default:''" json:"env"`
-	// Status:IncidentDiagnosing / IncidentPending / IncidentClosed。
+	// Status:IncidentDiagnosing / IncidentPending / IncidentRechecking / IncidentClosed。
 	Status string `gorm:"size:16;not null;index:idx_incident_status,priority:1" json:"status"`
 	// Trigger:manual(一期只有人手动发起)。
 	Trigger  string `gorm:"size:16;not null;default:'manual'" json:"trigger"`
@@ -43,8 +43,15 @@ type Incident struct {
 	CloseKind string     `gorm:"size:16;not null;default:''" json:"closeKind,omitempty"`
 	CloseNote string     `gorm:"type:text" json:"closeNote,omitempty"`
 	ClosedAt  *time.Time `json:"closedAt,omitempty"`
-	CreatedAt time.Time  `gorm:"index:idx_incident_conn,priority:2;index:idx_incident_status,priority:2" json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
+	// 二期(.scratch/ai-incident/PRD-phase2.md):网关判定的风险级别 L1–L4 与处置方案(JSON,见 service.IncidentPlan)。
+	RiskLevel string `gorm:"size:8;not null;default:''" json:"riskLevel"`
+	Plan      string `gorm:"type:mediumtext" json:"-"`
+	// RecheckAt:止血后自动复检的时刻(状态为复检中时有值)。
+	RecheckAt *time.Time `json:"recheckAt,omitempty"`
+	// ReleaseID:L3 转入的发布单。
+	ReleaseID int64     `gorm:"not null;default:0" json:"releaseId,omitempty"`
+	CreatedAt time.Time `gorm:"index:idx_incident_conn,priority:2;index:idx_incident_status,priority:2" json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (Incident) TableName() string { return "tbl_incident" }
@@ -53,5 +60,6 @@ func (Incident) TableName() string { return "tbl_incident" }
 const (
 	IncidentDiagnosing = "diagnosing" // 诊断中:采集或 AI 推理还在跑
 	IncidentPending    = "pending"    // 待处置:证据齐了,等人看
+	IncidentRechecking = "rechecking" // 复检中:已止血,等自动复检(二期)
 	IncidentClosed     = "closed"     // 已闭环
 )

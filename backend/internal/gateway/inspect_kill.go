@@ -1,0 +1,153 @@
+package gateway
+
+// 诊断单二期止血(.scratch/ai-incident/PRD-phase2.md):动手前现场核对会话,再终止它。
+//
+// 终止整个会话(用户确认):MySQL KILL <id>、PG pg_terminate_backend(<pid>)。根阻塞源多是"事务中空闲",
+// 只取消当前语句解不开它手里的锁;终止会话会回滚它未提交的事务。
+//
+// 语句由这里按会话号拼,只接受整数 —— 模型给的文本一个字也不进这条语句。
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
+	"aegisdb/internal/model"
+)
+
+// SessionPrint 是某个会话"此刻"的指纹:动手前与快照里的那份比对。
+type SessionPrint struct {
+	Exists  bool   `json:"exists"`
+	User    string `json:"user,omitempty"`
+	Client  string `json:"client,omitempty"`
+	DB      string `json:"db,omitempty"`
+	State   string `json:"state,omitempty"`
+	TrxSec  int64  `json:"trxSec"`
+	System  bool   `json:"system,omitempty"`
+	Blocked int    `json:"blocked"` // 此刻直接在等它的会话数
+	// TakenAt 取指纹的时刻:TakenAt - TrxSec 就是事务开始时间,与快照的那个比
+	TakenAt time.Time `json:"takenAt"`
+}
+
+// ErrBadSessionID:会话号不是正整数。
+var ErrBadSessionID = errors.New("会话号不合法")
+
+func sessionID(id string) (uint64, error) {
+	n, err := strconv.ParseUint(strings.TrimSpace(id), 10, 64)
+	if err != nil || n == 0 {
+		return 0, ErrBadSessionID
+	}
+	return n, nil
+}
+
+// KillStatement 是终止会话的语句。只由会话号拼出。
+func KillStatement(engine, id string) (string, error) {
+	n, err := sessionID(id)
+	if err != nil {
+		return "", err
+	}
+	switch engineFamily(engine) {
+	case familyMySQL:
+		return "KILL " + strconv.FormatUint(n, 10), nil
+	case familyPostgres:
+		return "SELECT pg_terminate_backend(" + strconv.FormatUint(n, 10) + ")", nil
+	}
+	return "", FeatureErr(engine, engines.FeatInspect)
+}
+
+// RealSessionPrint 现场取一个会话的指纹:它是谁、事务开了多久、此刻挡着几个人。
+func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*SessionPrint, error) {
+	if _, err := sessionID(id); err != nil {
+		return nil, err
+	}
+	if !SupportsInspect(conn) {
+		return nil, FeatureErr(conn.Engine, engines.FeatInspect)
+	}
+	if !RealExecSupported(conn) {
+		return nil, apimsg.Errorf("实例未配置真实执行凭据,无法巡检")
+	}
+	return retryBrokenConn(conn, func() (*SessionPrint, error) {
+		db, release, err := openConn(conn)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		in := &inspector{ctx: cctx, db: db, snap: &InspectSnapshot{Family: engineFamily(conn.Engine)}}
+		switch in.snap.Family {
+		case familyMySQL:
+			in.mysqlLockGraph()
+		case familyPostgres:
+			in.pgLockGraph()
+		}
+		p := &SessionPrint{TakenAt: time.Now()}
+		for _, e := range in.snap.LockEdges {
+			if e.Blocker == id {
+				p.Blocked++
+			}
+		}
+		for _, n := range in.snap.LockNodes {
+			if n.ID == id {
+				p.Exists, p.User, p.Client, p.DB, p.State, p.TrxSec, p.System = true, n.User, n.Client, n.DB, n.State, n.TrxSec, n.System
+				return p, nil
+			}
+		}
+		// 不在锁图上(已经不挡人了):单独查一下它还在不在
+		var q string
+		switch in.snap.Family {
+		case familyMySQL:
+			q = `SELECT p.ID AS id, IFNULL(p.USER,'') AS u, IFNULL(p.HOST,'') AS h, IFNULL(p.DB,'') AS db, IFNULL(p.COMMAND,'') AS st,
+				IFNULL(TIMESTAMPDIFF(SECOND, t.trx_started, NOW()),0) AS ts
+				FROM information_schema.PROCESSLIST p LEFT JOIN information_schema.INNODB_TRX t ON t.trx_mysql_thread_id = p.ID
+				WHERE p.ID = ` + id
+		default:
+			q = `SELECT pid::text AS id, COALESCE(usename,'') AS u, COALESCE(host(client_addr),'') AS h, COALESCE(datname,'') AS db,
+				COALESCE(state,'') AS st, COALESCE(EXTRACT(EPOCH FROM now() - xact_start)::bigint, 0) AS ts
+				FROM pg_stat_activity WHERE pid = ` + id
+		}
+		rows, err := in.query(q)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			r := rows[0]
+			p.Exists, p.User, p.Client, p.DB, p.State, p.TrxSec = true, r.s("u"), clientHost(r.s("h")), r.s("db"), r.s("st"), r.i("ts")
+		}
+		return p, nil
+	})
+}
+
+// RealKillSession 终止一个会话。语句只由会话号拼出(KillStatement)。
+func RealKillSession(ctx context.Context, conn *model.Connection, id string) error {
+	stmt, err := KillStatement(conn.Engine, id)
+	if err != nil {
+		return err
+	}
+	if !RealExecSupported(conn) {
+		return apimsg.Errorf("实例未配置真实执行凭据,无法巡检")
+	}
+	db, release, err := openConn(conn)
+	if err != nil {
+		return err
+	}
+	defer release()
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if engineFamily(conn.Engine) == familyPostgres {
+		var ok bool
+		if err := db.QueryRowContext(cctx, stmt).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return apimsg.Errorf("会话 %s 已不存在或无权终止", id)
+		}
+		return nil
+	}
+	_, err = db.ExecContext(cctx, stmt)
+	return err
+}

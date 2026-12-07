@@ -172,6 +172,8 @@ func main() {
 			gateway.SweepResultCache(time.Now())
 			// 诊断单:后台那一轮因重启丢了的,不让它永远停在"诊断中"
 			svc.SweepStuckIncidents()
+			// 诊断单二期:止血后到点的自动复检
+			svc.SweepIncidentRechecks()
 		}
 	}()
 

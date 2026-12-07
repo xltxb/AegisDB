@@ -9,7 +9,7 @@ import (
 // 诊断单(.scratch/ai-incident)。
 
 // incidentListCols:列表不带快照、AI 结论这些大字段。
-var incidentListCols = []string{"id", "trace_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
+var incidentListCols = []string{"id", "trace_id", "risk_level", "recheck_at", "release_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
 	"level", "score", "symptoms", "root_cause", "confidence", "error", "runs", "created_by", "created_by_name",
 	"closed_by_name", "close_kind", "closed_at", "created_at", "updated_at"}
 
@@ -92,4 +92,27 @@ func (r *Repo) RecentExecAudits(connID int64, since time.Time, limit int) ([]mod
 	err := r.db.Where("connection_id = ? AND occurred_at >= ? AND event_type = ?", connID, since, model.AuditEventExec).
 		Order("id DESC").Limit(limit).Find(&out).Error
 	return out, err
+}
+
+// MoveIncident 原子地把单子从 from 改到 to(附带其余列),返回是否改到 —— 防同一张单子被并发执行两次。
+func (r *Repo) MoveIncident(id int64, from, to string, extra map[string]any) (bool, error) {
+	upd := map[string]any{"status": to, "updated_at": time.Now()}
+	for k, v := range extra {
+		upd[k] = v
+	}
+	res := r.db.Model(&model.Incident{}).Where("id = ? AND status = ?", id, from).Updates(upd)
+	return res.RowsAffected == 1, res.Error
+}
+
+// DueIncidentRechecks 到了复检时刻的单子。
+func (r *Repo) DueIncidentRechecks(now time.Time) ([]int64, error) {
+	var ids []int64
+	err := r.db.Model(&model.Incident{}).Where("status = ? AND recheck_at <= ?", model.IncidentRechecking, now).
+		Order("recheck_at").Limit(20).Pluck("id", &ids).Error
+	return ids, err
+}
+
+// LinkIncidentRelease 记下 L3 转入的发布单。
+func (r *Repo) LinkIncidentRelease(id, releaseID int64) error {
+	return r.db.Model(&model.Incident{}).Where("id = ?", id).Update("release_id", releaseID).Error
 }

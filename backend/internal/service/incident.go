@@ -34,7 +34,8 @@ var (
 
 // IncidentStep 是时间轴上的一步。
 type IncidentStep struct {
-	// Step:created 发起 / collect 只读采集 / ai AI 推理 / pending 待处置 / rerun 重新采集 / closed 闭环
+	// Step:created 发起 / collect 只读采集 / ai AI 推理 / pending 待处置 / rerun 重新采集 /
+	// exec 止血 / recheck 自动复检 / transfer 转发布单 / closed 闭环
 	Step   string    `json:"step"`
 	At     time.Time `json:"at"`
 	TookMs int64     `json:"tookMs,omitempty"`
@@ -55,6 +56,8 @@ type IncidentView struct {
 	Findings []model.InspectionFinding `json:"findings,omitempty"`
 	AI       *InspectAIView            `json:"ai,omitempty"`
 	Timeline []IncidentStep            `json:"timeline,omitempty"`
+	// Plan:二期的处置方案(级别、止血目标与语句、护栏、有效期)
+	Plan *IncidentPlan `json:"plan,omitempty"`
 	// Inspectable:实例现在还能采集(没被删、引擎支持、有凭据)—— 界面据此亮"重新采集诊断"。
 	Inspectable bool `json:"inspectable"`
 }
@@ -186,6 +189,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 		appendStep(in, IncidentStep{Step: "collect", At: time.Now(), TookMs: time.Since(started).Milliseconds(), OK: false, Note: in.Error})
 		appendStep(in, IncidentStep{Step: "pending", At: time.Now(), OK: true})
 		in.Status, in.Runs = model.IncidentPending, in.Runs+1
+		in.Plan, in.RiskLevel = "", "" // 没有快照就没有处置方案
 		if serr := s.Repo.SaveIncident(in); serr != nil {
 			slog.Warn("incident: save failed", "id", id, "err", serr)
 		}
@@ -234,6 +238,13 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 			pct := int(*aiv.Confidence*100 + 0.5)
 			in.Confidence = &pct
 		}
+	}
+	// 二期:网关按快照与 AI 首要建议判级别、拼止血方案(incident_plan.go)
+	plan := buildIncidentPlan(conn, snap, aiv, s.incidentKillTTL())
+	setPlan(in, plan)
+	if plan.Kind == "kill_session" {
+		s.incidentAudit(actor, in, conn, fmt.Sprintf("plan 处置方案 %s · 止血目标会话 %s · %s · 有效至 %s",
+			plan.Level, plan.Target, plan.Statement, plan.ExpiresAt.Format("15:04:05")))
 	}
 	appendStep(in, IncidentStep{Step: "pending", At: time.Now(), OK: true})
 	in.Status, in.Runs = model.IncidentPending, in.Runs+1
@@ -316,6 +327,7 @@ func (s *Services) incidentView(in *model.Incident, full bool) *IncidentView {
 			}
 		}
 		_ = json.Unmarshal([]byte(in.Timeline), &v.Timeline)
+		v.Plan = planOf(in)
 		if conn, err := s.Repo.GetConnection(in.ConnectionID); err == nil {
 			v.Inspectable = gateway.SupportsInspect(conn) && gateway.RealExecSupported(conn)
 		}
@@ -333,7 +345,7 @@ type IncidentList struct {
 // ListIncidents 按状态 / 实例分页列出。
 func (s *Services) ListIncidents(status string, connID int64, page, pageSize int) (*IncidentList, error) {
 	switch status {
-	case model.IncidentDiagnosing, model.IncidentPending, model.IncidentClosed:
+	case model.IncidentDiagnosing, model.IncidentPending, model.IncidentRechecking, model.IncidentClosed:
 	default:
 		status = ""
 	}

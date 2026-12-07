@@ -21,13 +21,15 @@ interface Props {
   onClose: () => void
   /** 已提交:关掉弹窗、重拉列表并摊开新单。等它做完才解除「提交中」。 */
   onCreated: (id: number | undefined) => Promise<void>
+  /** 预填(诊断单 L3 转入标准变更工单,.scratch/ai-incident 二期):实例、标题、语句草稿、原因 */
+  initial?: { connectionId?: number; title?: string; sql?: string; reason?: string }
 }
 
 function pipeLabel(p: Pipeline) {
   return p.tierCode ? `${p.name} (${p.tierCode.toUpperCase()})` : p.name
 }
 
-export default function ReleaseForm({ conns, pipelines, onClose, onCreated }: Props) {
+export default function ReleaseForm({ conns, pipelines, onClose, onCreated, initial }: Props) {
   const { t, te } = useI18n()
   const ui = useUIStore.getState() // 只用动作,不读状态
   const zhText = (k: string) => (te(k, 'zh') ? t(k, {}, { locale: 'zh' }) : undefined)
@@ -37,8 +39,8 @@ export default function ReleaseForm({ conns, pipelines, onClose, onCreated }: Pr
   const [f, setF] = useState(() => {
     const firstPipe = pipelines.find((p) => p.enabled && p.isDefault) || pipelines.find((p) => p.enabled)
     return {
-      title: '', pipelineId: firstPipe?.id || 0, connectionId: conns[0]?.id || 0,
-      database: '', sql: '', changeType: '', reason: '', mfaCode: '',
+      title: initial?.title || '', pipelineId: firstPipe?.id || 0, connectionId: initial?.connectionId || conns[0]?.id || 0,
+      database: '', sql: initial?.sql || '', changeType: '', reason: initial?.reason || '', mfaCode: '',
     }
   })
   const patch = (fields: Partial<typeof f>) => setF((v) => ({ ...v, ...fields }))

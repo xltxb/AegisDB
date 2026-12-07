@@ -192,6 +192,14 @@ export default function ReleasesView() {
       if (fromProject > 0) setProjectFilter(fromProject)
       // 右上角「待办」里点一条「等你确认」过来时带着 ?rel=<id>:直接把那张单摊开。
       // 在 loadList 之前设,好让它不被"默认选中第一条"盖掉。
+      const fromIncident = Number(routeRef.current.query.fromIncident)
+      if (fromIncident > 0) {
+        try {
+          const d = await api.incidentTransfer(fromIncident)
+          setDraft({ incident: fromIncident, ...d })
+          setFormOpen(true)
+        } catch (e) { ui.notifyError(e, t('actionFailed')) }
+      }
       const fromTodo = Number(routeRef.current.query.rel)
       if (fromTodo > 0) setOpenId(fromTodo)
       await loadList()
@@ -235,8 +243,12 @@ export default function ReleasesView() {
 
   // ---- create form ----
   const [formOpen, setFormOpen] = useState(false)
+  // 诊断单 L3「转入标准变更工单」带着 ?fromIncident=<id> 过来:取草稿预填,提交后回填关联(.scratch/ai-incident 二期)
+  const [draft, setDraft] = useState<{ incident: number; connectionId: number; title: string; sql: string; reason: string } | null>(null)
   async function onCreated(id: number | undefined) {
     setFormOpen(false)
+    if (draft && id) { api.incidentLinkRelease(draft.incident, id).catch(() => { /* 关联失败不挡发布单本身 */ }) }
+    setDraft(null)
     // 刚提的单不一定在当前的单号 / 环境筛选里,而提完要看的就是它。
     setKwText('')
     setKeyword('')
@@ -349,7 +361,7 @@ export default function ReleasesView() {
       </div>
 
       {/* create modal */}
-      {formOpen && <ReleaseForm conns={conns} pipelines={pipelines} onClose={() => setFormOpen(false)} onCreated={onCreated} />}
+      {formOpen && <ReleaseForm conns={conns} pipelines={pipelines} onClose={() => { setFormOpen(false); setDraft(null) }} onCreated={onCreated} initial={draft || undefined} />}
     </div>
   )
 }

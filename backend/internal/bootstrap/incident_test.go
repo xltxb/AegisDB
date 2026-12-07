@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"aegisdb/internal/model"
+	"aegisdb/internal/service"
 	"aegisdb/internal/testpg"
 )
 
@@ -272,5 +274,215 @@ func TestIncident_StuckRunIsReset(t *testing.T) {
 	app.svc.SweepStuckIncidents()
 	if in := app.incident(admin, created.ID); in.Status != "pending" || !strings.Contains(in.Error, "诊断中断") {
 		t.Errorf("应被重置: %+v", in)
+	}
+}
+
+// ---- 二期:分级处置与自动复检(.scratch/ai-incident/PRD-phase2.md) ----
+
+type incidentPlanOut struct {
+	RiskLevel string     `json:"riskLevel"`
+	RecheckAt *time.Time `json:"recheckAt"`
+	ReleaseID int64      `json:"releaseId"`
+	CloseKind string     `json:"closeKind"`
+	ClosedBy  string     `json:"closedByName"`
+	Status    string     `json:"status"`
+	Error     string     `json:"error"`
+	Plan      *struct {
+		Level     string `json:"level"`
+		Kind      string `json:"kind"`
+		Source    string `json:"source"`
+		Target    string `json:"target"`
+		Statement string `json:"statement"`
+		Blocked   int    `json:"blocked"`
+		SQL       string `json:"sql"`
+		Guards    []struct {
+			Key  string `json:"key"`
+			OK   bool   `json:"ok"`
+			Note string `json:"note"`
+		} `json:"guards"`
+	} `json:"plan"`
+	Timeline []struct {
+		Step string `json:"step"`
+		OK   bool   `json:"ok"`
+		Note string `json:"note"`
+	} `json:"timeline"`
+}
+
+func (a *testApp) incidentPlan(token string, id int64) incidentPlanOut {
+	a.t.Helper()
+	var out incidentPlanOut
+	_ = json.Unmarshal(a.do(http.MethodGet, "/api/v1/incidents/"+itoa(id), token, nil).Data, &out)
+	return out
+}
+
+func (a *testApp) newIncident(token string, conn int64) int64 {
+	a.t.Helper()
+	r := a.do(http.MethodPost, "/api/v1/incidents", token, map[string]any{"instanceId": conn})
+	if r.Code != 0 {
+		a.t.Fatalf("发起诊断: %d %s", r.Code, r.Msg)
+	}
+	var c incidentOut
+	_ = json.Unmarshal(r.Data, &c)
+	a.waitIncident(token, c.ID)
+	return c.ID
+}
+
+// L2:锁图上有根阻塞源 → 止血方案(AI 没参与时按锁图)→ 现场核对 → 终止会话 → 复检中 → 到点复检通过自动闭环。
+func TestIncidentPhase2_KillRecheckCloses(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	dbName := newTargetDB(t, "CREATE TABLE t_lock (id int PRIMARY KEY, v text)", "INSERT INTO t_lock VALUES (1, 'x')")
+	conn := app.pgConnAt(admin, "dev", "inc2-pg", dbName)
+	release := holdPGLock(t, dbName)
+	defer release()
+
+	id := app.newIncident(admin, conn)
+	in := app.incidentPlan(admin, id)
+	if in.RiskLevel != "L2" || in.Plan == nil || in.Plan.Kind != "kill_session" || in.Plan.Source != "rule" ||
+		in.Plan.Statement != "SELECT pg_terminate_backend("+in.Plan.Target+")" || in.Plan.Blocked != 1 {
+		t.Fatalf("止血方案: %+v %+v", in, in.Plan)
+	}
+
+	var pre struct {
+		Guards []struct {
+			Key string
+			OK  bool
+		} `json:"guards"`
+	}
+	r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/preflight", admin, nil)
+	eq(t, r.Code, 0, "现场核对:"+r.Msg)
+	_ = json.Unmarshal(r.Data, &pre)
+	if len(pre.Guards) != 4 {
+		t.Fatalf("护栏: %+v", pre)
+	}
+	for _, g := range pre.Guards {
+		if !g.OK {
+			t.Fatalf("护栏应全过: %+v", pre.Guards)
+		}
+	}
+
+	r = app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/execute", admin, map[string]any{})
+	eq(t, r.Code, 0, "止血:"+r.Msg)
+	in = app.incidentPlan(admin, id)
+	if in.Status != "rechecking" || in.RecheckAt == nil || in.Timeline[len(in.Timeline)-1].Step != "exec" {
+		t.Fatalf("应进入复检中: %+v", in)
+	}
+	// 同一张单子不能再执行一次
+	if r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/execute", admin, map[string]any{}); r.Code == 0 {
+		t.Fatal("复检中的单子不能再执行")
+	}
+	// 审计:exec 事件,带 trace,高风险
+	var rows []model.AuditLog
+	app.repo.DB().Where("command LIKE ?", "incident.exec %").Find(&rows)
+	if len(rows) != 1 || rows[0].EventType != model.AuditEventExec || rows[0].TraceID == "" || rows[0].Risk != model.RiskHigh {
+		t.Fatalf("止血审计: %+v", rows)
+	}
+
+	// 到点复检:阻塞源已不在 → 自动闭环
+	app.repo.DB().Exec("UPDATE tbl_incident SET recheck_at = ? WHERE id = ?", time.Now().Add(-time.Second), id)
+	app.svc.SweepIncidentRechecks()
+	in = app.incidentPlan(admin, id)
+	if in.Status != "closed" || in.CloseKind != "resolved" || in.ClosedBy != "自动复检" {
+		t.Fatalf("复检通过应自动闭环: %+v", in)
+	}
+	var steps []string
+	for _, s := range in.Timeline {
+		steps = append(steps, s.Step)
+	}
+	if !strings.HasSuffix(strings.Join(steps, ","), "exec,recheck,closed") {
+		t.Errorf("时间轴: %v", steps)
+	}
+	rep, err := app.svc.VerifyAuditChain(0)
+	if err != nil || !rep.OK {
+		t.Fatalf("验链: %v %s", err, rep.String())
+	}
+}
+
+// 拒绝的几条路:锁已解开(指纹核对不过)、快照过期、没有止血方案、生产分层要 MFA。
+func TestIncidentPhase2_Refusals(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	dbName := newTargetDB(t, "CREATE TABLE t_lock (id int PRIMARY KEY, v text)", "INSERT INTO t_lock VALUES (1, 'x')")
+	conn := app.pgConnAt(admin, "dev", "inc2-ref", dbName)
+
+	// 锁解开了再点执行:护栏拒绝,时间轴记一笔
+	release := holdPGLock(t, dbName)
+	id := app.newIncident(admin, conn)
+	release()
+	r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/execute", admin, map[string]any{})
+	if r.Code != 40001 || !strings.Contains(r.Msg, "护栏") {
+		t.Fatalf("指纹核对应拒绝: %d %s", r.Code, r.Msg)
+	}
+	if in := app.incidentPlan(admin, id); in.Status != "pending" || in.Timeline[len(in.Timeline)-1].Step != "exec" || in.Timeline[len(in.Timeline)-1].OK {
+		t.Errorf("拒绝应留在待处置并记时间轴: %+v", in)
+	}
+
+	// 过期
+	release = holdPGLock(t, dbName)
+	id = app.newIncident(admin, conn)
+	inc, _ := app.repo.GetIncident(id)
+	var plan service.IncidentPlan
+	_ = json.Unmarshal([]byte(inc.Plan), &plan)
+	past := time.Now().Add(-time.Minute)
+	plan.ExpiresAt = &past
+	b, _ := json.Marshal(plan)
+	app.repo.DB().Exec("UPDATE tbl_incident SET plan = ? WHERE id = ?", string(b), id)
+	if r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/execute", admin, map[string]any{}); r.Code != 40001 || !strings.Contains(r.Msg, "过期") {
+		t.Errorf("过期应拒绝: %d %s", r.Code, r.Msg)
+	}
+
+	// 生产分层:强制 MFA 时没带码 → 42800
+	prod := app.pgConnAt(admin, "prod", "inc2-prod", dbName)
+	app.setSettings(admin, map[string]any{"security.mfaMandatory": true})
+	pid := app.newIncident(admin, prod)
+	if r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(pid)+"/execute", admin, map[string]any{}); r.Code != 42800 {
+		t.Errorf("生产止血要 MFA: %d %s", r.Code, r.Msg)
+	}
+	app.setSettings(admin, map[string]any{"security.mfaMandatory": false})
+	release() // 锁图按整个 PG 实例看:先解开,下面这台才是真的"没事"
+
+	// 没有锁等待:L1,没有止血方案
+	quiet := app.realPGConnIn(admin, "dev", "inc2-quiet")
+	qid := app.newIncident(admin, quiet)
+	if in := app.incidentPlan(admin, qid); in.RiskLevel != "L1" {
+		t.Errorf("没事可做应是 L1: %+v", in)
+	}
+	if r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(qid)+"/execute", admin, map[string]any{}); r.Code != 40001 {
+		t.Errorf("没有止血方案: %d", r.Code)
+	}
+}
+
+// L3:AI 的首要建议是建索引 → 转入标准变更工单(草稿 + 关联)。
+func TestIncidentPhase2_DDLTransfersToRelease(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	srv, _ := fakeClaude(t, "sk-l3", func(_, _ string) string {
+		return `{"summary":"缺索引","category":"SLOW_QUERY","confidence":0.8,"keyObjects":["orders"],"rootCause":"全表扫描",
+		 "findings":[],"recommendations":[{"priority":"high","title":"给 status 建索引","detail":"低峰期在线建索引","sql":"CREATE INDEX idx_status ON orders(status)","action":"ddl","target":""}]}`
+	})
+	app.setSettings(admin, map[string]any{"ai.enabled": true, "ai.baseUrl": srv.URL, "ai.apiKey": "sk-l3", "ai.inspectAssist": true})
+	conn := app.realPGConnIn(admin, "dev", "inc2-ddl")
+	id := app.newIncident(admin, conn)
+	in := app.incidentPlan(admin, id)
+	if in.RiskLevel != "L3" || in.Plan.Kind != "ddl" || in.Plan.Source != "ai" {
+		t.Fatalf("应是 L3: %+v %+v", in, in.Plan)
+	}
+	if r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/execute", admin, map[string]any{}); r.Code == 0 {
+		t.Fatal("L3 不能在诊断单里执行")
+	}
+	var d struct {
+		ConnectionID int64  `json:"connectionId"`
+		Title        string `json:"title"`
+		SQL          string `json:"sql"`
+	}
+	r := app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/transfer", admin, nil)
+	eq(t, r.Code, 0, "转发布单:"+r.Msg)
+	_ = json.Unmarshal(r.Data, &d)
+	if d.ConnectionID != conn || d.SQL != "CREATE INDEX idx_status ON orders(status)" || !strings.HasPrefix(d.Title, "INC-") {
+		t.Fatalf("草稿: %+v", d)
+	}
+	eq(t, app.do(http.MethodPost, "/api/v1/incidents/"+itoa(id)+"/release", admin, map[string]any{"releaseId": 42}).Code, 0, "关联发布单")
+	if in = app.incidentPlan(admin, id); in.ReleaseID != 42 {
+		t.Errorf("关联: %+v", in)
 	}
 }
