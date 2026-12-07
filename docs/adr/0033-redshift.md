@@ -64,5 +64,6 @@ Redshift 说 PostgreSQL 协议(默认端口 5439),lib/pq 能直接连。leader �
   - 集成用例在一台 PostgreSQL 16 上顶替跑过:库的 `standard_conforming_strings` 设为 off,
     覆盖 Redshift 分支的 SQL 与 `SHOW TABLE`、`pg_proc_info` 不在时的退化路径。
   - 8.0 兼容性逐条核对过,没在 8.0 上跑过。
-  - 真实连通性列入人工验收:连接、查询、库表树、表结构(SHOW TABLE)、存储过程列表、取消、Lambda UDF 的拒绝。
+  - 真实集群上的连接、查询、库表树、表结构(SHOW TABLE)、存储过程列表、取消、Lambda UDF 的拒绝没有验证过。按本地替身
+    (PostgreSQL)验收,不另做人工验收(2026-12-07 定);接入真实集群时,这几项先在真实环境上确认。
 - 用户自建 schema 里的写,在执行窗口里要送审。
