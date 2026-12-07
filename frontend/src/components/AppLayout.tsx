@@ -19,6 +19,7 @@ import { playTodoChime, chimeMuted, setChimeMuted } from '@/lib/chime'
 // 「哪几张该响」是一条容易在重构里悄悄丢掉的规则(别人提的单不响),所以它是一个被单测
 // 钉住的纯函数,不写在这个组件里 —— 见 lib/todoChime.ts。
 import { countMyExecuteTodos } from '@/lib/todoChime'
+import { useAlertSummary } from '@/components/incident/AlertBadge'
 import { BUILTIN_ROLE_NAME, BUILTIN_ROLE_LAYER, builtinLabel } from '@/lib/builtinNames'
 import api from '@/api'
 import { localizeText } from '@/api/http'
@@ -272,6 +273,9 @@ export default function AppLayout() {
   // 有待办可言的三种菜单:审批(等我审批)、终端(等我执行)、发布(等我确认)。
   // 一个都没有的人不显示这枚徽章 —— 他没有任何能处理的动作。
   const canTodo = !!(auth.menus.approve || auth.menus.terminal || auth.menus.pipeline)
+  // 告警徽标(.scratch/ai-incident 三期):与巡检同一道门
+  const alertSum = useAlertSummary(!!auth.menus.inspection)
+  const alertN = (alertSum?.critical || 0) + (alertSum?.warning || 0)
   const [todoOpen, setTodoOpen] = useState(false)
   const todoPrimed = useRef(false)
   const pollTodo = useEvent(async () => {
@@ -478,6 +482,16 @@ export default function AppLayout() {
             <div className="tb-right">
               {auth.canEnterAdmin && <button className="pill portal-switch tb-sec" data-testid="portal-switch" onClick={switchPortal}>{portalLabel}</button>}
               <div className={clsx('pill tb-sec', !gwOnline && 'off')}>{gw}</div>
+              {/* 告警徽标(.scratch/ai-incident 三期):与巡检同一道门 */}
+              {alertSum && (
+                <button className={clsx('pill alert-pill', alertSum.critical ? 'crit' : alertN ? 'warn' : '')} data-testid="alert-badge"
+                  title={t('alertBadgeTip', { c: alertSum.critical, w: alertSum.warning })}
+                  onClick={() => nav.push({ path: '/incidents', query: { tab: 'alerts' } })}>
+                  <Siren size={14} />
+                  <span>{alertN ? t('alertBadge') : t('alertBadgeNone')}</span>
+                  {!!alertN && <b className="num">{alertN > 99 ? '99+' : alertN}</b>}
+                </button>
+              )}
               {canTodo && (
                 <div className="todo">
                   <button

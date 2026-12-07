@@ -405,7 +405,7 @@ var aiInspectSchema = map[string]any{
 				"properties": map[string]any{
 					"action": map[string]any{"type": "string", "enum": AdviceActions,
 						"description": "kill_session 终止会话;ddl 建索引 / 改表结构;config 改参数;restart 重启;failover 主从切换;other 其他需要人工的操作;none 只是观察"},
-					"target": map[string]any{"type": "string", "description": "action 为 kill_session 时,要终止的会话号(快照 lockNodes 里的 id);其余填空串"},
+					"target":   map[string]any{"type": "string", "description": "action 为 kill_session 时,要终止的会话号(快照 lockNodes 里的 id);其余填空串"},
 					"priority": map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
 					"title":    map[string]any{"type": "string", "description": "不超过 20 字的中文标题"},
 					"detail":   map[string]any{"type": "string", "description": "不超过 200 字的中文操作说明,包括风险与执行时机"},
@@ -441,7 +441,7 @@ const aiInspectSystem = `你是资深 DBA,在为一台数据库实例做健康�
 全部用中文。`
 
 // aiInspect 请 AI 分析快照。失败不影响规则结论:Error 说明原因。
-func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *gateway.InspectSnapshot, rules []model.InspectionFinding, question string) *InspectAIView {
+func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *gateway.InspectSnapshot, rules []model.InspectionFinding, question string, cases ...string) *InspectAIView {
 	c := s.AISettingsNow()
 	// 诊断要读一大份快照、写一段推理,比判定慢得多:单次时限取设置的 4 倍,60 – 180 秒。
 	c.Timeout = min(max(4*c.Timeout, 60*time.Second), 180*time.Second)
@@ -457,6 +457,11 @@ func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *
 	if question != "" {
 		// 使用者描述里常贴着报错原文或语句,同样抹掉字面量
 		fmt.Fprintf(&b, "\n使用者描述的现象:\n%s\n", ai.Sanitize(conn.Engine, question))
+	}
+	// 三期知识库:历史相似案例(人工确认过的根因与结论,已抹字面量)
+	if len(cases) > 0 && strings.TrimSpace(cases[0]) != "" {
+		b.WriteString("\n历史相似案例(DBA 人工确认的根因与结论,仅供参考,以本次快照为准):\n")
+		b.WriteString(cases[0])
 	}
 	b.WriteString("\n规则已报:\n")
 	if len(rules) == 0 {

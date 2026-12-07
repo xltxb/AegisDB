@@ -8,19 +8,20 @@
 // 诊断中的单子每 2 秒拉一次(SSE 在三期)。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { ChevronLeft, Copy, RefreshCw, ScrollText, Plus } from 'lucide-react'
+import { ChevronLeft, Copy, RefreshCw, ScrollText, Plus, BellOff } from 'lucide-react'
 import api from '@/api'
 import { localizeText, CODE_MFA_REQUIRED } from '@/api/http'
 import { useUIStore } from '@/stores/ui'
 import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
 import { useEvent } from '@/hooks/useEvent'
+import { useLiveEvents } from '@/hooks/useLiveEvents'
 import { copyText } from '@/lib/clipboard'
 import VButton from '@/components/common/VButton'
 import VSelect from '@/components/common/VSelect'
 import LockTree, { fmtSec, buildLockGraph } from '@/components/incident/LockTree'
 import PlanTree from '@/components/incident/PlanTree'
-import type { Incident, IncidentList, IncidentStatus, IncidentStep, ExplainResult, IncidentChange, InspectionLatestRow } from '@/types'
+import type { Alert, AlertSummary, Incident, IncidentList, IncidentStatus, IncidentStep, ExplainResult, IncidentChange, InspectionLatestRow } from '@/types'
 import './IncidentsView.scoped.css'
 
 const FILTERS = ['', 'diagnosing', 'pending', 'rechecking', 'closed'] as const
@@ -51,32 +52,20 @@ function ConfRing({ value, size = 44 }: { value?: number | null; size?: number }
 export default function IncidentsView() {
   const route = useRoute()
   const id = Number(route.query.id) || 0
-  return id ? <IncidentDetail key={id} id={id} /> : <IncidentListView />
+  return id ? <IncidentDetail key={id} id={id} /> : <Hub />
 }
 
-// ---------------- 列表 ----------------
-
-function IncidentListView() {
+// 三期:诊断页三栏 —— 告警 / 诊断单 / 知识库(?tab=alerts|kb),页头统计活跃告警、待处置、AI 诊断采纳率
+const TABS = ['alerts', 'incidents', 'kb'] as const
+function Hub() {
   const { t } = useI18n()
   const route = useRoute()
-  const status = (route.query.status || '') as IncidentStatus | ''
-  const [data, setData] = useState<IncidentList | null>(null)
-  const [page, setPage] = useState(1)
-  const [now, setNow] = useState(Date.now())
+  const tab = (TABS as readonly string[]).includes(route.query.tab) ? route.query.tab : 'incidents'
   const [newOpen, setNewOpen] = useState(false)
-
-  const load = useEvent(async () => {
-    try { setData(await api.incidents(status, page, 20)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
-  })
-  useEffect(() => { void load() }, [status, page, load])
-  // 列表上有诊断中的单子:隔几秒刷新,耗时一栏也跟着走
-  useEffect(() => {
-    const busy = data?.items.some((i) => i.status === 'diagnosing')
-    const tick = setInterval(() => { setNow(Date.now()); if (busy) void load() }, busy ? 3000 : 1000)
-    return () => clearInterval(tick)
-  }, [data, load])
-
-  const total = data ? Object.values(data.counts).reduce((a, b) => a + (b || 0), 0) : 0
+  const [sum, setSum] = useState<AlertSummary | null>(null)
+  const loadSum = useEvent(async () => { try { setSum(await api.alertsSummary()) } catch { /* 统计拿不到不挡页面 */ } })
+  useEffect(() => { void loadSum() }, [loadSum])
+  useLiveEvents(() => void loadSum())
   return (
     <div className="scy page">
       <div className="v-head">
@@ -89,7 +78,52 @@ function IncidentListView() {
           <VButton variant="primary" height="34px" onClick={() => setNewOpen(!newOpen)} data-testid="inc-new"><Plus size={14} />{t('incNew')}</VButton>
         </div>
       </div>
+      {sum && (
+        <div className="hubstats" data-testid="hub-stats">
+          <div className={clsx('hs', sum.critical && 'crit')}><b className="mono">{sum.critical}</b><span>{t('hubCritical')}</span></div>
+          <div className={clsx('hs', sum.warning && 'warn')}><b className="mono">{sum.warning}</b><span>{t('hubWarning')}</span></div>
+          <div className="hs"><b className="mono">{sum.pending}</b><span>{t('hubPending')}</span></div>
+          <div className="hs" title={t('hubAdoptionTip')}><b className="mono" data-testid="hub-adoption">{sum.adoption === undefined || sum.adoption === null ? '—' : sum.adoption + '%'}</b>
+            <span>{t('hubAdoption', { n: sum.cases })}</span></div>
+        </div>
+      )}
       {newOpen && <NewIncident onClose={() => setNewOpen(false)} />}
+      <div className="hubtabs">
+        {TABS.map((k) => (
+          <button key={k} className={clsx(tab === k && 'on')} data-testid={'hub-' + k} onClick={() => nav.push({ query: k === 'incidents' ? {} : { tab: k } })}>
+            {t('hubTab_' + k)}</button>
+        ))}
+      </div>
+      {tab === 'alerts' ? <AlertsTab /> : tab === 'kb' ? <KBTab /> : <IncidentListView />}
+    </div>
+  )
+}
+
+// ---------------- 列表 ----------------
+
+function IncidentListView() {
+  const { t } = useI18n()
+  const route = useRoute()
+  const status = (route.query.status || '') as IncidentStatus | ''
+  const [data, setData] = useState<IncidentList | null>(null)
+  const [page, setPage] = useState(1)
+  const [now, setNow] = useState(Date.now())
+  const load = useEvent(async () => {
+    try { setData(await api.incidents(status, page, 20)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+  })
+  useEffect(() => { void load() }, [status, page, load])
+  // 列表上有诊断中的单子:隔几秒刷新,耗时一栏也跟着走
+  useEffect(() => {
+    const busy = data?.items.some((i) => i.status === 'diagnosing')
+    const tick = setInterval(() => { setNow(Date.now()); if (busy) void load() }, busy ? 3000 : 1000)
+    return () => clearInterval(tick)
+  }, [data, load])
+
+  // 实时推送:任何诊断单有变化就刷新这一页(轮询仍在,兜底)
+  useLiveEvents((e) => { if (e.kind === 'incident') void load() })
+  const total = data ? Object.values(data.counts).reduce((a, b) => a + (b || 0), 0) : 0
+  return (
+    <>
       <div className="chips">
         {FILTERS.map((f) => (
           <button key={f || 'all'} className={clsx('chip', status === f && 'on')} data-testid={'inc-filter-' + (f || 'all')}
@@ -122,7 +156,7 @@ function IncidentListView() {
           </div>
         )}
       </div>
-    </div>
+    </>
   )
 }
 
@@ -180,7 +214,7 @@ function IncidentDetail({ id }: { id: number }) {
   const { t } = useI18n()
   const [inc, setInc] = useState<Incident | null>(null)
   const [now, setNow] = useState(Date.now())
-  const [tab, setTab] = useState<'locks' | 'sql' | 'changes' | 'findings'>('locks')
+  const [tab, setTab] = useState<'locks' | 'sql' | 'changes' | 'findings' | 'alerts'>('locks')
   const [openStep, setOpenStep] = useState<string | null>(null)
   const evidenceRef = useRef<HTMLDivElement>(null)
 
@@ -188,6 +222,8 @@ function IncidentDetail({ id }: { id: number }) {
     try { setInc(await api.incident(id)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
   })
   useEffect(() => { void load() }, [load])
+  // 三期实时推送:这张单子一变就刷新(采集完成、AI 出结论、告警收敛进来、复检结果)
+  useLiveEvents((e) => { if (e.kind === 'incident' && e.id === id) void load() })
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(tick)
@@ -209,6 +245,14 @@ function IncidentDetail({ id }: { id: number }) {
   const maxLag = Math.max(0, ...(s?.replicas || []).map((r) => r.lagSec || 0))
   const graph = s ? buildLockGraph(s.lockEdges || [], s.lockNodes || []) : null
 
+  // 静默收敛进这张单子的、仍在告警的全部告警 60 分钟
+  async function silenceAll() {
+    try {
+      const list = await api.incidentAlerts(id)
+      await Promise.all(list.filter((a) => a.status === 'firing').map((a) => api.alertSilence(a.id, 60)))
+      useUIStore.getState().notify(t('incSilenced'), 'success')
+    } catch (e) { useUIStore.getState().notifyError(e, t('actionFailed')) }
+  }
   async function rerun() {
     try { setInc(await api.incidentRediagnose(id)) } catch (e) { useUIStore.getState().notifyError(e, t('incRerunFailed')) }
   }
@@ -259,6 +303,9 @@ function IncidentDetail({ id }: { id: number }) {
           <VButton height="32px" disabled={inc.status !== 'pending' || !inc.inspectable} onClick={rerun} data-testid="inc-rerun">
             <RefreshCw size={13} />{t('incRerun')}</VButton>
           <VButton height="32px" onClick={() => nav.push({ path: '/audit', query: { trace: inc.traceId } })} data-testid="inc-audit"><ScrollText size={13} />{t('incAudit')}</VButton>
+          {inc.trigger === 'alert' && inc.status !== 'closed' && (
+            <VButton height="32px" onClick={silenceAll} data-testid="inc-silence"><BellOff size={13} />{t('incSilence')}</VButton>
+          )}
         </div>
       </div>
 
@@ -294,7 +341,7 @@ function IncidentDetail({ id }: { id: number }) {
           {/* 闭环状态时间轴 */}
           <div className="card tl" data-testid="inc-timeline">
             <div className="tl-row">
-              {stepNode('created', t('incStep_created'), steps.start, false)}
+              {stepNode('created', inc.trigger === 'alert' ? t('incStep_alert', { n: inc.alertCount || 1 }) : t('incStep_created'), steps.start, false)}
               {stepNode('collect', t('incStep_collect'), steps.collect, inc.status === 'diagnosing' && !steps.collect)}
               {stepNode('ai', t('incStep_ai'), steps.ai, inc.status === 'diagnosing' && !!steps.collect && !steps.ai)}
               {/* 二期:网关审批(止血 / 人工闭环)→ 自动复检 */}
@@ -323,9 +370,13 @@ function IncidentDetail({ id }: { id: number }) {
               <button className={clsx(tab === 'changes' && 'on')} onClick={() => setTab('changes')} data-testid="tab-changes">{t('incTabChanges')}</button>
               <button className={clsx(tab === 'findings' && 'on')} onClick={() => setTab('findings')} data-testid="tab-findings">
                 {t('incTabFindings')} {(inc.findings?.length || 0) + (ai?.findings?.length || 0)}</button>
+              {!!inc.alertCount && (
+                <button className={clsx(tab === 'alerts' && 'on')} onClick={() => setTab('alerts')} data-testid="tab-alerts">{t('incTabAlerts')} {inc.alertCount}</button>
+              )}
             </div>
             <div className="tabbody">
-              {!s ? <div className="empty">{inc.status === 'diagnosing' ? t('incDiagnosing') : t('incNoSnapshot')}</div>
+              {tab === 'alerts' ? <IncidentAlertList id={inc.id} />
+                : !s ? <div className="empty">{inc.status === 'diagnosing' ? t('incDiagnosing') : t('incNoSnapshot')}</div>
                 : tab === 'locks' ? <LockTree edges={s.lockEdges || []} nodes={s.lockNodes || []} collectedAt={s.collectedAt} />
                 : tab === 'sql' ? <TopSQL inc={inc} />
                 : tab === 'changes' ? <Changes id={inc.id} />
@@ -529,6 +580,7 @@ function Console({ inc, onChange, now }: { inc: Incident; onChange: (i: Incident
         <div className="closedbox" data-testid="inc-closed">
           <b>{t('incClosed_' + (inc.closeKind || 'resolved'))}</b> · {inc.closedByName} · {inc.closedAt ? new Date(inc.closedAt).toLocaleString() : ''}
           <div className="small">{inc.closeNote}</div>
+          <CaseEditor key={inc.updatedAt} inc={inc} onChange={onChange} />
         </div>
       ) : inc.status === 'pending' && (
         <div className="closeform">
@@ -610,6 +662,179 @@ function KillConfirm({ inc, target, onClose, onDone }: {
             {t('incExecConfirm')}</VButton>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ---------------- 三期:告警栏 ----------------
+
+const ALERT_FILTERS = ['firing', 'resolved', 'unmatched', 'all'] as const
+
+function AlertsTab() {
+  const { t } = useI18n()
+  const [f, setF] = useState<(typeof ALERT_FILTERS)[number]>('firing')
+  const [sev, setSev] = useState('')
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ items: Alert[]; total: number; counts: Record<string, number> } | null>(null)
+  const load = useEvent(async () => {
+    try {
+      setData(await api.alerts({ status: f === 'firing' || f === 'resolved' ? f : '', unmatched: f === 'unmatched', severity: sev, page }))
+    } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+  })
+  useEffect(() => { void load() }, [f, sev, page, load])
+  useLiveEvents((e) => { if (e.kind === 'alert' || e.kind === 'incident') void load() })
+  async function diagnose(a: Alert) {
+    try { const r = await api.alertDiagnose(a.id); void nav.push({ query: { id: String(r.incidentId) } }) }
+    catch (e) { useUIStore.getState().notifyError(e, t('incCreateFailed')) }
+  }
+  async function silence(a: Alert, minutes: number) {
+    try { await api.alertSilence(a.id, minutes); void load() } catch (e) { useUIStore.getState().notifyError(e, t('actionFailed')) }
+  }
+  const now = Date.now()
+  return (
+    <>
+      <div className="chips">
+        {ALERT_FILTERS.map((k) => (
+          <button key={k} className={clsx('chip', f === k && 'on')} data-testid={'al-filter-' + k} onClick={() => { setPage(1); setF(k) }}>
+            {t('alFilter_' + k)}{k !== 'all' && ' ' + (data?.counts[k] || 0)}</button>
+        ))}
+        <span className="sep" />
+        {['', 'critical', 'warning', 'info'].map((k) => (
+          <button key={k || 'any'} className={clsx('chip', sev === k && 'on')} onClick={() => { setPage(1); setSev(k) }}>{t('alSev_' + (k || 'any'))}</button>
+        ))}
+      </div>
+      <div className="card">
+        {data && !data.items.length && <div className="empty">{t('alNone')}</div>}
+        {data?.items.map((a) => {
+          const muted = !!a.silencedUntil && new Date(a.silencedUntil).getTime() > now
+          return (
+            <div key={a.id} className={clsx('arow', a.status, muted && 'muted')} data-testid="al-row">
+              <span className={clsx('sev', a.severity)}>{t('alSev_' + a.severity)}</span>
+              <span className="aname"><span><b>{a.name}</b>{a.count > 1 && <span className="muted small mono"> ×{a.count}</span>}</span>
+                {a.summary && <span className="asum">{a.summary}</span>}</span>
+              <span className="ainst">{a.connectionId
+                ? <><b>{a.instanceName}</b><span className="muted small"> · {t('alMatched_' + a.matchedBy)}</span></>
+                : <span className="unmatched" data-testid="al-unmatched">{t('alUnmatched')}{a.instanceHint ? ' · ' + a.instanceHint : ''}</span>}</span>
+              <span className="muted small mono">{a.startsAt ? new Date(a.startsAt).toLocaleString() : ''}</span>
+              <span className={clsx('astat', a.status)}>{t('alStatus_' + a.status)}{muted && ' · ' + t('alSilenced')}</span>
+              <span className="aacts">
+                {a.incidentId
+                  ? <button className="linkbtn" onClick={() => nav.push({ query: { id: String(a.incidentId) } })} data-testid="al-incident">{'INC-' + a.incidentId}</button>
+                  : a.connectionId && a.status === 'firing' ? <button className="ghostbtn" onClick={() => diagnose(a)} data-testid="al-diagnose">{t('alDiagnose')}</button> : null}
+                {a.status === 'firing' && (muted
+                  ? <button className="ghostbtn" onClick={() => silence(a, 0)} data-testid="al-unsilence">{t('alUnsilence')}</button>
+                  : <button className="ghostbtn" onClick={() => silence(a, 60)} data-testid="al-silence">{t('alSilence1h')}</button>)}
+              </span>
+            </div>
+          )
+        })}
+        {data && data.total > 30 && (
+          <div className="pager">
+            <button className="ghostbtn" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('inspPrevPage')}</button>
+            <span>{page} / {Math.ceil(data.total / 30)}</span>
+            <button className="ghostbtn" disabled={page * 30 >= data.total} onClick={() => setPage(page + 1)}>{t('inspNextPage')}</button>
+          </div>
+        )}
+      </div>
+      <div className="muted small">{t('alHowTo')}</div>
+    </>
+  )
+}
+
+// ---------------- 三期:知识库栏 ----------------
+
+const ROOT_CAUSES = ['LOCK_CONTENTION', 'LONG_TRANSACTION', 'SLOW_QUERY', 'CONNECTION_EXHAUSTION', 'REPLICATION_LAG', 'CACHE_PRESSURE',
+  'STORAGE_BLOAT', 'CONFIGURATION', 'NO_ISSUE', 'UNKNOWN']
+
+function KBTab() {
+  const { t } = useI18n()
+  const [rc, setRc] = useState('')
+  const [kw, setKw] = useState('')
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ items: Incident[]; total: number } | null>(null)
+  const load = useEvent(async () => {
+    try { setData(await api.knowledge({ rootCause: rc, q, page })) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+  })
+  useEffect(() => { void load() }, [rc, q, page, load])
+  const label = (c: string) => c ? `${c} · ${t('incCat_' + c)}` : t('kbAllCauses')
+  return (
+    <>
+      <div className="kbbar">
+        <input className="kbq" value={kw} placeholder={t('kbSearchPh')} onChange={(e) => setKw(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); setQ(kw.trim()) } }} data-testid="kb-q" />
+        <VSelect value={label(rc)} onChange={(v) => { setPage(1); setRc(ROOT_CAUSES.find((c) => label(c) === v) || '') }}
+          options={['', ...ROOT_CAUSES].map(label)} data-testid="kb-rc" />
+      </div>
+      <div className="card">
+        {data && !data.items.length && <div className="empty">{t('kbNone')}</div>}
+        {data?.items.map((c) => (
+          <div key={c.id} className="kbrow" data-testid="kb-row" onClick={() => nav.push({ query: { id: String(c.id) } })}>
+            <span className="mono ino">{c.no}</span>
+            <span className="iname"><b>{c.instanceName}</b><span className="muted"> · {c.engine}</span></span>
+            <span className="kbrc">
+              <span className="cat mono">{c.kbRootCause}</span>
+              {c.rootCause && c.rootCause !== c.kbRootCause && <span className="muted small" data-testid="kb-corrected">{t('kbAIWas', { c: c.rootCause })}</span>}
+            </span>
+            <span className="tags">{c.symptoms.split(',').filter(Boolean).map((sym) => <span key={sym} className="tag">{t('incSym_' + sym)}</span>)}</span>
+            <span className="kbnote">{c.kbNote || c.closeNote || ''}</span>
+            <span className="muted small mono">{c.closedAt ? new Date(c.closedAt).toLocaleDateString() : ''}</span>
+          </div>
+        ))}
+        {data && data.total > 20 && (
+          <div className="pager">
+            <button className="ghostbtn" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('inspPrevPage')}</button>
+            <span>{page} / {Math.ceil(data.total / 20)}</span>
+            <button className="ghostbtn" disabled={page * 20 >= data.total} onClick={() => setPage(page + 1)}>{t('inspNextPage')}</button>
+          </div>
+        )}
+      </div>
+      <div className="muted small">{t('kbHowTo')}</div>
+    </>
+  )
+}
+
+// 闭环后的知识库案例编辑(处置台底部)
+function CaseEditor({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => void }) {
+  const { t } = useI18n()
+  const [archived, setArchived] = useState(!!inc.kbArchived)
+  const [rc, setRc] = useState(inc.kbRootCause || inc.rootCause || 'UNKNOWN')
+  const [note, setNote] = useState(inc.kbNote || '')
+  const [busy, setBusy] = useState(false)
+  const label = (c: string) => `${c} · ${t('incCat_' + c)}`
+  async function save() {
+    setBusy(true)
+    try { onChange(await api.incidentCase(inc.id, { archived, rootCause: rc, note: note.trim() })); useUIStore.getState().notify(t('kbSaved'), 'success') }
+    catch (e) { useUIStore.getState().notifyError(e, t('actionFailed')) } finally { setBusy(false) }
+  }
+  return (
+    <div className="caseed" data-testid="kb-editor">
+      <div className="sec">{t('kbCase')}</div>
+      <label className="kbck"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} data-testid="kb-archived" />{t('kbArchived')}</label>
+      <VSelect value={label(rc)} onChange={(v) => setRc(ROOT_CAUSES.find((c) => label(c) === v) || rc)} options={ROOT_CAUSES.map(label)} data-testid="kb-edit-rc" />
+      {inc.rootCause && <div className="small muted">{t('kbAIWas', { c: inc.rootCause })}</div>}
+      <textarea className="dq" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('kbNotePh')} data-testid="kb-note" />
+      <VButton height="32px" fullWidth disabled={busy} onClick={save} data-testid="kb-save">{t('kbSave')}</VButton>
+    </div>
+  )
+}
+
+function IncidentAlertList({ id }: { id: number }) {
+  const { t } = useI18n()
+  const [rows, setRows] = useState<Alert[] | null>(null)
+  useEffect(() => { api.incidentAlerts(id).then(setRows).catch(() => setRows([])) }, [id])
+  if (!rows) return <div className="empty">{t('incLoading')}</div>
+  return (
+    <div className="changes" data-testid="inc-alerts">
+      {rows.map((a) => (
+        <div key={a.id} className="chg">
+          <span className={clsx('sev', a.severity)}>{t('alSev_' + a.severity)}</span>
+          <b className="small">{a.name}</b>
+          <span className={clsx('astat small', a.status)}>{t('alStatus_' + a.status)}</span>
+          <span className="mono muted small">{a.startsAt ? new Date(a.startsAt).toLocaleString() : ''}{a.count > 1 ? ' · ×' + a.count : ''}</span>
+          {a.summary && <div className="chgcmd">{a.summary}</div>}
+        </div>
+      ))}
     </div>
   )
 }

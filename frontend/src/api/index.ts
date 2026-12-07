@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, ChatBinding, ChatBindCode, ChatStatus,
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus,
 } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
@@ -254,6 +254,16 @@ export const api = {
   incidentExecute: (id: number, mfaCode = '') => http.post<any, Envelope<Incident>>(`/incidents/${id}/execute`, { mfaCode }, { timeout: 60_000 }).then(ok),
   incidentTransfer: (id: number) => http.post<any, Envelope<{ connectionId: number; title: string; sql: string; reason: string }>>(`/incidents/${id}/transfer`).then(ok),
   incidentLinkRelease: (id: number, releaseId: number) => http.post<any, Envelope<null>>(`/incidents/${id}/release`, { releaseId }).then(ok),
+  // 三期:告警、知识库
+  alerts: (q: { status?: string; severity?: string; unmatched?: boolean; page?: number }) =>
+    http.get<any, Envelope<AlertList>>('/alerts', { params: { status: q.status || undefined, severity: q.severity || undefined, unmatched: q.unmatched ? '1' : undefined, page: q.page || 1, pageSize: 30 } }).then(ok),
+  alertsSummary: () => http.get<any, Envelope<AlertSummary>>('/alerts/summary').then(ok),
+  alertDiagnose: (id: number) => http.post<any, Envelope<{ incidentId: number }>>(`/alerts/${id}/diagnose`).then(ok),
+  alertSilence: (id: number, minutes: number) => http.post<any, Envelope<Alert>>(`/alerts/${id}/silence`, { minutes }).then(ok),
+  incidentAlerts: (id: number) => http.get<any, Envelope<Alert[]>>(`/incidents/${id}/alerts`).then(ok),
+  incidentCase: (id: number, c: { archived: boolean; rootCause: string; note: string }) => http.put<any, Envelope<Incident>>(`/incidents/${id}/case`, c).then(ok),
+  knowledge: (q: { rootCause?: string; q?: string; page?: number }) =>
+    http.get<any, Envelope<IncidentList>>('/knowledge', { params: { rootCause: q.rootCause || undefined, q: q.q || undefined, page: q.page || 1 } }).then(ok),
   incidentChanges: (id: number) => http.get<any, Envelope<IncidentChange[]>>(`/incidents/${id}/changes`).then(ok),
   inspectionDiagnose: (instanceId: number, question: string) =>
     http.post<any, Envelope<DiagnoseResult>>('/inspection-reports/diagnose', { instanceId, question }, { timeout: 240_000 }).then(ok),

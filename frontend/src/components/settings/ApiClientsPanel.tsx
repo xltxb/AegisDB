@@ -26,7 +26,8 @@ import './ApiClientsPanel.scoped.css'
 // inspection:write 只给 AI 巡检系统那一把凭据:它只能上传巡检报告。同样不在默认勾选里。
 // release:approve 给外部审批系统:替审批链上的人通过 / 驳回发布单,替确认人放行人工确认。审批是职责分离的那一半,不在默认勾选里。
 // mcp:read 给 IDE 里的 AI 助手连只读 MCP 服务(/api/v1/open/mcp,ADR 0025)。同样不在默认勾选里。
-const SCOPES = ['release:create', 'release:read', 'review:check', 'grant:read', 'grant:write', 'inspection:write', 'release:approve', 'mcp:read']
+// alert:write 只给监控系统(Alertmanager 等)的凭据:推告警,critical 会自动发起只读诊断(.scratch/ai-incident 三期)。
+const SCOPES = ['release:create', 'release:read', 'review:check', 'grant:read', 'grant:write', 'inspection:write', 'release:approve', 'mcp:read', 'alert:write']
 const DEFAULT_SCOPES = ['release:create', 'release:read', 'review:check']
 const isGrantScope = (s: string) => s.startsWith('grant:')
 
@@ -371,6 +372,7 @@ export default function ApiClientsPanel({ className, ...rest }: HTMLAttributes<H
                 {!scopeEdit.scopes.length && <div className="hint warn" data-testid="ac-scope-empty">{t('acScopeEmpty')}</div>}
                 {scopeEdit.scopes.some(isGrantScope) && <div className="hint warn">{t('acGrantScopeWarn')}</div>}
                 {scopeEdit.scopes.includes('inspection:write') && <div className="hint">{t('acInspectionScopeHint')}</div>}
+                {scopeEdit.scopes.includes('alert:write') && <div className="hint">{t('acAlertScopeHint')}</div>}
                 {scopeEdit.scopes.includes('release:approve') && <div className="hint warn">{t('acApproveScopeHint')}</div>}
                 {scopeEdit.scopes.includes('mcp:read') && <div className="hint">{t('acMcpScopeHint')}</div>}
                 {scopeSodRisk && <div className="hint warn" data-testid="ac-scope-sod-warn">{t('acScopeSodWarn')}</div>}
@@ -415,6 +417,7 @@ export default function ApiClientsPanel({ className, ...rest }: HTMLAttributes<H
                 </div>
                 {nf.scopes.some(isGrantScope) && <div className="hint warn" data-testid="grant-scope-warn">{t('acGrantScopeWarn')}</div>}
                 {nf.scopes.includes('inspection:write') && <div className="hint" data-testid="inspection-scope-hint">{t('acInspectionScopeHint')}</div>}
+                {nf.scopes.includes('alert:write') && <div className="hint" data-testid="alert-scope-hint">{t('acAlertScopeHint')}</div>}
                 {nf.scopes.includes('release:approve') && <div className="hint warn" data-testid="approve-scope-hint">{t('acApproveScopeHint')}</div>}
                 {nf.scopes.includes('mcp:read') && <div className="hint" data-testid="mcp-scope-hint">{t('acMcpScopeHint')}</div>}
               </div>

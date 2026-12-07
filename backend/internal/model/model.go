@@ -1423,13 +1423,16 @@ const (
 	// 只读 MCP 服务(/open/mcp,ADR 0025):列实例、查表结构、规范审查、风险预判、查发布单。
 	// **不在 AllScopes 里**:给 IDE 里的 AI 助手用的凭据单独发、单独勾。
 	ScopeMCPRead = "mcp:read"
+	// 监控告警推送(/open/alerts,.scratch/ai-incident 三期):Alertmanager 或通用 webhook。
+	// **不在 AllScopes 里**:只勾给监控系统的凭据;critical 告警会自动发起只读诊断。
+	ScopeAlertWrite = "alert:write"
 )
 
 // AllScopes is what a client gets when none are named.
 var AllScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck}
 
 // KnownScopes 是这个版本认得的全部范围,包括必须显式勾选的授权范围。
-var KnownScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck, ScopeGrantRead, ScopeGrantWrite, ScopeInspectionWrite, ScopeReleaseApprove, ScopeMCPRead}
+var KnownScopes = []string{ScopeReleaseCreate, ScopeReleaseRead, ScopeReviewCheck, ScopeGrantRead, ScopeGrantWrite, ScopeInspectionWrite, ScopeReleaseApprove, ScopeMCPRead, ScopeAlertWrite}
 
 // Release sources — who raised the ticket.
 const (

@@ -179,6 +179,10 @@ components:
         runs: { type: integer }
         createdByName: { type: string }
         closeKind: { type: string, enum: ['', resolved, ignored] }
+        alertCount: { type: integer, description: 收敛进来的告警条数 }
+        kbArchived: { type: boolean, description: 已归档到知识库 }
+        kbRootCause: { type: string, description: 人工确认的根因分类 }
+        kbNote: { type: string }
         closeNote: { type: string }
         closedByName: { type: string }
         closedAt: { type: string, format: date-time }
@@ -3268,6 +3272,148 @@ paths:
             schema: { type: object, required: [releaseId], properties: { releaseId: { type: integer, format: int64 } } }
       responses:
         '200': { description: OK }
+  /open/alerts/alertmanager:
+    post:
+      tags: [open-api]
+      summary: '[scope alert:write] 接收 Alertmanager webhook'
+      description: |
+        三期(.scratch/ai-incident/PRD-phase3.md)。原样接 Alertmanager webhook(version 4)的请求体。实例匹配:标签
+        `aegisdb_instance` / `instance_name` / `db_instance` / `instance` 等于网关实例名优先;再按 host:port(`instance` /
+        `address` / `server` / `host` + `port`);再按 host 唯一匹配;都对不上的照样入库(未关联实例)。级别按 `severity` /
+        `level` / `priority` 归一(critical / page / P0 / P1 / high → critical,warning / P2 → warning,其余 info)。
+        (来源, fingerprint) 唯一,重复推送只计数。critical、firing、关联到实例且未静默的,自动发起只读诊断;同实例 10 分钟内
+        有未闭环的诊断单就收敛进去。设置 `alert.autoDiagnose`(默认开)可关掉自动诊断。一次最多 200 条。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: Alertmanager webhook payload }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: integer }
+                  matched: { type: integer }
+                  diagnosed: { type: integer }
+                  converged: { type: integer }
+                  incidents: { type: array, items: { type: integer, format: int64 } }
+  /open/alerts:
+    post:
+      tags: [open-api]
+      summary: '[scope alert:write] 接收通用格式的告警'
+      description: 单条,或 `{alerts:[...]}`。字段:name(必填)、severity、status(firing / resolved)、instance(网关实例名)、host、port、summary、description、labels、startsAt、endsAt、fingerprint(可空,空时按内容生成)。处理规则同 Alertmanager。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                severity: { type: string }
+                status: { type: string, enum: [firing, resolved] }
+                instance: { type: string }
+                host: { type: string }
+                port: { type: integer }
+                summary: { type: string }
+                description: { type: string }
+                labels: { type: object, additionalProperties: { type: string } }
+                alerts: { type: array, items: { type: object } }
+      responses:
+        '200': { description: OK(同上) }
+  /alerts:
+    get:
+      tags: [incident]
+      summary: '[incident] 告警列表'
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [firing, resolved] } }
+        - { name: severity, in: query, schema: { type: string, enum: [critical, warning, info] } }
+        - { name: unmatched, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: pageSize, in: query, schema: { type: integer, maximum: 100 } }
+      responses:
+        '200': { description: 'OK:items / total / counts(firing、resolved、unmatched)' }
+  /alerts/summary:
+    get:
+      tags: [incident]
+      summary: '[incident] 活跃告警计数(未静默的 firing,按级别)、待处置诊断单数、AI 诊断采纳率'
+      description: 采纳率 = 已归档、AI 给过根因分类的案例中,人工根因与 AI 分类一致的比例(百分数);没有案例时不返回。
+      responses:
+        '200': { description: 'OK:critical / warning / info / pending / adoption / cases' }
+  /alerts/{id}/diagnose:
+    post:
+      tags: [incident]
+      summary: '[incident] 对一条告警发起诊断(任何级别;同实例 10 分钟内有未闭环的单子就收敛进去)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: 'OK:incidentId;未关联实例 40001' }
+  /alerts/{id}/silence:
+    post:
+      tags: [incident]
+      summary: '[incident] 静默告警 N 分钟(0 = 取消):不自动诊断、不计入徽标'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { minutes: { type: integer, maximum: 10080 } } }
+      responses:
+        '200': { description: OK }
+  /incidents/{id}/alerts:
+    get:
+      tags: [incident]
+      summary: '[incident] 收敛进这张诊断单的告警'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK }
+  /incidents/{id}/case:
+    put:
+      tags: [incident]
+      summary: '[incident] 编辑知识库案例(只对已闭环的单子)'
+      description: 已处置闭环(含自动复检通过)时自动归档,根因默认取 AI 分类。这里修正根因、写结论、取消归档。归档案例会作为相似案例(抹字面量)进后续诊断的提示词。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rootCause]
+              properties:
+                archived: { type: boolean }
+                rootCause: { type: string, description: AI 根因分类之一 }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: OK }
+  /knowledge:
+    get:
+      tags: [incident]
+      summary: '[incident] 故障知识库:归档的案例'
+      parameters:
+        - { name: rootCause, in: query, schema: { type: string } }
+        - { name: instanceId, in: query, schema: { type: integer, format: int64 } }
+        - { name: q, in: query, schema: { type: string }, description: 匹配实例名、现象描述、人工结论、症状 }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: 'OK:items / total' }
+  /events:
+    get:
+      tags: [incident]
+      summary: '[incident] 实时推送(SSE)'
+      description: 'text/event-stream。事件 `incident` / `alert`,data 为 `{kind, id, status}`,只说"什么变了",页面再按权限去取。每 25 秒一条注释心跳。'
+      responses:
+        '200':
+          description: 事件流
+          content:
+            text/event-stream:
+              schema: { type: string }
   /inspection-reports:
     get:
       tags: [inspection]

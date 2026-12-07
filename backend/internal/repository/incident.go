@@ -9,7 +9,7 @@ import (
 // 诊断单(.scratch/ai-incident)。
 
 // incidentListCols:列表不带快照、AI 结论这些大字段。
-var incidentListCols = []string{"id", "trace_id", "risk_level", "recheck_at", "release_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
+var incidentListCols = []string{"id", "trace_id", "alert_count", "kb_archived", "kb_root_cause", "risk_level", "recheck_at", "release_id", "connection_id", "instance_name", "engine", "env", "status", "trigger",
 	"level", "score", "symptoms", "root_cause", "confidence", "error", "runs", "created_by", "created_by_name",
 	"closed_by_name", "close_kind", "closed_at", "created_at", "updated_at"}
 
