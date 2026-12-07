@@ -4,10 +4,19 @@ import (
 	"database/sql"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"aegisdb/internal/testpg"
+	"aegisdb/pkg/crypto"
 )
 
-func TestMain(m *testing.M) { testpg.Main(m) }
+// 夹具账号(建在模板库里,每个用例复制一份)与测试里新建的账号都用最低 bcrypt 强度:几乎每个用例都要登录,
+// 默认强度下光是密码比对就让整包超过 go test 默认的 10 分钟(#272)。生产强度不变;
+// 依赖 bcrypt 开销的用例(TestLogin_ConstantTimeForUnknownUser)自己临时调回默认强度。
+func TestMain(m *testing.M) {
+	crypto.HashCost = bcrypt.MinCost
+	testpg.Main(m)
+}
 
 // pgExecDB runs setup statements directly on a target database (by name),
 // bypassing the gateway.
