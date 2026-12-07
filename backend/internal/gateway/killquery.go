@@ -26,7 +26,6 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"aegisdb/internal/apimsg"
@@ -82,35 +81,37 @@ func killQuery(conn *model.Connection, id int64) error {
 
 // watchKill 在 ctx 结束时对线程 id 发 KILL。返回的 stop 必须在语句结束后、连接还回池子
 // 之前调用:它会等正在进行的 KILL 做完,之后不会再发。
+//
+// stop 被调用时 ctx 若已结束,同样要 KILL,而且由 stop 等它做完。ctx 一结束,驱动和这里的
+// 看守 goroutine 同时被唤醒:驱动关掉本端连接、语句立刻带错返回、调用方紧接着调 stop()。
+// 这时看守 goroutine 可能还没被调度到 —— 如果 stop 只是"标记结束、不再发",KILL 就丢了,
+// 库端语句接着跑。"语句已返回"不代表"库端已停",只有"ctx 还活着时语句已返回"才代表。
 func watchKill(ctx context.Context, conn *model.Connection, id int64) (stop func()) {
-	var (
-		mu       sync.Mutex
-		finished bool
-		done     = make(chan struct{})
-	)
+	done := make(chan struct{})   // stop 已调用:语句已返回
+	exited := make(chan struct{}) // 看守 goroutine 已退出(KILL 若要发,已发完)
 	go func() {
+		defer close(exited)
 		select {
 		case <-ctx.Done():
-			mu.Lock()
-			defer mu.Unlock()
-			if finished {
-				return
-			}
-			if err := killQueryFn(conn, id); err != nil {
-				// 线程已经结束("Unknown thread id")是正常的:语句恰好在这时跑完了。
-				// 其余失败要留痕 —— 那意味着库端语句可能还在跑。
-				slog.Warn("超时/取消后终止目标库语句失败", "instance", conn.Name, "thread", id, "err", err)
-			} else {
-				slog.Info("已终止目标库上的语句", "instance", conn.Name, "thread", id, "reason", ctx.Err())
-			}
 		case <-done:
+			if ctx.Err() == nil {
+				return // 语句在 ctx 结束前正常返回:不发
+			}
+			// 语句返回时 ctx 已结束:多半是被 ctx 打断的,库端还在跑,照样 KILL。
+			// (万一语句恰好在 ctx 结束的同一刻正常跑完,KILL QUERY 打到的是这条仍被钉住的
+			// 空闲连接,下一条命令开始时库端会清掉这个标记,无害。)
+		}
+		if err := killQueryFn(conn, id); err != nil {
+			// 线程已经结束("Unknown thread id")是正常的:语句恰好在这时跑完了。
+			// 其余失败要留痕 —— 那意味着库端语句可能还在跑。
+			slog.Warn("超时/取消后终止目标库语句失败", "instance", conn.Name, "thread", id, "err", err)
+		} else {
+			slog.Info("已终止目标库上的语句", "instance", conn.Name, "thread", id, "reason", ctx.Err())
 		}
 	}()
 	return func() {
-		mu.Lock()
-		finished = true
-		mu.Unlock()
 		close(done)
+		<-exited
 	}
 }
 
