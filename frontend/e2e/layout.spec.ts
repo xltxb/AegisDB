@@ -11,6 +11,13 @@ const CONNS = [
   { id: 2, name: 'ORDER-DEV', env: 'dev', engine: 'MySQL 8.0', host: '10.0.0.2', port: 3306, database: 'shop', defaultRole: 'dba_l2', status: 'online' },
 ]
 
+// 快捷键的监听在布局挂载时注册,布局要等登录信息加载完才出来。页面刚跳转就按 Ctrl+K,按键可能落在
+// 布局挂载之前、被丢掉(这正是这两条用例偶发失败的原因):先等顶栏的搜索按钮出现,再按。
+async function pressCmdK(page: Page) {
+  await expect(page.getByTestId('cmdk-open')).toBeVisible()
+  await page.keyboard.press('Control+K')
+}
+
 async function stub(page: Page) {
   await stubCommon(page, { tiers: TIERS2, envs: ENVS2 })
   await page.route('**/api/v1/auth/me', (r) => r.fulfill(envelope(ADMIN)))
@@ -71,7 +78,7 @@ test('Cmd+K:搜页面、搜实例、单号直达,方向键与回车', async ({ p
   await page.route('**/api/v1/inspection-reports/latest', (r) => r.fulfill(envelope({ items: [], today: '2026-12-07' })))
   await page.goto('/#/approvals')
 
-  await page.keyboard.press('Control+K')
+  await pressCmdK(page)
   const box = page.getByTestId('cmdk')
   await expect(box).toBeVisible()
   // 没输入:最近访问(刚才的审批页)排在最前
@@ -90,7 +97,7 @@ test('Cmd+K:搜页面、搜实例、单号直达,方向键与回车', async ({ p
   await expect(page).toHaveURL(/#\/incidents\?id=12/)
 
   // 实例:每个实例两条(终端 / 巡检),方向键选第二条进巡检
-  await page.keyboard.press('Control+K')
+  await pressCmdK(page)
   await page.getByTestId('cmdk-input').fill('10.0.0.2')
   const items = page.getByTestId('cmdk-item')
   await expect(items).toHaveCount(2)
@@ -101,7 +108,7 @@ test('Cmd+K:搜页面、搜实例、单号直达,方向键与回车', async ({ p
   await expect(page).toHaveURL(/#\/inspection\?instance=2/)
 
   // Esc 关闭
-  await page.keyboard.press('Control+K')
+  await pressCmdK(page)
   await expect(box).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(box).toHaveCount(0)
@@ -110,7 +117,7 @@ test('Cmd+K:搜页面、搜实例、单号直达,方向键与回车', async ({ p
 test('Cmd+K「在终端打开」:进终端并打开那个实例的标签', async ({ page }) => {
   await stub(page)
   await page.goto('/#/dashboard')
-  await page.keyboard.press('Control+K')
+  await pressCmdK(page)
   await page.getByTestId('cmdk-input').fill('order-dev')
   await page.getByTestId('cmdk-item').filter({ hasText: '在终端打开' }).click()
   await expect(page).toHaveURL(/#\/terminal/)
