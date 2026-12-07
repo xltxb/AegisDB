@@ -163,8 +163,12 @@ components:
         instanceName: { type: string }
         engine: { type: string }
         env: { type: string }
-        status: { type: string, enum: [diagnosing, pending, closed] }
+        status: { type: string, enum: [diagnosing, pending, rechecking, closed] }
         trigger: { type: string, example: manual }
+        riskLevel: { type: string, enum: ['', L1, L2, L3, L4], description: '网关判定的风险级别(二期)' }
+        recheckAt: { type: string, format: date-time, description: 止血后自动复检的时刻 }
+        releaseId: { type: integer, format: int64, description: L3 转入的发布单 }
+        plan: { type: object, description: '处置方案:level / kind(none|kill_session|ddl|manual)/ source / target / statement / blocked / expiresAt / guards / sql' }
         question: { type: string }
         level: { type: string, enum: ['', ok, warning, critical] }
         score: { type: integer, nullable: true }
@@ -3052,7 +3056,7 @@ paths:
         AI 诊断闭环一期(.scratch/ai-incident):权限与巡检报告相同(菜单 inspection + 平台管理员 / DBA 负责人 / DBA L2)。
         列表不带快照与 AI 结论;`counts` 是各状态的总数。
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [diagnosing, pending, closed] } }
+        - { name: status, in: query, schema: { type: string, enum: [diagnosing, pending, rechecking, closed] } }
         - { name: instanceId, in: query, schema: { type: integer, format: int64 } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
@@ -3188,6 +3192,82 @@ paths:
                     kind: { type: string, enum: [ddl, release] }
                     command: { type: string }
                     approvalNo: { type: string }
+  /incidents/{id}/preflight:
+    post:
+      tags: [incident]
+      summary: '[incident] 止血前现场核对(四项护栏)'
+      description: |
+        二期(.scratch/ai-incident/PRD-phase2.md)。只对 L2 止血方案、待处置、未过期的单子。现场反查目标会话:账号、客户端、
+        事务开始时间与快照一致且仍在阻塞别人,第四项才为真。只读,不改任何东西。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  guards:
+                    type: array
+                    items: { type: object, properties: { key: { type: string, enum: [consistent, whitelist, nonsystem, fingerprint] }, ok: { type: boolean }, note: { type: string } } }
+  /incidents/{id}/execute:
+    post:
+      tags: [incident]
+      summary: '[incident] 执行止血:终止根阻塞会话'
+      description: |
+        语句由网关按会话号生成(MySQL `KILL <id>` / PG `pg_terminate_backend(<pid>)`),不用模型给的文本。四项护栏全过才执行,
+        其中会话指纹在执行前再核对一次;过期(默认采集后 5 分钟,`incident.killTtlMinutes`)拒绝。需要对该实例有权限;
+        实例分层要求 MFA 时没带或带错码返回 42800。成功后进入 rechecking,`incident.recheckMinutes`(默认 3)后自动复检:
+        原阻塞源不再挡人且级别不比处置前差则自动闭环,否则回到 pending。审计记 exec 事件(高风险,带 trace)。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mfaCode: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}/transfer:
+    post:
+      tags: [incident]
+      summary: '[incident] L3:取发布单草稿(转入标准变更工单)'
+      description: 只对处置方案为结构变更(L3)的待处置单子;返回预填内容,真正提交在发布单页面完成(走规范审查与审批)。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connectionId: { type: integer, format: int64 }
+                  title: { type: string }
+                  sql: { type: string, description: AI 建议的语句,只是草稿 }
+                  reason: { type: string }
+  /incidents/{id}/release:
+    post:
+      tags: [incident]
+      summary: '[incident] 回填转入的发布单'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [releaseId], properties: { releaseId: { type: integer, format: int64 } } }
+      responses:
+        '200': { description: OK }
   /inspection-reports:
     get:
       tags: [inspection]

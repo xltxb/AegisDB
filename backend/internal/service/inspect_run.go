@@ -343,7 +343,14 @@ type InspectAdvice struct {
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
 	SQL      string `json:"sql,omitempty"`
+	// Action 是这条建议的类别(AdviceActions 之一),Target 是它针对的会话号(只对 kill_session 有意义)。
+	// 二期据此判风险级别(incident_plan.go);可执行的语句由网关自己拼,不用 SQL 字段。
+	Action string `json:"action,omitempty"`
+	Target string `json:"target,omitempty"`
 }
+
+// AdviceActions 是处置建议的类别。
+var AdviceActions = []string{"kill_session", "ddl", "config", "restart", "failover", "other", "none"}
 
 // asFindings 把 AI 的问题并进报告:分类 ai,级别最高到 warning(AI 不能判"严重")。
 func (v *InspectAIView) asFindings() []model.InspectionFinding {
@@ -394,8 +401,11 @@ var aiInspectSchema = map[string]any{
 			"items": map[string]any{
 				"type":                 "object",
 				"additionalProperties": false,
-				"required":             []string{"priority", "title", "detail", "sql"},
+				"required":             []string{"priority", "title", "detail", "sql", "action", "target"},
 				"properties": map[string]any{
+					"action": map[string]any{"type": "string", "enum": AdviceActions,
+						"description": "kill_session 终止会话;ddl 建索引 / 改表结构;config 改参数;restart 重启;failover 主从切换;other 其他需要人工的操作;none 只是观察"},
+					"target": map[string]any{"type": "string", "description": "action 为 kill_session 时,要终止的会话号(快照 lockNodes 里的 id);其余填空串"},
 					"priority": map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
 					"title":    map[string]any{"type": "string", "description": "不超过 20 字的中文标题"},
 					"detail":   map[string]any{"type": "string", "description": "不超过 200 字的中文操作说明,包括风险与执行时机"},
@@ -423,7 +433,9 @@ const aiInspectSystem = `你是资深 DBA,在为一台数据库实例做健康�
 4. 给出根因分类(category)、置信度(confidence,0–1,证据不足时如实给低值)与关键对象(keyObjects)。
    快照里的 lockEdges 是"等待者 → 阻塞者"的锁等待边,lockNodes 是这些会话的详情:沿边找到不再等待任何人的
    根阻塞源,结合它的事务时长、状态(如 idle in transaction)判断。
-5. 给出按优先级排序的处理建议(recommendations),最多 8 条。可以附上诊断或处理用的 SQL;会终止会话、改结构、
+5. 每条建议标出类别(action)与目标会话(target,只对 kill_session):网关据此决定风险级别与能否一键止血,
+   终止会话的语句由网关自己生成,你给的 SQL 只作参考展示。
+6. 给出按优先级排序的处理建议(recommendations),最多 8 条。可以附上诊断或处理用的 SQL;会终止会话、改结构、
    改参数的操作要写明风险与建议的执行时机。
 
 全部用中文。`
@@ -523,6 +535,10 @@ func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *
 		default:
 			r.Priority = "medium"
 		}
+		if !slices.Contains(AdviceActions, r.Action) {
+			r.Action = "other" // 认不出的类别按"需要人工"算,只会更严
+		}
+		r.Target = clipRunes(strings.TrimSpace(r.Target), 32)
 		v.Recommendations = append(v.Recommendations, r)
 	}
 	return v

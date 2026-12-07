@@ -1359,9 +1359,9 @@ export interface InspectLockNode {
   id: string; user?: string; client?: string; db?: string; state?: string; trxSec: number; querySec: number
   waitEvent?: string; sql?: string; system?: boolean
 }
-export type IncidentStatus = 'diagnosing' | 'pending' | 'closed'
+export type IncidentStatus = 'diagnosing' | 'pending' | 'rechecking' | 'closed'
 export interface IncidentStep {
-  step: 'created' | 'collect' | 'ai' | 'pending' | 'rerun' | 'closed'
+  step: 'created' | 'collect' | 'ai' | 'pending' | 'rerun' | 'exec' | 'recheck' | 'transfer' | 'closed'
   at: string; tookMs?: number; ok: boolean; by?: string; note?: string; model?: string; inputTokens?: number; outputTokens?: number
 }
 export interface Incident {
@@ -1370,16 +1370,25 @@ export interface Incident {
   symptoms: string; rootCause: string; confidence?: number | null; error?: string; runs: number
   createdByName: string; closedByName?: string; closeKind?: '' | 'resolved' | 'ignored'; closeNote?: string; closedAt?: string
   createdAt: string; updatedAt: string; inspectable?: boolean
+  /** 二期:网关判定的风险级别、处置方案、自动复检时刻、转入的发布单 */
+  riskLevel?: '' | IncidentRisk; plan?: IncidentPlan; recheckAt?: string; releaseId?: number
   snapshot?: InspectSnapshot & { lockEdges: InspectLockEdge[]; lockNodes: InspectLockNode[]; collectedAt?: string; replicas?: { name: string; lagSec?: number; ioRunning: boolean; sqlRunning: boolean }[] }
   findings?: InspectionFinding[]
   ai?: InspectAI
   timeline?: IncidentStep[]
 }
+export type IncidentRisk = 'L1' | 'L2' | 'L3' | 'L4'
+export interface IncidentGuard { key: 'consistent' | 'whitelist' | 'nonsystem' | 'fingerprint'; ok: boolean; note?: string }
+export interface IncidentPlan {
+  level: IncidentRisk; kind: 'none' | 'kill_session' | 'ddl' | 'manual'; source: 'ai' | 'rule'; reason?: string; title?: string; detail?: string
+  target?: string; statement?: string; blocked?: number; expiresAt?: string; guards?: IncidentGuard[]; executedAt?: string; sql?: string
+  print?: { user?: string; client?: string; db?: string; state?: string; trxStarted?: string }
+}
 export interface IncidentList { items: Incident[]; total: number; counts: Partial<Record<IncidentStatus, number>> }
 export interface PlanNode { op: string; table?: string; index?: string; detail?: string; rows: number; cost?: number; warn?: string[]; children?: PlanNode[] }
 export interface ExplainResult { sql: string; db?: string; plan: PlanNode; warnings?: string[] }
 export interface IncidentChange { at: string; actor: string; kind: 'ddl' | 'release'; command: string; approvalNo?: string }
-export interface InspectAdvice { priority: 'high' | 'medium' | 'low'; title: string; detail: string; sql?: string }
+export interface InspectAdvice { priority: 'high' | 'medium' | 'low'; title: string; detail: string; sql?: string; action?: string; target?: string }
 export interface InspectAI {
   ran: boolean; model?: string; summary?: string; rootCause?: string
   category?: string; confidence?: number; keyObjects?: string[]; inputTokens?: number; outputTokens?: number; tookMs?: number

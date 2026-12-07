@@ -143,6 +143,9 @@ const INITIAL = {
   inspectEnabled: false,
   inspectDailyAt: '03:00',
   inspectConcurrency: num(2),
+  // 诊断单二期:止血单有效期、止血后复检延迟(分钟)
+  incidentKillTtl: num(5),
+  incidentRecheck: num(3),
   // 业务方数据查询的全局值。保存时服务端整体校验(默认不超过上限、上限不超过硬边界),
   // 不合法的一项都不存 —— 这里只做输入框层面的整数处理,范围以服务端为准。
   bizDefaultMaxRows: num(1000),
@@ -262,6 +265,8 @@ function formOf(g: Record<string, string | undefined>): Form {
     inspectEnabled: parse(g['inspect.enabled'], false),
     inspectDailyAt: validHHMM(parse<string>(g['inspect.dailyAt'], '03:00')),
     inspectConcurrency: clampInt(parse(g['inspect.concurrency'], 2), 2, 1, 8),
+    incidentKillTtl: clampInt(parse(g['incident.killTtlMinutes'], 5), 5, 1, 30),
+    incidentRecheck: clampInt(parse(g['incident.recheckMinutes'], 3), 3, 1, 30),
     chatCardLang: keyOf(parse<string>(g['chat.cardLang'], ''), CHAT_LANG_KEYS, 'zh'),
     chatLarkEnabled: parse<boolean>(g['chat.lark.enabled'], false),
     chatLarkRegion: keyOf(parse<string>(g['chat.lark.region'], ''), CHAT_REGION_KEYS, 'feishu'),
@@ -320,6 +325,8 @@ function settingsPayload(f: Form) {
     'inspect.enabled': f.inspectEnabled,
     'inspect.dailyAt': validHHMM(f.inspectDailyAt),
     'inspect.concurrency': clampInt(f.inspectConcurrency, 2, 1, 8),
+    'incident.killTtlMinutes': clampInt(f.incidentKillTtl, 5, 1, 30),
+    'incident.recheckMinutes': clampInt(f.incidentRecheck, 3, 1, 30),
     'security.sessionTTL': ttlKey,
     'security.requireMFA': f.mfa,
     'security.mfaMandatory': f.mfaMandatory,
@@ -675,6 +682,8 @@ export default function SettingsView() {
             {f.inspectEnabled && <Row title="setInspectAt" desc="setInspectAtD"><div className="w160">
               <input type="time" {...tx('inspectDailyAt')} className="pathinput" data-testid="inspect-at" /></div></Row>}
             {f.inspectEnabled && <Row title="setInspectConcurrency" desc="setInspectConcurrencyD"><div className="w160"><NumInput {...n('inspectConcurrency')} min="1" max="8" /></div></Row>}
+            <Row title="setIncTTL" desc="setIncTTLD"><div className="w160"><NumInput {...n('incidentKillTtl')} min="1" max="30" data-testid="inc-ttl-set" /></div></Row>
+            <Row title="setIncRecheck" desc="setIncRecheckD"><div className="w160"><NumInput {...n('incidentRecheck')} min="1" max="30" /></div></Row>
 
             {/* 这三句不是客套话,是这个功能真实的三处行为。少说任何一句,人都会等在
                 一个不会发生的事情上,或者以为某台实例是空的。 */}

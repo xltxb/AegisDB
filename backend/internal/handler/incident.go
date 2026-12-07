@@ -25,8 +25,19 @@ func incidentID(c *gin.Context) (int64, bool) {
 // incidentFail:找不到是 40400;其余(正在诊断 / 已闭环、没写说明、语句不在快照里、不是 SELECT、连不上、
 // 没配凭据)都是 40001 带原因;引擎不支持时 FeatureError 自带 42700。
 func incidentFail(c *gin.Context, err error) {
-	if errors.Is(err, service.ErrNotFound) {
+	switch {
+	case errors.Is(err, service.ErrNotFound):
 		resp.FailErr(c, resp.CodeNotFound, err)
+		return
+	case errors.Is(err, service.ErrMFARequired):
+		// 生产分层的止血要过 MFA:与终端同一个码,前端收到 42800 弹输码框
+		resp.Fail(c, resp.CodeMFARequired, "请输入 MFA 验证码")
+		return
+	case errors.Is(err, service.ErrMFALocked):
+		resp.FailErr(c, resp.CodeTooManyReqs, err)
+		return
+	case errors.Is(err, service.ErrIncidentNoAccess):
+		resp.FailErr(c, resp.CodeForbidden, err)
 		return
 	}
 	resp.FailErr(c, resp.CodeBadRequest, err)
@@ -154,4 +165,78 @@ func (h *Handler) IncidentChanges(c *gin.Context) {
 		return
 	}
 	resp.OK(c, v)
+}
+
+// PreflightIncident godoc
+// @Summary 止血前现场核对:返回四项护栏(含会话指纹实时比对)
+// @Router  /incidents/{id}/preflight [post]
+func (h *Handler) PreflightIncident(c *gin.Context) {
+	id, ok := incidentID(c)
+	if !ok {
+		return
+	}
+	g, err := h.Svc.PreflightIncident(c.Request.Context(), middleware.CurrentUser(c), id)
+	if err != nil {
+		incidentFail(c, err)
+		return
+	}
+	resp.OK(c, gin.H{"guards": g})
+}
+
+// ExecuteIncident godoc
+// @Summary 执行止血(终止根阻塞会话);生产分层需 MFA
+// @Router  /incidents/{id}/execute [post]
+func (h *Handler) ExecuteIncident(c *gin.Context) {
+	id, ok := incidentID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		MFACode string `json:"mfaCode"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	v, err := h.Svc.ExecuteIncident(c.Request.Context(), middleware.CurrentUser(c), id, req.MFACode)
+	if err != nil {
+		incidentFail(c, err)
+		return
+	}
+	resp.OK(c, v)
+}
+
+// TransferIncident godoc
+// @Summary L3:取发布单草稿(转入标准变更工单)
+// @Router  /incidents/{id}/transfer [post]
+func (h *Handler) TransferIncident(c *gin.Context) {
+	id, ok := incidentID(c)
+	if !ok {
+		return
+	}
+	d, err := h.Svc.TransferIncident(middleware.CurrentUser(c), id)
+	if err != nil {
+		incidentFail(c, err)
+		return
+	}
+	resp.OK(c, d)
+}
+
+// LinkIncidentRelease godoc
+// @Summary 发布单提交后回填与诊断单的关联
+// @Router  /incidents/{id}/release [post]
+func (h *Handler) LinkIncidentRelease(c *gin.Context) {
+	id, ok := incidentID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		ReleaseID int64 `json:"releaseId"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.ReleaseID <= 0 {
+		resp.Fail(c, resp.CodeBadRequest, "releaseId 必填")
+		return
+	}
+	if err := h.Svc.LinkIncidentRelease(middleware.CurrentUser(c), id, req.ReleaseID); err != nil {
+		incidentFail(c, err)
+		return
+	}
+	resp.OK(c, nil)
 }

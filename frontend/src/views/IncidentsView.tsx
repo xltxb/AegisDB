@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ChevronLeft, Copy, RefreshCw, ScrollText, Plus } from 'lucide-react'
 import api from '@/api'
-import { localizeText } from '@/api/http'
+import { localizeText, CODE_MFA_REQUIRED } from '@/api/http'
 import { useUIStore } from '@/stores/ui'
 import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
@@ -23,7 +23,7 @@ import PlanTree from '@/components/incident/PlanTree'
 import type { Incident, IncidentList, IncidentStatus, IncidentStep, ExplainResult, IncidentChange, InspectionLatestRow } from '@/types'
 import './IncidentsView.scoped.css'
 
-const FILTERS = ['', 'diagnosing', 'pending', 'closed'] as const
+const FILTERS = ['', 'diagnosing', 'pending', 'rechecking', 'closed'] as const
 const PRIO = { high: 0, medium: 1, low: 2 } as const
 
 /** 置信度档位:≥ 85 绿,70–84 琥珀,< 70 灰(降级为纯参考) */
@@ -104,6 +104,7 @@ function IncidentListView() {
           <div key={i.id} className="irow" data-testid="inc-row" onClick={() => nav.push({ query: { id: String(i.id) } })}>
             <span className="mono ino">{i.no}</span>
             <span className={clsx('cap', i.status)}>{t('incStatus_' + i.status)}</span>
+            <span className={clsx('rl mono', i.riskLevel)} data-testid="inc-risk-cell">{i.riskLevel || '—'}</span>
             <span className="iname"><b>{i.instanceName}</b><span className="muted"> · {i.engine}</span></span>
             <span className="tags">{i.symptoms.split(',').filter(Boolean).map((s) => <span key={s} className="tag">{t('incSym_' + s)}</span>)}</span>
             <span className="rc mono">{i.rootCause || '—'}</span>
@@ -170,7 +171,9 @@ function lastSteps(tl: IncidentStep[] = []) {
   tl.forEach((s, i) => { if (s.step === 'created' || s.step === 'rerun') start = i })
   const run = tl.slice(start)
   const pick = (k: IncidentStep['step']) => run.find((s) => s.step === k)
-  return { start: tl[start], collect: pick('collect'), ai: pick('ai'), pending: pick('pending'), closed: tl.find((s) => s.step === 'closed') }
+  const last = (k: IncidentStep['step']) => [...run].reverse().find((s) => s.step === k)
+  return { start: tl[start], collect: pick('collect'), ai: pick('ai'), pending: pick('pending'), exec: last('exec'), recheck: last('recheck'),
+    closed: tl.find((s) => s.step === 'closed') }
 }
 
 function IncidentDetail({ id }: { id: number }) {
@@ -190,8 +193,8 @@ function IncidentDetail({ id }: { id: number }) {
     return () => clearInterval(tick)
   }, [])
   useEffect(() => {
-    if (inc?.status !== 'diagnosing') return
-    const p = setInterval(() => void load(), 2000)
+    if (inc?.status !== 'diagnosing' && inc?.status !== 'rechecking') return
+    const p = setInterval(() => void load(), inc.status === 'diagnosing' ? 2000 : 5000)
     return () => clearInterval(p)
   }, [inc?.status, load])
   // 有锁等待时默认打开锁树;没有就看问题清单
@@ -225,7 +228,7 @@ function IncidentDetail({ id }: { id: number }) {
     const state = st ? (st.ok ? 'done' : 'fail') : current ? 'cur' : 'todo'
     return (
       <button key={key} className={clsx('tl-node', state, openStep === key && 'open')} data-testid={'tl-' + key}
-        disabled={!st || (key !== 'collect' && key !== 'ai')} onClick={() => setOpenStep(openStep === key ? null : key)}>
+        disabled={!st || !['collect', 'ai', 'exec', 'recheck'].includes(key)} onClick={() => setOpenStep(openStep === key ? null : key)}>
         <span className="tl-dot" />
         <span className="tl-l">{label}</span>
         <span className="tl-t mono">{st?.tookMs ? (st.tookMs / 1000).toFixed(1) + 's' : current ? t('incCurrent') : ''}</span>
@@ -294,10 +297,14 @@ function IncidentDetail({ id }: { id: number }) {
               {stepNode('created', t('incStep_created'), steps.start, false)}
               {stepNode('collect', t('incStep_collect'), steps.collect, inc.status === 'diagnosing' && !steps.collect)}
               {stepNode('ai', t('incStep_ai'), steps.ai, inc.status === 'diagnosing' && !!steps.collect && !steps.ai)}
-              {stepNode('pending', t('incStep_pending'), inc.status === 'closed' ? steps.pending : undefined, inc.status === 'pending')}
-              {stepNode('closed', t('incStep_closed'), steps.closed, false)}
+              {/* 二期:网关审批(止血 / 人工闭环)→ 自动复检 */}
+              {stepNode('exec', t('incStep_exec'), steps.exec || (inc.status === 'closed' ? steps.closed : undefined), inc.status === 'pending')}
+              {stepNode('recheck', t('incStep_recheck'), steps.recheck, inc.status === 'rechecking')}
             </div>
             {openStep === 'collect' && s && <pre className="raw mono" data-testid="tl-raw">{JSON.stringify(s, null, 2)}</pre>}
+            {(openStep === 'exec' || openStep === 'recheck') && (steps[openStep] || steps.closed) && (
+              <div className="raw small" data-testid="tl-note">{(steps[openStep] || steps.closed)!.by} · {(steps[openStep] || steps.closed)!.note}</div>
+            )}
             {openStep === 'ai' && steps.ai && (
               <div className="raw small" data-testid="tl-ai">
                 {steps.ai.ok
@@ -329,7 +336,7 @@ function IncidentDetail({ id }: { id: number }) {
 
         {/* 右侧吸顶:人工处置台 */}
         <div className="right">
-          <Console inc={inc} onChange={setInc} />
+          <Console inc={inc} onChange={setInc} now={now} />
         </div>
       </div>
     </div>
@@ -429,24 +436,79 @@ function Findings({ inc }: { inc: Incident }) {
   )
 }
 
-function Console({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => void }) {
+const LEVEL_ICON: Record<string, string> = { L1: '○', L2: '⚡', L3: '◆', L4: '⛔' }
+
+function Console({ inc, onChange, now }: { inc: Incident; onChange: (i: Incident) => void; now: number }) {
   const { t } = useI18n()
   const [kind, setKind] = useState<'resolved' | 'ignored'>('resolved')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
   const advice = (inc.ai?.recommendations || []).slice().sort((a, b) => PRIO[a.priority] - PRIO[b.priority])
+  const plan = inc.plan
+  const level = inc.status === 'diagnosing' ? '' : plan?.level || ''
+  const left = plan?.expiresAt ? Math.max(0, Math.round((new Date(plan.expiresAt).getTime() - now) / 1000)) : 0
+  const expired = plan?.kind === 'kill_session' && left <= 0
+  const node = inc.snapshot?.lockNodes?.find((n) => n.id === plan?.target)
   async function close() {
     if (!note.trim() || busy) return
     setBusy(true)
     try { onChange(await api.incidentClose(inc.id, kind, note.trim())) } catch (e) { useUIStore.getState().notifyError(e, t('incCloseFailed')) } finally { setBusy(false) }
   }
-  async function copy(sql: string) {
-    useUIStore.getState().notify(t((await copyText(sql)) ? 'inspDiagCopied' : 'inspDiagCopyFailed'), 'success')
+  async function copy(text: string) {
+    useUIStore.getState().notify(t((await copyText(text)) ? 'inspDiagCopied' : 'inspDiagCopyFailed'), 'success')
   }
+  const adviceText = () => [plan?.title, plan?.detail, plan?.sql, ...advice.map((a) => `[${t('inspPrio_' + a.priority)}] ${a.title}:${a.detail}${a.sql ? '\n' + a.sql : ''}`)]
+    .filter(Boolean).join('\n\n')
+  const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
   return (
     <div className="card console" data-testid="inc-console">
       <div className="ch">{t('incConsole')}</div>
-      <div className="readonly small">{t('incReadOnlyNote')}</div>
+
+      {/* 风险等级头 */}
+      {level && (
+        <div className={clsx('risk', level)} data-testid="inc-risk">
+          <span className="ri">{LEVEL_ICON[level]}</span><b>{level} {t('incRisk_' + level)}</b>
+          <span className="rsrc small">{t('incPlanSource_' + (plan?.source || 'rule'))}</span>
+        </div>
+      )}
+      {plan?.reason && <div className="small muted" data-testid="inc-plan-reason">{plan.reason}</div>}
+
+      {/* 复检中 */}
+      {inc.status === 'rechecking' && inc.recheckAt && (
+        <div className="recheck" data-testid="inc-rechecking">{t('incRecheckIn', { t: mmss(Math.max(0, Math.round((new Date(inc.recheckAt).getTime() - now) / 1000))) })}</div>
+      )}
+
+      {/* L2 止血单 */}
+      {plan?.kind === 'kill_session' && inc.status === 'pending' && (
+        <div className="kill" data-testid="inc-kill">
+          <div className={clsx('ttl mono', left <= 60 && 'red')} data-testid="inc-ttl">
+            {expired ? t('incTTLExpired') : t('incTTLLeft', { t: mmss(left) })}</div>
+          <div className="sec">{t('incStatement')}</div>
+          <pre className="mono stmt" data-testid="inc-statement">{plan.statement}</pre>
+          <details className="small"><summary>{t('incRollbackImpact')}</summary>
+            <div>{t('incRollback')}</div><div>{t('incImpact', { n: plan.blocked || 0 })}</div></details>
+          <div className="sec">{t('incGuards')}</div>
+          <Guards guards={plan.guards || []} />
+          <VButton variant="primary" height="36px" fullWidth disabled={expired || busy} onClick={() => setConfirm(true)} data-testid="inc-exec-open">
+            {t('incExecBtn')}</VButton>
+        </div>
+      )}
+      {/* L3 */}
+      {plan?.kind === 'ddl' && inc.status === 'pending' && (
+        <div className="kill">
+          {plan.sql && <><div className="sec">{t('incDDLDraft')}</div><pre className="mono stmt">{plan.sql}</pre></>}
+          <VButton variant="primary" height="36px" fullWidth onClick={() => nav.push({ path: '/releases', query: { fromIncident: String(inc.id) } })} data-testid="inc-transfer">
+            {t('incTransferBtn')}</VButton>
+          <div className="small muted">{t('incTransferNote')}</div>
+        </div>
+      )}
+      {!!inc.releaseId && <div className="small" data-testid="inc-release">{t('incLinkedRelease', { id: inc.releaseId })}</div>}
+      {/* L4:不渲染任何执行按钮 */}
+      {plan?.kind === 'manual' && (
+        <VButton height="34px" fullWidth onClick={() => copy(adviceText())} data-testid="inc-copy-advice"><Copy size={13} />{t('incCopyAdvice')}</VButton>
+      )}
+
       {inc.level && (
         <div className="verdict"><span className={clsx('lv', inc.level)}>{t('inspLevel_' + inc.level)}</span>
           <span className="small">{t('inspScore')} <b className="mono">{inc.score ?? '—'}</b></span></div>
@@ -454,7 +516,8 @@ function Console({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => 
       {advice.length > 0 && <div className="sec">{t('incAdvice')}</div>}
       {advice.map((a, i) => (
         <div key={i} className="adv" data-testid="inc-advice">
-          <div className="advh"><span className={clsx('prio', a.priority)}>{t('inspPrio_' + a.priority)}</span><b>{a.title}</b></div>
+          <div className="advh"><span className={clsx('prio', a.priority)}>{t('inspPrio_' + a.priority)}</span><b>{a.title}</b>
+            {a.action && a.action !== 'none' && <span className="act small mono">{a.action}</span>}</div>
           <div className="advd small">{a.detail}</div>
           {a.sql && (
             <div className="advsql"><pre className="mono">{a.sql}</pre>
@@ -467,7 +530,7 @@ function Console({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => 
           <b>{t('incClosed_' + (inc.closeKind || 'resolved'))}</b> · {inc.closedByName} · {inc.closedAt ? new Date(inc.closedAt).toLocaleString() : ''}
           <div className="small">{inc.closeNote}</div>
         </div>
-      ) : (
+      ) : inc.status === 'pending' && (
         <div className="closeform">
           <div className="sec">{t('incCloseTitle')}</div>
           <div className="seg">
@@ -475,10 +538,78 @@ function Console({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => 
             <button className={clsx(kind === 'ignored' && 'on')} onClick={() => setKind('ignored')}>{t('incClosed_ignored')}</button>
           </div>
           <textarea className="dq" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('incCloseNotePh')} data-testid="inc-close-note" />
-          <VButton variant="primary" height="34px" fullWidth disabled={!note.trim() || busy || inc.status !== 'pending'} onClick={close} data-testid="inc-close">
-            {t('incCloseBtn')}</VButton>
+          <VButton height="34px" fullWidth disabled={!note.trim() || busy} onClick={close} data-testid="inc-close">{t('incCloseBtn')}</VButton>
         </div>
       )}
+      {confirm && plan && <KillConfirm inc={inc} target={node} onClose={() => setConfirm(false)} onDone={(i) => { setConfirm(false); onChange(i) }} />}
+    </div>
+  )
+}
+
+function Guards({ guards }: { guards: { key: string; ok: boolean; note?: string }[] }) {
+  const { t } = useI18n()
+  return (
+    <ul className="guards" data-testid="inc-guards">
+      {guards.map((g) => {
+        const pending = !g.ok && g.note === 'pending'
+        return (
+          <li key={g.key} className={clsx(g.ok ? 'ok' : pending ? 'wait' : 'bad')} data-testid={'guard-' + g.key}>
+            <span className="gi">{g.ok ? '✓' : pending ? '…' : '✕'}</span>
+            <span>{t('incGuard_' + g.key)}{pending ? ' · ' + t('incGuardPending') : g.note ? ' · ' + g.note : ''}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// 二次确认:打开即现场核对(护栏第四项),全过才可确认;生产分层收到 42800 时要 MFA 码
+function KillConfirm({ inc, target, onClose, onDone }: {
+  inc: Incident; target?: { id: string; user?: string; client?: string; sql?: string; trxSec: number }; onClose: () => void; onDone: (i: Incident) => void
+}) {
+  const { t } = useI18n()
+  const plan = inc.plan!
+  const [guards, setGuards] = useState(plan.guards || [])
+  const [checking, setChecking] = useState(true)
+  const [needMfa, setNeedMfa] = useState(false)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    api.incidentPreflight(inc.id).then((r) => setGuards(r.guards)).catch((e) => setErr(e instanceof Error ? e.message : String(e))).finally(() => setChecking(false))
+  }, [inc.id])
+  const allOK = guards.length === 4 && guards.every((g) => g.ok)
+  async function go() {
+    setBusy(true); setErr('')
+    try { onDone(await api.incidentExecute(inc.id, code.trim())) } catch (e) {
+      const c = (e as { code?: number }).code
+      if (c === CODE_MFA_REQUIRED) setNeedMfa(true)
+      else setErr(e instanceof Error ? e.message : String(e))
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} data-testid="inc-confirm">
+        <div className="mh">{t('incConfirmTitle')}</div>
+        <dl className="mdl">
+          <dt>{t('incTargetPID')}</dt><dd className="mono"><b>{plan.target}</b></dd>
+          <dt>{t('incUser')}</dt><dd className="mono">{target?.user || plan.print?.user}@{target?.client || plan.print?.client || '—'}</dd>
+          <dt>{t('incSQL')}</dt><dd className="mono ell">{target?.sql || plan.print?.state || '—'}</dd>
+          <dt>{t('incStatement')}</dt><dd className="mono">{plan.statement}</dd>
+        </dl>
+        <div className="warnline">{t('incConfirmWarn')}</div>
+        {checking ? <div className="small muted">{t('incPreflighting')}</div> : <Guards guards={guards} />}
+        {needMfa && (
+          <input className="mfa mono" inputMode="numeric" maxLength={6} autoFocus placeholder={t('incMfaPh')} value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} data-testid="inc-mfa" />
+        )}
+        {err && <div className="err small" data-testid="inc-exec-err">{err}</div>}
+        <div className="mbar">
+          <VButton height="34px" onClick={onClose}>{t('cancel')}</VButton>
+          <VButton variant="danger" height="34px" disabled={checking || !allOK || busy || (needMfa && code.length !== 6)} onClick={go} data-testid="inc-exec">
+            {t('incExecConfirm')}</VButton>
+        </div>
+      </div>
     </div>
   )
 }

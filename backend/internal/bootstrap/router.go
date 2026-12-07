@@ -274,6 +274,11 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.POST("/incidents/:id/close", menu("inspection"), inspection, h.CloseIncident)
 		a.POST("/incidents/:id/explain", menu("inspection"), inspection, h.ExplainIncidentStmt)
 		a.GET("/incidents/:id/changes", menu("inspection"), inspection, h.IncidentChanges)
+		// 二期:止血(DBA 自己确认,生产分层另需 MFA)、转发布单
+		a.POST("/incidents/:id/preflight", menu("inspection"), inspection, h.PreflightIncident)
+		a.POST("/incidents/:id/execute", menu("inspection"), inspection, h.ExecuteIncident)
+		a.POST("/incidents/:id/transfer", menu("inspection"), inspection, h.TransferIncident)
+		a.POST("/incidents/:id/release", menu("inspection"), inspection, h.LinkIncidentRelease)
 		a.GET("/schema-diff/connections", menu("schemadiff"), h.SchemaDiffConnections)
 		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffDatabases)
 		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffSchemas)

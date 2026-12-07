@@ -285,6 +285,8 @@ var settingSchema = map[string]settingCheck{
 	service.SettingInspectEnabled:     boolean,
 	service.SettingInspectDailyAt:     hhmm,
 	service.SettingInspectConcurrency: intIn(1, 8),
+	service.SettingIncidentKillTTL:    intIn(1, 30),
+	service.SettingIncidentRecheck:    intIn(1, 30),
 
 	// 审批
 	"approval.onTimeout":        oneOf("auto-reject", "auto-escalate", "keep-waiting"),

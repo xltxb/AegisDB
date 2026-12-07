@@ -178,3 +178,45 @@ func assertLockGraph(t *testing.T, s *InspectSnapshot) {
 		t.Errorf("阻塞者的事务时长: %+v", nodes[e.Blocker])
 	}
 }
+
+// 二期止血:现场指纹认得出阻塞源;终止它之后,等锁的会话能继续。
+func TestRealSessionPrintAndKill(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		conn func(*testing.T) *model.Connection
+		tbl  string
+	}{
+		{"mysql", tcMySQL, "insp_it.k"},
+		{"postgres", inspectPG, "insp_it_k"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := tc.conn(t)
+			setup := []string{"DROP TABLE IF EXISTS " + tc.tbl, "CREATE TABLE " + tc.tbl + " (id int PRIMARY KEY, v varchar(20))", "INSERT INTO " + tc.tbl + " VALUES (1, 'x')"}
+			if tc.name == "mysql" {
+				setup = append([]string{"CREATE DATABASE IF NOT EXISTS insp_it"}, setup...)
+			}
+			done := holdLock(t, conn, setup, "UPDATE "+tc.tbl+" SET v = 'a' WHERE id = 1", "UPDATE "+tc.tbl+" SET v = 'b' WHERE id = 1")
+			defer done()
+			s, err := RealInspect(context.Background(), conn)
+			if err != nil || len(s.LockEdges) == 0 {
+				t.Fatalf("锁图: %v %+v", err, s)
+			}
+			root := s.LockEdges[0].Blocker
+			p, err := RealSessionPrint(context.Background(), conn, root)
+			if err != nil || !p.Exists || p.Blocked != 1 || p.User != "it" || p.TrxSec < 1 || p.System {
+				t.Fatalf("阻塞源指纹: %v %+v", err, p)
+			}
+			if err := RealKillSession(context.Background(), conn, root); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(500 * time.Millisecond)
+			p, err = RealSessionPrint(context.Background(), conn, root)
+			if err != nil || p.Exists || p.Blocked != 0 {
+				t.Fatalf("终止之后不该还在: %v %+v", err, p)
+			}
+			if _, err := KillStatement(conn.Engine, "1; DROP TABLE x"); err != ErrBadSessionID {
+				t.Errorf("会话号只认整数: %v", err)
+			}
+		})
+	}
+}
