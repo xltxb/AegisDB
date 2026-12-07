@@ -100,6 +100,15 @@ func (s *Services) CreateIncident(u *model.User, connID int64, question string) 
 	if err != nil {
 		return nil, ErrNotFound
 	}
+	in, err := s.startIncident(u, conn, question, "manual", nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.incidentView(in, false), nil
+}
+
+// startIncident 建单、记审计、后台开始采集与推理。trigger = manual / alert;alert 不为空时第一步记下是哪条告警。
+func (s *Services) startIncident(u *model.User, conn *model.Connection, question, trigger string, alert *model.Alert) (*model.Incident, error) {
 	if err := gateway.RequireFeature(conn, engines.FeatInspect); err != nil {
 		return nil, err
 	}
@@ -109,17 +118,27 @@ func (s *Services) CreateIncident(u *model.User, connID int64, question string) 
 	now := time.Now()
 	in := &model.Incident{
 		TraceID: newTraceID(), ConnectionID: conn.ID, InstanceName: conn.Name, Engine: conn.Engine, Env: conn.Env,
-		Status: model.IncidentDiagnosing, Trigger: "manual", Question: clipRunes(strings.TrimSpace(question), 1000),
+		Status: model.IncidentDiagnosing, Trigger: trigger, Question: clipRunes(strings.TrimSpace(question), 1000),
 		CreatedBy: u.ID, CreatedByName: u.Name,
 	}
-	appendStep(in, IncidentStep{Step: "created", At: now, OK: true, By: u.Name})
+	st := IncidentStep{Step: "created", At: now, OK: true, By: u.Name}
+	if alert != nil {
+		in.AlertCount = 1
+		st.Note = alertNote(alert)
+	}
+	appendStep(in, st)
 	if err := s.Repo.CreateIncident(in); err != nil {
 		return nil, err
 	}
-	s.incidentAudit(u, in, conn, "create 发起诊断 · 问题描述 "+orDash(clipRunes(in.Question, 200)))
+	what := "create 发起诊断 · 问题描述 " + orDash(clipRunes(in.Question, 200))
+	if alert != nil {
+		what = "create 告警触发诊断 · " + alertNote(alert)
+	}
+	s.incidentAudit(u, in, conn, what)
+	s.emitIncident(in)
 	actor := *u
 	go s.runIncident(in.ID, &actor)
-	return s.incidentView(in, false), nil
+	return in, nil
 }
 
 // RediagnoseIncident 重新采集诊断(覆盖快照与结论,时间轴追加)。
@@ -144,7 +163,7 @@ func (s *Services) RediagnoseIncident(u *model.User, id int64) (*IncidentView, e
 	}
 	in, _ = s.Repo.GetIncident(id)
 	appendStep(in, IncidentStep{Step: "rerun", At: time.Now(), OK: true, By: u.Name})
-	if err := s.Repo.SaveIncident(in); err != nil {
+	if err := s.saveIncident(in); err != nil {
 		return nil, err
 	}
 	s.incidentAudit(u, in, conn, "rerun 重新采集诊断")
@@ -173,6 +192,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 	if err != nil {
 		return
 	}
+	base := len(stepsOf(in)) // 这一轮追加的步骤从这里起;写回时并进最新的那一行(见 commitRun)
 	conn, cerr := s.Repo.GetConnection(in.ConnectionID)
 	ctx, cancel := context.WithTimeout(context.Background(), incidentStuckAfter-time.Minute)
 	defer cancel()
@@ -190,7 +210,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 		appendStep(in, IncidentStep{Step: "pending", At: time.Now(), OK: true})
 		in.Status, in.Runs = model.IncidentPending, in.Runs+1
 		in.Plan, in.RiskLevel = "", "" // 没有快照就没有处置方案
-		if serr := s.Repo.SaveIncident(in); serr != nil {
+		if serr := s.commitRun(in, base); serr != nil {
 			slog.Warn("incident: save failed", "id", id, "err", serr)
 		}
 		s.incidentAudit(actor, in, conn, "collect 只读采集失败 · "+clipRunes(in.Error, 200))
@@ -204,7 +224,7 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 
 	var aiv *InspectAIView
 	if s.aiInspectOn() {
-		aiv = s.aiInspect(ctx, conn, snap, findings, in.Question)
+		aiv = s.aiInspect(ctx, conn, snap, findings, in.Question, s.similarCasesText(in, findings))
 		st := IncidentStep{Step: "ai", At: time.Now(), TookMs: aiv.TookMs, OK: aiv.Ran, Model: aiv.Model,
 			InputTokens: aiv.InputTokens, OutputTokens: aiv.OutputTokens}
 		if !aiv.Ran {
@@ -248,9 +268,36 @@ func (s *Services) runIncident(id int64, actor *model.User) {
 	}
 	appendStep(in, IncidentStep{Step: "pending", At: time.Now(), OK: true})
 	in.Status, in.Runs = model.IncidentPending, in.Runs+1
-	if err := s.Repo.SaveIncident(in); err != nil {
+	if err := s.commitRun(in, base); err != nil {
 		slog.Warn("incident: save failed", "id", id, "err", err)
 	}
+}
+
+func stepsOf(in *model.Incident) []IncidentStep {
+	var tl []IncidentStep
+	_ = json.Unmarshal([]byte(in.Timeline), &tl)
+	return tl
+}
+
+// commitRun 把一轮采集诊断的结果写回。这一轮跑了一两分钟,期间可能有告警收敛进来(加了计数与时间轴),
+// 所以不整行覆盖手里那份旧的:重新读最新的一行,只改这一轮产出的字段,把这一轮的步骤接在它的时间轴后面。
+func (s *Services) commitRun(run *model.Incident, base int) error {
+	fresh, err := s.Repo.GetIncident(run.ID)
+	if err != nil {
+		return err
+	}
+	fresh.Snapshot, fresh.Findings, fresh.AI = run.Snapshot, run.Findings, run.AI
+	fresh.Level, fresh.Score, fresh.Error, fresh.Symptoms = run.Level, run.Score, run.Error, run.Symptoms
+	fresh.RootCause, fresh.Confidence, fresh.Plan, fresh.RiskLevel = run.RootCause, run.Confidence, run.Plan, run.RiskLevel
+	fresh.Status, fresh.Runs = run.Status, run.Runs
+	tl := stepsOf(fresh)
+	if added := stepsOf(run); len(added) > base {
+		tl = append(tl, added[base:]...)
+	}
+	b, _ := json.Marshal(tl)
+	fresh.Timeline = string(b)
+	*run = *fresh
+	return s.saveIncident(fresh)
 }
 
 // incidentSymptoms 是规则问题的分类(去重、按出现顺序),列表页的症状标签。
@@ -295,7 +342,10 @@ func (s *Services) CloseIncident(u *model.User, id int64, kind, note string) (*I
 	}
 	in, _ = s.Repo.GetIncident(id)
 	appendStep(in, IncidentStep{Step: "closed", At: now, OK: true, By: u.Name, Note: kind + ":" + note})
-	_ = s.Repo.SaveIncident(in)
+	if kind == "resolved" {
+		autoArchive(in, now) // 三期知识库:已处置的归档为案例,根因先取 AI 分类,等人修正
+	}
+	_ = s.saveIncident(in)
 	verb := map[string]string{"resolved": "已处置", "ignored": "忽略"}[kind]
 	s.incidentAudit(u, in, nil, fmt.Sprintf("close 闭环(%s)· %s", verb, clipRunes(note, 200)))
 	return s.incidentView(in, true), nil

@@ -48,6 +48,14 @@ type Incident struct {
 	Plan      string `gorm:"type:mediumtext" json:"-"`
 	// RecheckAt:止血后自动复检的时刻(状态为复检中时有值)。
 	RecheckAt *time.Time `json:"recheckAt,omitempty"`
+	// 三期知识库:闭环(已处置)时自动归档,根因默认取 AI 分类;DBA 可修正根因、写结论、取消归档。
+	KBArchived  bool       `gorm:"column:kb_archived;not null;default:false;index:idx_incident_kb" json:"kbArchived"`
+	KBRootCause string     `gorm:"column:kb_root_cause;size:32;not null;default:''" json:"kbRootCause"`
+	KBNote      string     `gorm:"column:kb_note;type:text" json:"kbNote,omitempty"`
+	KBBy        string     `gorm:"column:kb_by;size:64;not null;default:''" json:"kbBy,omitempty"`
+	KBAt        *time.Time `gorm:"column:kb_at" json:"kbAt,omitempty"`
+	// AlertCount:收敛进这张单子的告警条数(trigger = alert 时 ≥ 1)。
+	AlertCount int `gorm:"not null;default:0" json:"alertCount"`
 	// ReleaseID:L3 转入的发布单。
 	ReleaseID int64     `gorm:"not null;default:0" json:"releaseId,omitempty"`
 	CreatedAt time.Time `gorm:"index:idx_incident_conn,priority:2;index:idx_incident_status,priority:2" json:"createdAt"`

@@ -37,6 +37,7 @@ func frontendSettingsPayload() map[string]any {
 		"inspect.concurrency":             2,
 		"incident.killTtlMinutes":         5,
 		"incident.recheckMinutes":         3,
+		"alert.autoDiagnose":              true,
 		"approval.onTimeout":              "auto-escalate",
 		"approval.allowSelfApprove":       false,
 		"gateway.execTimeout":             30,

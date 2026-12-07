@@ -111,6 +111,9 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		open.POST("/sql-review", middleware.RequireScope(model.ScopeReviewCheck), h.OpenReviewCheck)
 		// AI 巡检报告上传(.scratch/inspection-report)。只认 inspection:write —— 给巡检系统单独发的凭据。
 		open.POST("/inspection-reports", middleware.RequireScope(model.ScopeInspectionWrite), h.OpenUploadInspectionReport)
+		// 监控告警(.scratch/ai-incident 三期):Alertmanager 原生格式与通用格式,只认 alert:write
+		open.POST("/alerts/alertmanager", middleware.RequireScope(model.ScopeAlertWrite), h.OpenAlertmanager)
+		open.POST("/alerts", middleware.RequireScope(model.ScopeAlertWrite), h.OpenAlerts)
 		// Discovery: what this credential may target, and which flows it may name.
 		open.GET("/instances", middleware.RequireScope(model.ScopeReleaseRead), h.OpenListInstances)
 		open.GET("/pipelines", middleware.RequireScope(model.ScopeReleaseRead), h.OpenListPipelines)
@@ -279,6 +282,15 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.POST("/incidents/:id/execute", menu("inspection"), inspection, h.ExecuteIncident)
 		a.POST("/incidents/:id/transfer", menu("inspection"), inspection, h.TransferIncident)
 		a.POST("/incidents/:id/release", menu("inspection"), inspection, h.LinkIncidentRelease)
+		// 三期:告警、知识库、实时推送(与诊断单同一道门)
+		a.GET("/alerts", menu("inspection"), inspection, h.ListAlerts)
+		a.GET("/alerts/summary", menu("inspection"), inspection, h.AlertsSummary)
+		a.POST("/alerts/:id/diagnose", menu("inspection"), inspection, h.DiagnoseAlert)
+		a.POST("/alerts/:id/silence", menu("inspection"), inspection, h.SilenceAlert)
+		a.GET("/incidents/:id/alerts", menu("inspection"), inspection, h.IncidentAlerts)
+		a.PUT("/incidents/:id/case", menu("inspection"), inspection, h.UpdateCase)
+		a.GET("/knowledge", menu("inspection"), inspection, h.ListKB)
+		a.GET("/events", menu("inspection"), inspection, h.LiveEvents)
 		a.GET("/schema-diff/connections", menu("schemadiff"), h.SchemaDiffConnections)
 		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffDatabases)
 		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffSchemas)

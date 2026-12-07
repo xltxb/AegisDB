@@ -339,3 +339,8 @@
     radial-gradient(700px 300px at 92% -60px, color-mix(in oklch, var(--cyan-400) 14%, transparent), transparent 70%),
     var(--surface-page);
 }
+
+/* 告警徽标(三期) */
+.pill.alert-pill { cursor: pointer; gap: 5px; font-weight: 600; }
+.pill.alert-pill.warn { background: rgba(245, 158, 11, .16); color: #b45309; }
+.pill.alert-pill.crit { background: var(--danger-subtle); color: var(--danger-text); }

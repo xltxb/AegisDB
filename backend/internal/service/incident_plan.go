@@ -311,7 +311,7 @@ func (s *Services) ExecuteIncident(ctx context.Context, u *model.User, id int64,
 	fp := checkPrint(p.Print, got)
 	if !fp.OK {
 		appendStep(in, IncidentStep{Step: "exec", At: time.Now(), OK: false, By: u.Name, Note: "护栏拒绝:" + fp.Note})
-		_ = s.Repo.SaveIncident(in)
+		_ = s.saveIncident(in)
 		s.incidentAudit(u, in, conn, fmt.Sprintf("exec 止血被护栏拒绝 · 会话 %s · %s", p.Target, fp.Note))
 		return nil, fmt.Errorf("%w:%s", ErrIncidentGuard, fp.Note)
 	}
@@ -328,7 +328,7 @@ func (s *Services) ExecuteIncident(ctx context.Context, u *model.User, id int64,
 		_, _ = s.Repo.MoveIncident(id, model.IncidentRechecking, model.IncidentPending, nil)
 		in, _ = s.Repo.GetIncident(id)
 		appendStep(in, IncidentStep{Step: "exec", At: time.Now(), OK: false, By: u.Name, Note: clipRunes(err.Error(), 300)})
-		_ = s.Repo.SaveIncident(in)
+		_ = s.saveIncident(in)
 		s.incidentAudit(u, in, conn, fmt.Sprintf("exec 止血失败 · %s · %s", p.Statement, clipRunes(err.Error(), 200)))
 		return nil, err
 	}
@@ -341,7 +341,7 @@ func (s *Services) ExecuteIncident(ctx context.Context, u *model.User, id int64,
 	in.RecheckAt = &at
 	appendStep(in, IncidentStep{Step: "exec", At: now, TookMs: time.Since(started).Milliseconds(), OK: true, By: u.Name,
 		Note: fmt.Sprintf("%s(%s@%s,阻塞 %d 个会话)", p.Statement, got.User, got.Client, got.Blocked)})
-	if err := s.Repo.SaveIncident(in); err != nil {
+	if err := s.saveIncident(in); err != nil {
 		return nil, err
 	}
 	// 真动了生产:exec 事件,高风险,进 webhook
@@ -384,6 +384,10 @@ func (s *Services) recheckIncident(id int64) {
 	snap, err := gateway.RealInspect(ctx, conn)
 	now := time.Now()
 	pass, note := false, ""
+	// 采集要几十秒,期间可能有告警收敛进来:在最新的一行上改,别拿开头那份旧的整行覆盖
+	if fresh, ferr := s.Repo.GetIncident(id); ferr == nil {
+		in = fresh
+	}
 	if err != nil {
 		note = "复检采集失败:" + clipRunes(err.Error(), 300)
 	} else {
@@ -407,13 +411,14 @@ func (s *Services) recheckIncident(id int64) {
 	if pass {
 		in.Status, in.CloseKind, in.CloseNote, in.ClosedByName, in.ClosedAt = model.IncidentClosed, "resolved", "止血后自动复检通过:"+note, "自动复检", &now
 		appendStep(in, IncidentStep{Step: "closed", At: now, OK: true, By: "自动复检", Note: "resolved"})
+		autoArchive(in, now)
 	} else {
 		in.Status, in.Error = model.IncidentPending, "复检未通过:"+note
 		// 方案已执行过,不能再按旧快照执行一次:清掉止血方案,要再处置就重新采集诊断
 		p.Kind, p.Level, p.Reason, p.ExpiresAt = "manual", RiskL4, "止血后复检未通过,请重新采集诊断", nil
 		setPlan(in, p)
 	}
-	if err := s.Repo.SaveIncident(in); err != nil {
+	if err := s.saveIncident(in); err != nil {
 		slog.Warn("incident: recheck save failed", "id", id, "err", err)
 	}
 	verdict := map[bool]string{true: "通过,自动闭环", false: "未通过,回到待处置"}[pass]
@@ -445,7 +450,7 @@ func (s *Services) TransferIncident(u *model.User, id int64) (*IncidentReleaseDr
 		return nil, ErrIncidentBusy
 	}
 	appendStep(in, IncidentStep{Step: "transfer", At: time.Now(), OK: true, By: u.Name, Note: p.Title})
-	_ = s.Repo.SaveIncident(in)
+	_ = s.saveIncident(in)
 	s.incidentAudit(u, in, nil, "transfer 转入标准变更工单 · "+clipRunes(p.Title, 100))
 	return &IncidentReleaseDraft{ConnectionID: in.ConnectionID, Title: clipRunes(IncidentNo(in.ID)+" "+p.Title, 120),
 		SQL: p.SQL, Reason: clipRunes(fmt.Sprintf("诊断单 %s:%s", IncidentNo(in.ID), strings.TrimSpace(p.Detail)), 500)}, nil
@@ -462,7 +467,7 @@ func (s *Services) LinkIncidentRelease(u *model.User, id, releaseID int64) error
 	}
 	appendStep(in, IncidentStep{Step: "transfer", At: time.Now(), OK: true, By: u.Name, Note: fmt.Sprintf("已提交发布单 #%d", releaseID)})
 	in.ReleaseID = releaseID
-	_ = s.Repo.SaveIncident(in)
+	_ = s.saveIncident(in)
 	s.incidentAudit(u, in, nil, fmt.Sprintf("transfer 关联发布单 #%d", releaseID))
 	return nil
 }

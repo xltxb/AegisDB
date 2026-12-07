@@ -33,6 +33,8 @@ type Services struct {
 	ai aiState
 	// inspect:定期巡检今天跑过没有(inspect_run.go)
 	inspect inspectState
+	// events:控制台实时推送的事件总线(events.go)
+	events eventBus
 	// 聊天渠道与绑定码的频控(chat_binding.go)
 	chatMu         sync.RWMutex
 	chatTransports map[chat.Channel]chat.Transport

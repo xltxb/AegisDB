@@ -1372,6 +1372,8 @@ export interface Incident {
   createdAt: string; updatedAt: string; inspectable?: boolean
   /** 二期:网关判定的风险级别、处置方案、自动复检时刻、转入的发布单 */
   riskLevel?: '' | IncidentRisk; plan?: IncidentPlan; recheckAt?: string; releaseId?: number
+  /** 三期:收敛进来的告警数;知识库案例 */
+  alertCount?: number; kbArchived?: boolean; kbRootCause?: string; kbNote?: string; kbBy?: string; kbAt?: string
   snapshot?: InspectSnapshot & { lockEdges: InspectLockEdge[]; lockNodes: InspectLockNode[]; collectedAt?: string; replicas?: { name: string; lagSec?: number; ioRunning: boolean; sqlRunning: boolean }[] }
   findings?: InspectionFinding[]
   ai?: InspectAI
@@ -1384,6 +1386,15 @@ export interface IncidentPlan {
   target?: string; statement?: string; blocked?: number; expiresAt?: string; guards?: IncidentGuard[]; executedAt?: string; sql?: string
   print?: { user?: string; client?: string; db?: string; state?: string; trxStarted?: string }
 }
+// 三期:告警与知识库
+export interface Alert {
+  id: number; source: string; fingerprint: string; name: string; severity: 'critical' | 'warning' | 'info'; status: 'firing' | 'resolved'
+  connectionId: number; instanceName: string; instanceHint: string; matchedBy: '' | 'name' | 'hostport' | 'host'
+  summary?: string; description?: string; incidentId: number; count: number
+  startsAt?: string; endsAt?: string; silencedUntil?: string; createdAt: string; updatedAt: string
+}
+export interface AlertList { items: Alert[]; total: number; counts: Record<string, number> }
+export interface AlertSummary { critical: number; warning: number; info: number; pending: number; adoption?: number; cases: number }
 export interface IncidentList { items: Incident[]; total: number; counts: Partial<Record<IncidentStatus, number>> }
 export interface PlanNode { op: string; table?: string; index?: string; detail?: string; rows: number; cost?: number; warn?: string[]; children?: PlanNode[] }
 export interface ExplainResult { sql: string; db?: string; plan: PlanNode; warnings?: string[] }

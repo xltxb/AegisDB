@@ -159,7 +159,7 @@ func TestOpenAPIDeclaresGuards(t *testing.T) {
 	scopeText := map[string]string{
 		"ReleaseCreate": "release:create", "ReleaseRead": "release:read", "ReviewCheck": "review:check",
 		"GrantRead": "grant:read", "GrantWrite": "grant:write", "InspectionWrite": "inspection:write",
-		"ReleaseApprove": "release:approve",
+		"ReleaseApprove": "release:approve", "AlertWrite": "alert:write",
 	}
 
 	for _, m := range lineRe.FindAllStringSubmatch(string(src), -1) {
