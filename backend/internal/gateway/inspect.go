@@ -40,18 +40,22 @@ type InspectSnapshot struct {
 	XIDAge   *int64 `json:"xidAge,omitempty"`
 	XIDAgeDB string `json:"xidAgeDb,omitempty"`
 
-	Sessions    []InspectSession `json:"sessions"`    // 长查询、长事务、事务中空闲
-	Blocked     []InspectSession `json:"blocked"`     // 在等锁的会话
-	Replicas    []InspectReplica `json:"replicas"`    // 复制链路
-	Tables      []InspectTable   `json:"tables"`      // 最大的表
-	DeadTuples  []InspectTable   `json:"deadTuples"`  // PG:死元组比例高的表
-	NoPKTables  []string         `json:"noPkTables"`  // 无主键的表(最多 50 张)
-	NoPKMore    bool             `json:"noPkMore"`    // 还有更多
-	TopSQL      []InspectStmt    `json:"topSql"`      // 累计耗时最多的语句
-	Databases   []InspectTable   `json:"databases"`   // PG:各库大小(Name = 库名)
-	Skipped     []InspectSkipped `json:"skipped"`     // 没采到的项
-	CollectedAt time.Time        `json:"collectedAt"` //
-	TookMs      int64            `json:"tookMs"`
+	Sessions   []InspectSession `json:"sessions"`   // 长查询、长事务、事务中空闲
+	Blocked    []InspectSession `json:"blocked"`    // 在等锁的会话
+	Replicas   []InspectReplica `json:"replicas"`   // 复制链路
+	Tables     []InspectTable   `json:"tables"`     // 最大的表
+	DeadTuples []InspectTable   `json:"deadTuples"` // PG:死元组比例高的表
+	NoPKTables []string         `json:"noPkTables"` // 无主键的表(最多 50 张)
+	NoPKMore   bool             `json:"noPkMore"`   // 还有更多
+	TopSQL     []InspectStmt    `json:"topSql"`     // 累计耗时最多的语句
+	Databases  []InspectTable   `json:"databases"`  // PG:各库大小(Name = 库名)
+	Skipped    []InspectSkipped `json:"skipped"`    // 没采到的项
+	// 锁等待图(.scratch/ai-incident):边是"等待者 → 阻塞者",节点是图上每个会话的详情。
+	// 诊断详情页据此画锁阻塞树。行锁与元数据锁(MySQL MDL)都在里面,Object 说锁的是什么。
+	LockEdges   []InspectLockEdge `json:"lockEdges"`
+	LockNodes   []InspectLockNode `json:"lockNodes"`
+	CollectedAt time.Time         `json:"collectedAt"` //
+	TookMs      int64             `json:"tookMs"`
 }
 
 // InspectSession 是一个值得注意的会话。Kind:query 长查询 / trx 长事务 / idle-trx 事务中空闲 / lock-wait 等锁。
@@ -64,6 +68,31 @@ type InspectSession struct {
 	SQL      string `json:"sql,omitempty"`
 	Blockers string `json:"blockers,omitempty"` // PG:阻塞它的会话
 	Rows     int64  `json:"rows,omitempty"`     // MySQL 长事务改过的行数
+}
+
+// InspectLockEdge:Waiter 在等 Blocker 手里的锁。
+type InspectLockEdge struct {
+	Waiter   string `json:"waiter"`
+	Blocker  string `json:"blocker"`
+	WaitSec  int64  `json:"waitSec"`
+	LockMode string `json:"lockMode,omitempty"` // X,REC_NOT_GAP / ExclusiveLock / SHARED_UPGRADABLE …
+	Object   string `json:"object,omitempty"`   // 库.表(MySQL)/ 关系名或锁类型(PG)
+	Kind     string `json:"kind,omitempty"`     // row 行锁 / mdl 元数据锁 / ""(PG 不区分)
+}
+
+// InspectLockNode 是锁等待图上一个会话的详情。Client 只进快照与页面,**不发给模型**。
+type InspectLockNode struct {
+	ID        string `json:"id"`
+	User      string `json:"user,omitempty"`
+	Client    string `json:"client,omitempty"`
+	DB        string `json:"db,omitempty"`
+	State     string `json:"state,omitempty"`
+	TrxSec    int64  `json:"trxSec"`              // 事务已开了多久(没有事务为 0)
+	QuerySec  int64  `json:"querySec"`            // 当前语句 / 状态持续多久
+	WaitEvent string `json:"waitEvent,omitempty"` // PG wait_event_type:wait_event
+	SQL       string `json:"sql,omitempty"`
+	// System:系统线程、复制线程、后台进程 —— 不能被当作止血对象(二期按它挡 Kill)。
+	System bool `json:"system,omitempty"`
 }
 
 // InspectReplica 是一条复制链路。本机是从库时是它的上游(MySQL 通道 / PG wal receiver);
@@ -88,6 +117,9 @@ type InspectTable struct {
 
 // InspectStmt 是一条语句的累计统计(MySQL 语句摘要 / pg_stat_statements)。
 type InspectStmt struct {
+	// Digest:MySQL 语句摘要的 DIGEST / PG 的 queryid —— 按需 EXPLAIN 时据此回库取样本语句,
+	// 快照本身只存抹过字面量的文本。
+	Digest     string  `json:"digest,omitempty"`
 	DB         string  `json:"db,omitempty"`
 	SQL        string  `json:"sql"`
 	Calls      int64   `json:"calls"`
@@ -146,7 +178,7 @@ func realInspectOnce(parent context.Context, conn *model.Connection) (*InspectSn
 		Family: engineFamily(conn.Engine), CollectedAt: started,
 		Sessions: []InspectSession{}, Blocked: []InspectSession{}, Replicas: []InspectReplica{},
 		Tables: []InspectTable{}, DeadTuples: []InspectTable{}, NoPKTables: []string{}, TopSQL: []InspectStmt{},
-		Databases: []InspectTable{}, Skipped: []InspectSkipped{},
+		Databases: []InspectTable{}, Skipped: []InspectSkipped{}, LockEdges: []InspectLockEdge{}, LockNodes: []InspectLockNode{},
 	}}
 	switch in.snap.Family {
 	case familyMySQL:
@@ -320,6 +352,7 @@ func (in *inspector) mysql() error {
 		}
 	})
 
+	in.mysqlLockGraph()
 	in.mysqlReplicas()
 
 	in.probe("tables", `SELECT TABLE_SCHEMA AS sch, TABLE_NAME AS name, IFNULL(TABLE_ROWS,0) AS n,
@@ -341,14 +374,14 @@ func (in *inspector) mysql() error {
 		in.noPK(rows)
 	})
 
-	in.probe("statement_digest", `SELECT IFNULL(SCHEMA_NAME,'') AS db, LEFT(DIGEST_TEXT, `+strconv.Itoa(inspectSQLMax)+`) AS q,
+	in.probe("statement_digest", `SELECT IFNULL(DIGEST,'') AS dg, IFNULL(SCHEMA_NAME,'') AS db, LEFT(DIGEST_TEXT, `+strconv.Itoa(inspectSQLMax)+`) AS q,
 		COUNT_STAR AS calls, SUM_TIMER_WAIT/1000000000000 AS total_s, AVG_TIMER_WAIT/1000000000 AS avg_ms,
 		SUM_ROWS_EXAMINED AS n, SUM_NO_INDEX_USED AS noidx
 		FROM performance_schema.events_statements_summary_by_digest
 		WHERE DIGEST_TEXT IS NOT NULL AND IFNULL(SCHEMA_NAME,'') NOT IN `+mysqlSysSchemas+`
 		ORDER BY SUM_TIMER_WAIT DESC LIMIT 10`, func(rows []row) {
 		for _, r := range rows {
-			s.TopSQL = append(s.TopSQL, InspectStmt{DB: r.s("db"), SQL: r.s("q"), Calls: r.i("calls"),
+			s.TopSQL = append(s.TopSQL, InspectStmt{Digest: r.s("dg"), DB: r.s("db"), SQL: r.s("q"), Calls: r.i("calls"),
 				TotalSec: r.f("total_s"), AvgMs: r.f("avg_ms"), Rows: r.i("n"), NoIndexUse: r.i("noidx")})
 		}
 	})
@@ -478,6 +511,8 @@ func (in *inspector) postgres() error {
 		}
 	})
 
+	in.pgLockGraph()
+
 	in.probe("cache_hit", `SELECT sum(blks_hit)::float8 AS hit, sum(blks_read)::float8 AS rd FROM pg_stat_database`, func(rows []row) {
 		if len(rows) > 0 && rows[0].f("hit")+rows[0].f("rd") > 0 {
 			v := rows[0].f("hit") / (rows[0].f("hit") + rows[0].f("rd")) * 100
@@ -563,7 +598,7 @@ func (in *inspector) postgres() error {
 		WHERE e.extname = 'pg_stat_statements'`); err == nil && len(rows) > 0 {
 		view := quotePGIdent(rows[0].s("sch")) + ".pg_stat_statements"
 		q := func(total, mean string) string {
-			return `SELECT COALESCE(d.datname,'') AS db, LEFT(s.query, ` + strconv.Itoa(inspectSQLMax) + `) AS q, s.calls AS calls,
+			return `SELECT s.queryid::text AS dg, COALESCE(d.datname,'') AS db, LEFT(s.query, ` + strconv.Itoa(inspectSQLMax) + `) AS q, s.calls AS calls,
 				s.` + total + `/1000 AS total_s, s.` + mean + ` AS avg_ms, s.rows AS n
 				FROM ` + view + ` s LEFT JOIN pg_database d ON d.oid = s.dbid
 				ORDER BY s.` + total + ` DESC LIMIT 10`
@@ -576,7 +611,7 @@ func (in *inspector) postgres() error {
 			s.Skipped = append(s.Skipped, InspectSkipped{Probe: "pg_stat_statements", Error: clipText(err.Error(), 300)})
 		}
 		for _, r := range top {
-			s.TopSQL = append(s.TopSQL, InspectStmt{DB: r.s("db"), SQL: r.s("q"), Calls: r.i("calls"),
+			s.TopSQL = append(s.TopSQL, InspectStmt{Digest: r.s("dg"), DB: r.s("db"), SQL: r.s("q"), Calls: r.i("calls"),
 				TotalSec: r.f("total_s"), AvgMs: r.f("avg_ms"), Rows: r.i("n")})
 		}
 	} else {

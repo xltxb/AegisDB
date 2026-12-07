@@ -266,6 +266,14 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		// 网关巡检与智能诊断(.scratch/db-inspect):与查看报告同一道门。会主动连目标库,所以是 POST。
 		a.POST("/inspection-reports/run", menu("inspection"), inspection, h.RunInspection)
 		a.POST("/inspection-reports/diagnose", menu("inspection"), inspection, h.DiagnoseInstance)
+		// 诊断单(.scratch/ai-incident 一期):与巡检报告同一道门。一期没有任何执行能力。
+		a.GET("/incidents", menu("inspection"), inspection, h.ListIncidents)
+		a.POST("/incidents", menu("inspection"), inspection, h.CreateIncident)
+		a.GET("/incidents/:id", menu("inspection"), inspection, h.GetIncident)
+		a.POST("/incidents/:id/rediagnose", menu("inspection"), inspection, h.RediagnoseIncident)
+		a.POST("/incidents/:id/close", menu("inspection"), inspection, h.CloseIncident)
+		a.POST("/incidents/:id/explain", menu("inspection"), inspection, h.ExplainIncidentStmt)
+		a.GET("/incidents/:id/changes", menu("inspection"), inspection, h.IncidentChanges)
 		a.GET("/schema-diff/connections", menu("schemadiff"), h.SchemaDiffConnections)
 		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffDatabases)
 		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffSchemas)

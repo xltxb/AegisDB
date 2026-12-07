@@ -1170,6 +1170,7 @@ func auditFilterQuery(c *gin.Context) (repository.AuditFilter, bool) {
 		Actions:  actions,
 		Sources:  sources,
 		Instance: strings.TrimSpace(c.Query("instance")),
+		Trace:    clip(strings.TrimSpace(c.Query("trace")), 32),
 		// 操作人 / IP 的模糊词。长度掐在 128:再长也不会是一个人名或一个地址,而 LIKE
 		// 的代价是跟着串长走的。
 		Keyword: clip(strings.TrimSpace(c.Query("q")), 128),

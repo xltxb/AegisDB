@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { FolderKanban, ShieldHalf, ArrowLeftRight,
   LayoutDashboard, SquareTerminal, ClipboardCheck, Database, ShieldAlert, Layers, UsersRound, Rocket, GitBranch, SpellCheck,
   ScrollText, Settings, Activity as ActivityIcon, Languages, Bell, BellOff, BellRing, Play, ChevronRight, Hourglass,
-  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope,
+  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren,
   LockKeyhole, Ellipsis, Bot, Link2, Unlink2,
 } from 'lucide-react'
 import Watermark from '@/components/Watermark'
@@ -57,6 +57,8 @@ const navItems: NavItem[] = [
   { key: 'schemadiff', path: '/schema-diff', icon: GitCompare, label: 'navSchemaDiff' },
   // AI 巡检报告:默认给平台管理员、DBA 负责人、DBA L2
   { key: 'inspection', path: '/inspection', icon: Stethoscope, label: 'navInspection' },
+  // 诊断单(.scratch/ai-incident):与巡检同一道门
+  { key: 'incidents', gate: 'inspection', path: '/incidents', icon: Siren, label: 'navIncidents' },
   { key: 'approve', path: '/approvals', icon: ClipboardCheck, label: 'navAppr', badge: true },
   { key: 'project', path: '/projects', icon: FolderKanban, label: 'navProject' },
   { key: 'execwindow', path: '/exec-windows', icon: Clock, label: 'navExecWindow' },

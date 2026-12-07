@@ -1,0 +1,484 @@
+// 诊断单(.scratch/ai-incident 一期,依据《AI 诊断 Agent 闭环系统前端 UI/UX 规范》)。
+//
+// 一个页面两种视图,由地址参数决定(刷新、分享链接回到同一处):
+//   - 无参数:诊断列表,按 诊断中 / 待处置 / 已闭环 筛;
+//   - ?id=N :诊断详情 —— 顶部态势摘要条 + 左 65% 证据与分析 / 右 35% 吸顶处置台。
+//
+// 一期没有任何执行能力:AI 的建议(含 SQL)只能复制;处置台只有"闭环 / 忽略"。
+// 诊断中的单子每 2 秒拉一次(SSE 在三期)。
+import { useEffect, useMemo, useRef, useState } from 'react'
+import clsx from 'clsx'
+import { ChevronLeft, Copy, RefreshCw, ScrollText, Plus } from 'lucide-react'
+import api from '@/api'
+import { localizeText } from '@/api/http'
+import { useUIStore } from '@/stores/ui'
+import { useI18n } from '@/hooks/useI18n'
+import { nav, useRoute } from '@/hooks/useNav'
+import { useEvent } from '@/hooks/useEvent'
+import { copyText } from '@/lib/clipboard'
+import VButton from '@/components/common/VButton'
+import VSelect from '@/components/common/VSelect'
+import LockTree, { fmtSec, buildLockGraph } from '@/components/incident/LockTree'
+import PlanTree from '@/components/incident/PlanTree'
+import type { Incident, IncidentList, IncidentStatus, IncidentStep, ExplainResult, IncidentChange, InspectionLatestRow } from '@/types'
+import './IncidentsView.scoped.css'
+
+const FILTERS = ['', 'diagnosing', 'pending', 'closed'] as const
+const PRIO = { high: 0, medium: 1, low: 2 } as const
+
+/** 置信度档位:≥ 85 绿,70–84 琥珀,< 70 灰(降级为纯参考) */
+export const confTier = (c?: number | null) => (c === undefined || c === null ? 'none' : c >= 85 ? 'high' : c >= 70 ? 'mid' : 'low')
+
+const durationOf = (inc: Incident, now: number) => {
+  const end = inc.closedAt ? new Date(inc.closedAt).getTime() : now
+  return fmtSec(Math.max(0, Math.round((end - new Date(inc.createdAt).getTime()) / 1000)))
+}
+
+function ConfRing({ value, size = 44 }: { value?: number | null; size?: number }) {
+  const tier = confTier(value)
+  const r = size / 2 - 4
+  const c = 2 * Math.PI * r
+  const pct = value ?? 0
+  return (
+    <svg width={size} height={size} className={clsx('ring', tier)} data-testid="conf-ring">
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" />
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-fg" strokeDasharray={`${(c * pct) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle">{value === undefined || value === null ? '—' : (value / 100).toFixed(2)}</text>
+    </svg>
+  )
+}
+
+export default function IncidentsView() {
+  const route = useRoute()
+  const id = Number(route.query.id) || 0
+  return id ? <IncidentDetail key={id} id={id} /> : <IncidentListView />
+}
+
+// ---------------- 列表 ----------------
+
+function IncidentListView() {
+  const { t } = useI18n()
+  const route = useRoute()
+  const status = (route.query.status || '') as IncidentStatus | ''
+  const [data, setData] = useState<IncidentList | null>(null)
+  const [page, setPage] = useState(1)
+  const [now, setNow] = useState(Date.now())
+  const [newOpen, setNewOpen] = useState(false)
+
+  const load = useEvent(async () => {
+    try { setData(await api.incidents(status, page, 20)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+  })
+  useEffect(() => { void load() }, [status, page, load])
+  // 列表上有诊断中的单子:隔几秒刷新,耗时一栏也跟着走
+  useEffect(() => {
+    const busy = data?.items.some((i) => i.status === 'diagnosing')
+    const tick = setInterval(() => { setNow(Date.now()); if (busy) void load() }, busy ? 3000 : 1000)
+    return () => clearInterval(tick)
+  }, [data, load])
+
+  const total = data ? Object.values(data.counts).reduce((a, b) => a + (b || 0), 0) : 0
+  return (
+    <div className="scy page">
+      <div className="v-head">
+        <div className="v-head-l">
+          <div className="v-eyebrow">INCIDENTS</div>
+          <div className="v-h1">{t('t_incidents')}</div>
+          <div className="v-sub">{t('t_incidentsSub')}</div>
+        </div>
+        <div className="v-head-acts">
+          <VButton variant="primary" height="34px" onClick={() => setNewOpen(!newOpen)} data-testid="inc-new"><Plus size={14} />{t('incNew')}</VButton>
+        </div>
+      </div>
+      {newOpen && <NewIncident onClose={() => setNewOpen(false)} />}
+      <div className="chips">
+        {FILTERS.map((f) => (
+          <button key={f || 'all'} className={clsx('chip', status === f && 'on')} data-testid={'inc-filter-' + (f || 'all')}
+            onClick={() => { setPage(1); void nav.push({ query: f ? { status: f } : {} }) }}>
+            {t('incStatus_' + (f || 'all'))} {f ? data?.counts[f] || 0 : total}
+          </button>
+        ))}
+      </div>
+      <div className="card">
+        {data && !data.items.length && <div className="empty">{t('incNone')}</div>}
+        {data?.items.map((i) => (
+          <div key={i.id} className="irow" data-testid="inc-row" onClick={() => nav.push({ query: { id: String(i.id) } })}>
+            <span className="mono ino">{i.no}</span>
+            <span className={clsx('cap', i.status)}>{t('incStatus_' + i.status)}</span>
+            <span className="iname"><b>{i.instanceName}</b><span className="muted"> · {i.engine}</span></span>
+            <span className="tags">{i.symptoms.split(',').filter(Boolean).map((s) => <span key={s} className="tag">{t('incSym_' + s)}</span>)}</span>
+            <span className="rc mono">{i.rootCause || '—'}</span>
+            <span className={clsx('conf mono', confTier(i.confidence))} data-testid="inc-conf">{i.confidence !== undefined && i.confidence !== null ? (i.confidence / 100).toFixed(2) : '—'}</span>
+            <span className={clsx('lv', i.level)}>{i.level ? t('inspLevel_' + i.level) : '—'}</span>
+            <span className="mono muted">{durationOf(i, now)}</span>
+            <span className="muted small">{new Date(i.createdAt).toLocaleString()} · {i.createdByName}</span>
+          </div>
+        ))}
+        {data && data.total > 20 && (
+          <div className="pager">
+            <button className="ghostbtn" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('inspPrevPage')}</button>
+            <span>{page} / {Math.ceil(data.total / 20)}</span>
+            <button className="ghostbtn" disabled={page * 20 >= data.total} onClick={() => setPage(page + 1)}>{t('inspNextPage')}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 发起诊断:选一台支持巡检的实例,描述现象(可选) */
+export function NewIncident({ onClose, instanceId = 0 }: { onClose: () => void; instanceId?: number }) {
+  const { t } = useI18n()
+  const [rows, setRows] = useState<InspectionLatestRow[]>([])
+  const [inst, setInst] = useState('')
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (instanceId) return
+    api.inspectionLatest().then((r) => setRows((r.items || []).filter((x) => x.inspectable))).catch(() => {})
+  }, [instanceId])
+  const chosen = instanceId || rows.find((r) => r.instance === inst)?.connectionId || 0
+  async function go() {
+    if (!chosen || busy) return
+    setBusy(true)
+    try {
+      const inc = await api.incidentCreate(chosen, q.trim())
+      onClose()
+      void nav.push({ path: '/incidents', query: { id: String(inc.id) } })
+    } catch (e) { useUIStore.getState().notifyError(e, t('incCreateFailed')) } finally { setBusy(false) }
+  }
+  return (
+    <div className="card newinc" data-testid="inc-new-form">
+      {!instanceId && (
+        <div className="nrow"><span className="nl">{t('incInstance')}</span>
+          <VSelect value={inst} onChange={setInst} options={rows.map((r) => r.instance)} placeholder={t('incPickInstance')} data-testid="inc-new-inst" /></div>
+      )}
+      <textarea className="dq" rows={3} maxLength={1000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('inspDiagPh')} data-testid="inc-new-q" />
+      <div className="nbar">
+        <span className="muted small">{t('incNewNote')}</span>
+        <VButton height="32px" onClick={onClose}>{t('cancel')}</VButton>
+        <VButton variant="primary" height="32px" disabled={!chosen || busy} onClick={go} data-testid="inc-new-go">{t('inspDiagRun')}</VButton>
+      </div>
+    </div>
+  )
+}
+
+// ---------------- 详情 ----------------
+
+function lastSteps(tl: IncidentStep[] = []) {
+  // 最近一轮:从最后一个 created / rerun 起
+  let start = 0
+  tl.forEach((s, i) => { if (s.step === 'created' || s.step === 'rerun') start = i })
+  const run = tl.slice(start)
+  const pick = (k: IncidentStep['step']) => run.find((s) => s.step === k)
+  return { start: tl[start], collect: pick('collect'), ai: pick('ai'), pending: pick('pending'), closed: tl.find((s) => s.step === 'closed') }
+}
+
+function IncidentDetail({ id }: { id: number }) {
+  const { t } = useI18n()
+  const [inc, setInc] = useState<Incident | null>(null)
+  const [now, setNow] = useState(Date.now())
+  const [tab, setTab] = useState<'locks' | 'sql' | 'changes' | 'findings'>('locks')
+  const [openStep, setOpenStep] = useState<string | null>(null)
+  const evidenceRef = useRef<HTMLDivElement>(null)
+
+  const load = useEvent(async () => {
+    try { setInc(await api.incident(id)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+  })
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(tick)
+  }, [])
+  useEffect(() => {
+    if (inc?.status !== 'diagnosing') return
+    const p = setInterval(() => void load(), 2000)
+    return () => clearInterval(p)
+  }, [inc?.status, load])
+  // 有锁等待时默认打开锁树;没有就看问题清单
+  const hasLocks = !!inc?.snapshot?.lockEdges?.length
+  useEffect(() => { if (inc && inc.status !== 'diagnosing') setTab(hasLocks ? 'locks' : 'findings') }, [inc?.status, hasLocks]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!inc) return <div className="scy page"><div className="empty">{t('incLoading')}</div></div>
+
+  const s = inc.snapshot
+  const ai = inc.ai
+  const steps = lastSteps(inc.timeline)
+  const maxLag = Math.max(0, ...(s?.replicas || []).map((r) => r.lagSec || 0))
+  const graph = s ? buildLockGraph(s.lockEdges || [], s.lockNodes || []) : null
+
+  async function rerun() {
+    try { setInc(await api.incidentRediagnose(id)) } catch (e) { useUIStore.getState().notifyError(e, t('incRerunFailed')) }
+  }
+  async function copyNo() {
+    useUIStore.getState().notify(t((await copyText(inc!.no)) ? 'inspDiagCopied' : 'inspDiagCopyFailed'), 'success')
+  }
+  // 根因卡里的关键对象:锁树上的会话 / 表 → 锁树;出现在 Top SQL 里 → 语句页
+  function jump(obj: string) {
+    const o = obj.replace(/^(会话|PID|pid)\s*/i, '')
+    if (graph && (graph.nodes.has(o) || (s?.lockEdges || []).some((e) => e.object?.includes(o)))) setTab('locks')
+    else if ((s?.topSql || []).some((q) => q.sql.includes(o))) setTab('sql')
+    else setTab('findings')
+    evidenceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const stepNode = (key: string, label: string, st: IncidentStep | undefined, current: boolean) => {
+    const state = st ? (st.ok ? 'done' : 'fail') : current ? 'cur' : 'todo'
+    return (
+      <button key={key} className={clsx('tl-node', state, openStep === key && 'open')} data-testid={'tl-' + key}
+        disabled={!st || (key !== 'collect' && key !== 'ai')} onClick={() => setOpenStep(openStep === key ? null : key)}>
+        <span className="tl-dot" />
+        <span className="tl-l">{label}</span>
+        <span className="tl-t mono">{st?.tookMs ? (st.tookMs / 1000).toFixed(1) + 's' : current ? t('incCurrent') : ''}</span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="scy page detail">
+      <button className="backlink" onClick={() => nav.push({ query: {} })}><ChevronLeft size={14} />{t('incBackList')}</button>
+
+      {/* 顶部态势摘要条 */}
+      <div className="hdr card" data-testid="inc-header">
+        <div className="hl">
+          <span className={clsx('cap', inc.status, inc.status === 'pending' && 'pulse')} data-testid="inc-status">{t('incStatus_' + inc.status)}</span>
+          <button className="mono ino big" onClick={copyNo} title={t('inspDiagCopy')}>{inc.no}<Copy size={12} /></button>
+          <span className="iname"><b>{inc.instanceName}</b><span className="muted"> · {inc.engine}{s?.version ? ' · v' + s.version : ''}</span></span>
+          <span className="muted small mono">{new Date(inc.createdAt).toLocaleString()} · {t('incLasted')} {durationOf(inc, now)}</span>
+        </div>
+        <div className="hr">
+          {s && (
+            <div className="mini mono">
+              <span>{t('inspMConn')} <b>{s.connections ?? '—'}/{s.maxConnections ?? '—'}</b></span>
+              <span>{t('inspMActive')} <b>{s.activeSessions ?? '—'}</b></span>
+              <span>{t('incLag')} <b>{s.replicas?.length ? fmtSec(maxLag) : '—'}</b></span>
+            </div>
+          )}
+          <VButton height="32px" disabled={inc.status !== 'pending' || !inc.inspectable} onClick={rerun} data-testid="inc-rerun">
+            <RefreshCw size={13} />{t('incRerun')}</VButton>
+          <VButton height="32px" onClick={() => nav.push({ path: '/audit', query: { trace: inc.traceId } })} data-testid="inc-audit"><ScrollText size={13} />{t('incAudit')}</VButton>
+        </div>
+      </div>
+
+      <div className="cols">
+        <div className="left">
+          {/* AI 根因结论卡 */}
+          <div className={clsx('card rca', inc.status === 'diagnosing' ? 'busy' : ai?.ran ? confTier(inc.confidence) : 'none')} data-testid="inc-rca">
+            {inc.status === 'diagnosing' ? (
+              <div className="rca-busy">{t('incDiagnosing')}</div>
+            ) : ai?.ran ? (
+              <>
+                {confTier(inc.confidence) === 'low' && <div className="lowconf" data-testid="inc-lowconf">{t('incLowConf')}</div>}
+                <div className="rca-h">
+                  <span className="cat mono" data-testid="inc-category">{ai.category || 'UNKNOWN'}</span>
+                  <span className="muted small">{t('incCat_' + (ai.category || 'UNKNOWN'))}</span>
+                  <span className="grow" />
+                  <ConfRing value={inc.confidence} />
+                </div>
+                {ai.summary && <p className="rca-sum">{ai.summary}</p>}
+                {ai.rootCause && <p className="rca-why"><HighlightObjects text={ai.rootCause} objs={ai.keyObjects || []} onPick={jump} /></p>}
+                {!!ai.keyObjects?.length && (
+                  <div className="objs">{ai.keyObjects.map((o) => <button key={o} className="obj mono" onClick={() => jump(o)} data-testid="inc-keyobj">{o}</button>)}</div>
+                )}
+              </>
+            ) : (
+              <div className="rca-noai" data-testid="inc-noai">
+                {inc.error ? <><b>{t('incCollectFailed')}</b> {inc.error}</> : <>{t('inspDiagNoAI')}{localizeText(ai?.error, ai?.errorRef)}</>}
+              </div>
+            )}
+            {inc.question && <div className="q"><span className="muted small">{t('incQuestion')}</span> {inc.question}</div>}
+          </div>
+
+          {/* 闭环状态时间轴 */}
+          <div className="card tl" data-testid="inc-timeline">
+            <div className="tl-row">
+              {stepNode('created', t('incStep_created'), steps.start, false)}
+              {stepNode('collect', t('incStep_collect'), steps.collect, inc.status === 'diagnosing' && !steps.collect)}
+              {stepNode('ai', t('incStep_ai'), steps.ai, inc.status === 'diagnosing' && !!steps.collect && !steps.ai)}
+              {stepNode('pending', t('incStep_pending'), inc.status === 'closed' ? steps.pending : undefined, inc.status === 'pending')}
+              {stepNode('closed', t('incStep_closed'), steps.closed, false)}
+            </div>
+            {openStep === 'collect' && s && <pre className="raw mono" data-testid="tl-raw">{JSON.stringify(s, null, 2)}</pre>}
+            {openStep === 'ai' && steps.ai && (
+              <div className="raw small" data-testid="tl-ai">
+                {steps.ai.ok
+                  ? t('incAICall', { model: steps.ai.model || '', ms: steps.ai.tookMs || 0, i: steps.ai.inputTokens || 0, o: steps.ai.outputTokens || 0 })
+                  : steps.ai.note}
+              </div>
+            )}
+          </div>
+
+          {/* 多维度证据 */}
+          <div className="card ev" ref={evidenceRef}>
+            <div className="tabs">
+              <button className={clsx(tab === 'locks' && 'on')} onClick={() => setTab('locks')} data-testid="tab-locks">
+                {t('incTabLocks')}{hasLocks && <span className="reddot">{(graph?.nodes.size || 0) - (graph?.roots.length || 0)}</span>}</button>
+              <button className={clsx(tab === 'sql' && 'on')} onClick={() => setTab('sql')} data-testid="tab-sql">{t('incTabSQL')}</button>
+              <button className={clsx(tab === 'changes' && 'on')} onClick={() => setTab('changes')} data-testid="tab-changes">{t('incTabChanges')}</button>
+              <button className={clsx(tab === 'findings' && 'on')} onClick={() => setTab('findings')} data-testid="tab-findings">
+                {t('incTabFindings')} {(inc.findings?.length || 0) + (ai?.findings?.length || 0)}</button>
+            </div>
+            <div className="tabbody">
+              {!s ? <div className="empty">{inc.status === 'diagnosing' ? t('incDiagnosing') : t('incNoSnapshot')}</div>
+                : tab === 'locks' ? <LockTree edges={s.lockEdges || []} nodes={s.lockNodes || []} collectedAt={s.collectedAt} />
+                : tab === 'sql' ? <TopSQL inc={inc} />
+                : tab === 'changes' ? <Changes id={inc.id} />
+                : <Findings inc={inc} />}
+            </div>
+          </div>
+        </div>
+
+        {/* 右侧吸顶:人工处置台 */}
+        <div className="right">
+          <Console inc={inc} onChange={setInc} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function HighlightObjects({ text, objs, onPick }: { text: string; objs: string[]; onPick: (o: string) => void }) {
+  const list = objs.filter(Boolean).sort((a, b) => b.length - a.length)
+  if (!list.length) return <>{text}</>
+  const re = new RegExp('(' + list.map((o) => o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g')
+  return <>{text.split(re).map((part, i) => (list.includes(part)
+    ? <button key={i} className="obj mono inline" onClick={() => onPick(part)}>{part}</button> : <span key={i}>{part}</span>))}</>
+}
+
+function TopSQL({ inc }: { inc: Incident }) {
+  const { t } = useI18n()
+  const rows = inc.snapshot?.topSql || []
+  const [sel, setSel] = useState(0)
+  const [plans, setPlans] = useState<Record<string, ExplainResult | string>>({})
+  const [busy, setBusy] = useState(false)
+  const total = rows.reduce((a, r) => a + r.totalSec, 0) || 1
+  const cur = rows[sel]
+  async function explain() {
+    if (!cur?.digest || busy) return
+    setBusy(true)
+    try { const r = await api.incidentExplain(inc.id, cur.digest); setPlans((p) => ({ ...p, [cur.digest!]: r })) }
+    catch (e) { setPlans((p) => ({ ...p, [cur.digest!]: e instanceof Error ? e.message : String(e) })) }
+    finally { setBusy(false) }
+  }
+  if (!rows.length) return <div className="empty">{t('incNoTopSQL')}</div>
+  const plan = cur?.digest ? plans[cur.digest] : undefined
+  return (
+    <div className="sqlsplit">
+      <div className="sqllist">
+        {rows.map((r, i) => (
+          <button key={i} className={clsx('sqlrow', sel === i && 'on')} onClick={() => setSel(i)} data-testid="sql-row">
+            <span className="share mono">{((r.totalSec / total) * 100).toFixed(0)}%</span>
+            <span className="sqltxt mono">{r.sql}</span>
+            <span className="muted small mono">{r.calls}× · {r.avgMs.toFixed(1)}ms</span>
+          </button>
+        ))}
+      </div>
+      <div className="sqlplan">
+        <pre className="mono sqlfull">{cur?.sql}</pre>
+        <VButton height="30px" style={{ alignSelf: 'flex-start' }} disabled={!cur?.digest || busy} onClick={explain} data-testid="sql-explain">{busy ? t('incExplaining') : t('incExplain')}</VButton>
+        {typeof plan === 'string' && <div className="err small" data-testid="sql-explain-err">{plan}</div>}
+        {plan && typeof plan !== 'string' && (
+          <>
+            {!!plan.warnings?.length && <div className="warnbox small">{plan.warnings.join(';')}</div>}
+            <PlanTree plan={plan.plan} />
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Changes({ id }: { id: number }) {
+  const { t } = useI18n()
+  const [rows, setRows] = useState<IncidentChange[] | null>(null)
+  useEffect(() => { api.incidentChanges(id).then(setRows).catch(() => setRows([])) }, [id])
+  if (!rows) return <div className="empty">{t('incLoading')}</div>
+  if (!rows.length) return <div className="empty">{t('incNoChanges')}</div>
+  return (
+    <div className="changes" data-testid="inc-changes">
+      {rows.map((c, i) => (
+        <div key={i} className="chg">
+          <span className="mono muted small">{new Date(c.at).toLocaleString()}</span>
+          <span className={clsx('tag', c.kind)}>{t('incChange_' + c.kind)}</span>
+          <span className="small">{c.actor}{c.approvalNo ? ' · ' + c.approvalNo : ''}</span>
+          <div className="mono chgcmd">{c.command}</div>
+        </div>
+      ))}
+      <button className="linkbtn" onClick={() => nav.push('/schema-diff')}>{t('incGoDiff')}</button>
+    </div>
+  )
+}
+
+function Findings({ inc }: { inc: Incident }) {
+  const { t } = useI18n()
+  const order: Record<string, number> = { critical: 0, warning: 1, info: 2 }
+  const all = useMemo(() => [...(inc.findings || []), ...(inc.ai?.findings || []).map((f) => ({ ...f, category: 'ai', title: 'AI · ' + f.title }))]
+    .sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)), [inc]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!all.length) return <div className="empty">{t('inspDiagHealthy')}</div>
+  return (
+    <div className="findings">
+      {all.map((f, i) => (
+        <div key={i} className="frow" data-testid="inc-finding">
+          <span className={clsx('lv', f.severity === 'info' ? 'ok' : f.severity)}>{t('inspSev_' + f.severity)}</span>
+          {f.category && <span className="fcat">{f.category}</span>}
+          <span className="ftitle">{f.title}</span>
+          {f.object && <span className="mono fobj">{f.object}</span>}
+          {f.detail && <div className="fdet">{f.detail}</div>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Console({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => void }) {
+  const { t } = useI18n()
+  const [kind, setKind] = useState<'resolved' | 'ignored'>('resolved')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const advice = (inc.ai?.recommendations || []).slice().sort((a, b) => PRIO[a.priority] - PRIO[b.priority])
+  async function close() {
+    if (!note.trim() || busy) return
+    setBusy(true)
+    try { onChange(await api.incidentClose(inc.id, kind, note.trim())) } catch (e) { useUIStore.getState().notifyError(e, t('incCloseFailed')) } finally { setBusy(false) }
+  }
+  async function copy(sql: string) {
+    useUIStore.getState().notify(t((await copyText(sql)) ? 'inspDiagCopied' : 'inspDiagCopyFailed'), 'success')
+  }
+  return (
+    <div className="card console" data-testid="inc-console">
+      <div className="ch">{t('incConsole')}</div>
+      <div className="readonly small">{t('incReadOnlyNote')}</div>
+      {inc.level && (
+        <div className="verdict"><span className={clsx('lv', inc.level)}>{t('inspLevel_' + inc.level)}</span>
+          <span className="small">{t('inspScore')} <b className="mono">{inc.score ?? '—'}</b></span></div>
+      )}
+      {advice.length > 0 && <div className="sec">{t('incAdvice')}</div>}
+      {advice.map((a, i) => (
+        <div key={i} className="adv" data-testid="inc-advice">
+          <div className="advh"><span className={clsx('prio', a.priority)}>{t('inspPrio_' + a.priority)}</span><b>{a.title}</b></div>
+          <div className="advd small">{a.detail}</div>
+          {a.sql && (
+            <div className="advsql"><pre className="mono">{a.sql}</pre>
+              <button className="cpy" title={t('inspDiagCopy')} onClick={() => copy(a.sql!)} data-testid="inc-advice-copy"><Copy size={12} /></button></div>
+          )}
+        </div>
+      ))}
+      {inc.status === 'closed' ? (
+        <div className="closedbox" data-testid="inc-closed">
+          <b>{t('incClosed_' + (inc.closeKind || 'resolved'))}</b> · {inc.closedByName} · {inc.closedAt ? new Date(inc.closedAt).toLocaleString() : ''}
+          <div className="small">{inc.closeNote}</div>
+        </div>
+      ) : (
+        <div className="closeform">
+          <div className="sec">{t('incCloseTitle')}</div>
+          <div className="seg">
+            <button className={clsx(kind === 'resolved' && 'on')} onClick={() => setKind('resolved')}>{t('incClosed_resolved')}</button>
+            <button className={clsx(kind === 'ignored' && 'on')} onClick={() => setKind('ignored')}>{t('incClosed_ignored')}</button>
+          </div>
+          <textarea className="dq" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('incCloseNotePh')} data-testid="inc-close-note" />
+          <VButton variant="primary" height="34px" fullWidth disabled={!note.trim() || busy || inc.status !== 'pending'} onClick={close} data-testid="inc-close">
+            {t('incCloseBtn')}</VButton>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, ChatBinding, ChatBindCode, ChatStatus,
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, ChatBinding, ChatBindCode, ChatStatus,
 } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
@@ -25,6 +25,7 @@ function auditQS(q: AuditQuery): string {
   if (q.action?.length) p.set('action', q.action.join(','))
   if (q.source?.length) p.set('source', q.source.join(','))
   if (q.instance) p.set('instance', q.instance)
+  if (q.trace) p.set('trace', q.trace)
   if (q.q) p.set('q', q.q)
   if (q.from) p.set('from', q.from)
   if (q.to) p.set('to', q.to)
@@ -238,6 +239,17 @@ export const api = {
   // 网关巡检与智能诊断(.scratch/db-inspect):都会主动连目标库,诊断还可能等模型一两分钟
   inspectionRun: (instanceId: number) =>
     http.post<any, Envelope<InspectionReport>>('/inspection-reports/run', { instanceId }, { timeout: 180_000 }).then(ok),
+  // 诊断单(.scratch/ai-incident 一期):发起即返回,后台采集与推理,详情页轮询
+  incidents: (status = '', page = 1, pageSize = 20, instanceId = 0) =>
+    http.get<any, Envelope<IncidentList>>('/incidents', { params: { status: status || undefined, page, pageSize, instanceId: instanceId || undefined } }).then(ok),
+  incidentCreate: (instanceId: number, question: string) => http.post<any, Envelope<Incident>>('/incidents', { instanceId, question }).then(ok),
+  incident: (id: number) => http.get<any, Envelope<Incident>>(`/incidents/${id}`).then(ok),
+  incidentRediagnose: (id: number) => http.post<any, Envelope<Incident>>(`/incidents/${id}/rediagnose`).then(ok),
+  incidentClose: (id: number, kind: 'resolved' | 'ignored', note: string) =>
+    http.post<any, Envelope<Incident>>(`/incidents/${id}/close`, { kind, note }).then(ok),
+  incidentExplain: (id: number, digest: string) =>
+    http.post<any, Envelope<ExplainResult>>(`/incidents/${id}/explain`, { digest }, { timeout: 60_000 }).then(ok),
+  incidentChanges: (id: number) => http.get<any, Envelope<IncidentChange[]>>(`/incidents/${id}/changes`).then(ok),
   inspectionDiagnose: (instanceId: number, question: string) =>
     http.post<any, Envelope<DiagnoseResult>>('/inspection-reports/diagnose', { instanceId, question }, { timeout: 240_000 }).then(ok),
   inspectionHistory: (instanceId: number, page = 1, pageSize = 30) =>

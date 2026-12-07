@@ -55,9 +55,11 @@ test('只开查询的 DBA L2 多了回填的巡检菜单:照样算只开查询,�
   await page.goto('/#/dashboard')
   await expect(page).toHaveURL(/#\/query/)
   const rail = page.locator('.rail-item')
-  await expect(rail).toHaveCount(3)
+  // 数据查询、巡检、诊断(诊断单与巡检同一道门,.scratch/ai-incident)、记录
+  await expect(rail).toHaveCount(4)
   await expect(page.locator('.rail-item[title="数据查询"]')).toHaveCount(1)
   await expect(page.locator('.rail-item[title="巡检"]')).toHaveCount(1)
+  await expect(page.locator('.rail-item[title="诊断"]')).toHaveCount(1)
 })
 
 // 回归:多开了别的菜单(比如工单)就不是只开查询,总览照常停留

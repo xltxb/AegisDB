@@ -45,6 +45,20 @@ func sanitizeSnapshot(engine string, s *gateway.InspectSnapshot) {
 	for i := range s.TopSQL {
 		s.TopSQL[i].SQL = ai.Sanitize(engine, s.TopSQL[i].SQL)
 	}
+	for i := range s.LockNodes {
+		s.LockNodes[i].SQL = ai.Sanitize(engine, s.LockNodes[i].SQL)
+	}
+}
+
+// forModel 是发给模型的那份快照:去掉客户端地址(页面上看得到,模型用不着)。
+func forModel(s *gateway.InspectSnapshot) *gateway.InspectSnapshot {
+	c := *s
+	c.LockNodes = make([]gateway.InspectLockNode, len(s.LockNodes))
+	for i, n := range s.LockNodes {
+		n.Client = ""
+		c.LockNodes[i] = n
+	}
+	return &c
 }
 
 // inspectFindings 按规则给出问题列表。

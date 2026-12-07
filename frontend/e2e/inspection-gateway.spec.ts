@@ -18,29 +18,8 @@ const LATEST = (ai: boolean) => ({
 })
 const ADMIN = { ...ME, menus: { ...ME.menus, inspection: true } }
 
-const DIAG = (aiRan: boolean) => ({
-  connectionId: 2, instance: 'prod-pg', engine: 'PostgreSQL 16', score: 84, level: 'warning',
-  findings: [{ severity: 'warning', category: 'locks', title: '存在锁等待', object: '会话 42', detail: '1 个会话在等锁,最长 2 分 0 秒。' }],
-  snapshot: {
-    family: 'postgres', version: '16.4', uptimeSec: 7200, connections: 30, maxConnections: 100, activeSessions: 4, cacheHitPct: 99.1,
-    sessions: [{ kind: 'idle-trx', id: '41', seconds: 300, sql: "UPDATE t SET v = '?' WHERE id = 1" }],
-    blocked: [{ kind: 'lock-wait', id: '42', seconds: 120, blockers: '41', sql: 'UPDATE t SET v = ? WHERE id = 1' }],
-    topSql: [], skipped: [], tookMs: 35,
-  },
-  ai: aiRan
-    ? {
-        ran: true, model: 'claude-opus-5-5', summary: '会话 41 开着事务不提交,阻塞了 42。', rootCause: '应用在事务中等待外部调用。',
-        findings: [{ severity: 'warning', title: '事务未及时提交', object: '会话 41' }],
-        recommendations: [
-          { priority: 'low', title: '加超时', detail: '设置 idle_in_transaction_session_timeout', sql: '' },
-          { priority: 'high', title: '结束阻塞会话', detail: '确认后终止会话 41', sql: 'SELECT pg_terminate_backend(41);' },
-        ],
-      }
-    : { ran: false, error: 'AI 巡检诊断未开启(管理后台 · 系统设置 · AI 辅助)' },
-})
-
 async function open(page: Page, ai = true) {
-  const calls = { run: 0, diag: [] as unknown[] }
+  const calls = { run: 0 }
   await stubCommon(page)
   await page.route('**/api/v1/auth/me', (r) => r.fulfill(envelope(ADMIN)))
   await page.route('**/api/v1/inspection-reports/latest', (r) => r.fulfill(envelope(LATEST(ai))))
@@ -48,10 +27,6 @@ async function open(page: Page, ai = true) {
   await page.route('**/api/v1/inspection-reports/21', (r) => r.fulfill(envelope({ ...rep(21), findings: [] })))
   await page.route('**/api/v1/inspection-reports/21/view', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>r</h1>' }))
   await page.route('**/api/v1/inspection-reports/run', (r) => { calls.run++; return r.fulfill(envelope(rep(21))) })
-  await page.route('**/api/v1/inspection-reports/diagnose', (r) => {
-    calls.diag.push(r.request().postDataJSON())
-    return r.fulfill(envelope(DIAG(ai)))
-  })
   return calls
 }
 
@@ -75,34 +50,29 @@ test('不支持巡检的实例没有立即巡检与智能诊断', async ({ page 
   await expect(page.getByTestId('insp-diag-open')).toHaveCount(0)
 })
 
-test('智能诊断:带着描述发出,显示 AI 结论、按优先级排的建议、规则与 AI 的问题、会话', async ({ page }) => {
-  const calls = await open(page)
+test('智能诊断:建一张诊断单,带着描述发出,跳到诊断详情', async ({ page }) => {
+  await open(page)
+  const created: unknown[] = []
+  await page.route((u) => u.pathname.endsWith('/api/v1/incidents'), (r) => {
+    created.push(r.request().postDataJSON())
+    return r.fulfill(envelope({ id: 7, no: 'INC-7', status: 'diagnosing' }))
+  })
+  await page.route('**/api/v1/incidents/7', (r) => r.fulfill(envelope({
+    id: 7, no: 'INC-7', traceId: 't7', connectionId: 2, instanceName: 'prod-pg', engine: 'PostgreSQL 16', env: 'prod',
+    status: 'diagnosing', trigger: 'manual', level: '', symptoms: '', rootCause: '', runs: 0, createdByName: 'a',
+    createdAt: '2026-12-07T03:00:00Z', updatedAt: '2026-12-07T03:00:00Z', timeline: [{ step: 'created', at: '2026-12-07T03:00:00Z', ok: true }],
+  })))
   await page.goto('/#/inspection?instance=2')
   await page.getByTestId('insp-diag-open').click()
-  await page.getByTestId('insp-diag-q').fill('10 点后变慢')
-  await page.getByTestId('insp-diag-run').click()
-  const res = page.getByTestId('insp-diag-result')
-  await expect(res).toBeVisible()
-  expect(calls.diag).toEqual([{ instanceId: 2, question: '10 点后变慢' }])
-  const ai = page.getByTestId('insp-diag-ai')
-  await expect(ai).toContainText('会话 41 开着事务不提交')
-  await expect(ai).toContainText('应用在事务中等待外部调用')
-  // 高优先级的在前,带建议语句
-  await expect(ai.locator('.adv').first()).toContainText('结束阻塞会话')
-  await expect(ai.locator('pre').first()).toHaveText('SELECT pg_terminate_backend(41);')
-  await expect(res).toContainText('存在锁等待')
-  await expect(res).toContainText('事务未及时提交')
-  await expect(res).toContainText('30 / 100')
-  await expect(res).toContainText("UPDATE t SET v = '?' WHERE id = 1")
+  await page.getByTestId('inc-new-q').fill('10 点后变慢')
+  await page.getByTestId('inc-new-go').click()
+  await expect(page).toHaveURL(/#\/incidents\?id=7/)
+  expect(created).toEqual([{ instanceId: 2, question: '10 点后变慢' }])
+  await expect(page.getByTestId('inc-status')).toHaveText('诊断中')
 })
 
-test('AI 没开:页头和面板都说明,诊断只给规则结论', async ({ page }) => {
+test('AI 没开:页头说明 AI 诊断未开启', async ({ page }) => {
   await open(page, false)
-  await page.goto('/#/inspection?instance=2')
+  await page.goto('/#/inspection')
   await expect(page.getByTestId('insp-schedule')).toContainText('AI 诊断未开启')
-  await page.getByTestId('insp-diag-open').click()
-  await expect(page.getByTestId('insp-diag')).toContainText('只给出规则结论')
-  await page.getByTestId('insp-diag-run').click()
-  await expect(page.getByTestId('insp-diag-noai')).toContainText('AI 未参与')
-  await expect(page.getByTestId('insp-diag-result')).toContainText('存在锁等待')
 })

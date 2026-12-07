@@ -39,7 +39,7 @@ import { auditResult, type AuditTone } from '@/lib/auditResult'
 import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
 import { useStateRef } from '@/hooks/useStateRef'
-import { useMountEffect } from '@/hooks/effects'
+import { useMountEffect, useUpdateEffect } from '@/hooks/effects'
 import type { AuditRow, AuditQuery } from '@/types'
 import './AuditView.scoped.css'
 
@@ -125,6 +125,10 @@ export default function AuditView() {
   // 用户后台这页不带 full:管理后台空闲 / 白名单是管理后台的事,不该让这页报 40304 把人赶走。
   const route = useRoute()
   const userPortal = route.meta.mine === true
+  // 处置链路(诊断单 trace,迁移 0068):诊断单页「审计链路」带过来;变了就重新查
+  const traceQ = route.query.trace || ''
+  const traceRef = useRef(traceQ)
+  traceRef.current = traceQ
   // DBA 负责人在用户后台:审计导出、链校验、单据轨迹都给(2026-10-26 讨论 18,后端 middleware.AuditSupervisor)。
   // 管理员 / 审计员这三样仍在管理后台用(后端对他们照旧套管理后台的白名单与空闲超时)。
   const ownerSupervises = userPortal && auth.isDBALead && !auth.canEnterAdmin
@@ -167,11 +171,15 @@ export default function AuditView() {
   // 挂载即加载,初值直接给 true:否则加载前的那一帧会闪一下空态
   const [loading, setLoading] = useState(true)
   // 筛过之后的空,和"这段时间本来就没有记录"要给不同的出口:前者该给一个清空条件的按钮。
-  const filtered = !!(applied.keyword || applied.instance || applied.events.length || applied.actions.length
+  useUpdateEffect(() => { void load() }, [traceQ])
+  const filtered = !!(traceQ || applied.keyword || applied.instance || applied.events.length || applied.actions.length
     || applied.sources.length || applied.risk !== 'all' || applied.from || applied.to)
 
   function queryOf(a: Draft): AuditQuery {
+    // 处置链路(诊断单的 trace,迁移 0068):从诊断单跳过来时带着,时间不限
+    const trace = traceRef.current
     return {
+      trace,
       risk: a.risk,
       event: a.events,
       action: a.actions,
@@ -179,7 +187,7 @@ export default function AuditView() {
       instance: a.instance,
       q: a.keyword.trim(),
       // 绝对区间一旦填了,服务端就以它为准;相对区间这时不发,免得两套条件同时在场。
-      range: a.from || a.to ? '' : a.range,
+      range: trace || a.from || a.to ? '' : a.range,
       from: a.from,
       to: a.to,
       group: groupedRef.current ? 'approval' : '',
@@ -417,6 +425,12 @@ export default function AuditView() {
 
   return (
     <div className="scy page">
+      {traceQ && (
+        <div className="tracebar" data-testid="audit-trace">
+          {t('auditTrace')} <code>{traceQ}</code>
+          <button onClick={() => nav.push({ query: {} })} data-testid="audit-trace-clear">{t('auditTraceClear')}</button>
+        </div>
+      )}
       <div className="v-head">
         <div className="v-head-l">
           <div className="v-eyebrow">AUDIT LOG</div>

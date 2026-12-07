@@ -52,6 +52,8 @@ export const appRoutes: AppRoute[] = [
   { path: 'schema-diff', name: 'schemadiff', view: () => import('@/views/SchemaDiffView'), menuKey: 'schemadiff' },
   // AI 巡检报告(.scratch/inspection-report):菜单 inspection,后端另有角色校验
   { path: 'inspection', name: 'inspection', view: () => import('@/views/InspectionView'), menuKey: 'inspection' },
+  // 诊断单(.scratch/ai-incident 一期):复用巡检菜单的权限
+  { path: 'incidents', name: 'incidents', view: () => import('@/views/IncidentsView'), menuKey: 'incidents', gate: 'inspection' },
   // 「我的操作记录」:人人可进(open),只看自己的 —— 全量审计在管理后台 /admin/audit(工单 04)
   { path: 'audit', name: 'audit', view: () => import('@/views/AuditView'), menuKey: 'mylog', mine: true, open: true },
 

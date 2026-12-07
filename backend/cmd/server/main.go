@@ -170,6 +170,8 @@ func main() {
 			svc.SweepTermSessions()
 			// Web 命令行"加载更多"的暂存结果:过期的丢掉,不等下一次有人暂存
 			gateway.SweepResultCache(time.Now())
+			// 诊断单:后台那一轮因重启丢了的,不让它永远停在"诊断中"
+			svc.SweepStuckIncidents()
 		}
 	}()
 

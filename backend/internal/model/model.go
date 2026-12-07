@@ -301,6 +301,9 @@ type User struct {
 	// 路由盖上(见 AuditSourceForRoute)。写审计时 appendAudit 从这里取,除非调用点自己
 	// 说了来源(导出任务、发布阶段、审批这类入口与路由无关的,见 recordAuditFrom)。
 	AuditSource string `gorm:"-" json:"-"`
+	// AuditTrace 是这一次动作所属的**处置链路**(诊断单的 trace_id,.scratch/ai-incident),与 ClientIP
+	// 同一个路子:请求级、不入库。诊断单在发起、采集、EXPLAIN、闭环时把它盖在一份 User 副本上。
+	AuditTrace string `gorm:"-" json:"-"`
 }
 
 // AfterFind 把库里的 TOTP 密文还原成明文,业务代码因此不必知道它是加密存的(L-5)。
@@ -1027,6 +1030,11 @@ type AuditLog struct {
 	//
 	// 0063 起进哈希载荷(第六代,"source" 键):改了来源就破链。
 	Source string `gorm:"column:entry_source;size:16;index:idx_audit_source;not null;default:''" json:"source"`
+	// TraceID 把同一次处置的各步串起来(迁移 0068,.scratch/ai-incident):诊断单的发起、只读采集、
+	// AI 推理、EXPLAIN、闭环 —— 审计页按它一次检索出整条链路。空 = 不属于任何处置链路,或 0068 之前。
+	//
+	// 0068 起进哈希载荷(第七代,"trace" 键):把一行挪进或挪出某条链路就破链。
+	TraceID string `gorm:"column:trace_id;size:32;index:idx_audit_trace;not null;default:''" json:"traceId,omitempty"`
 }
 
 // 审计事件的四类。它们同时是 webhook 的订阅项(WebhookConfig.Events 里逗号分隔的那些),

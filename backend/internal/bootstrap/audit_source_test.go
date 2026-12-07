@@ -289,7 +289,7 @@ func TestAuditSource_ChainCoversSourceAndOldRowsStillVerify(t *testing.T) {
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
 	dev := app.connIDByEnv(admin, "dev")
 	_, cur := service.AuditGenRange()
-	eq(t, cur, 6, "当前载荷代")
+	eq(t, cur, 7, "当前载荷代") // 第七代(0068)加了 trace;source 仍在载荷里
 
 	// 清空后按老键集造两行旧记录(升级前的表)。
 	if err := app.repo.DB().Where("1 = 1").Delete(&model.AuditLog{}).Error; err != nil {
@@ -318,8 +318,8 @@ func TestAuditSource_ChainCoversSourceAndOldRowsStillVerify(t *testing.T) {
 
 	row := app.latestAuditWhere(t, "c1", "command = ?", "SELECT 'c1'")
 	eq(t, row.Source, model.AuditSourceTerminal, "新行来源")
-	if crypto.ChainHash(row.PrevHash, service.AuditPayloadGen(&row, 6)) != row.Hash {
-		t.Fatal("新行不是按第六代签的")
+	if crypto.ChainHash(row.PrevHash, service.AuditPayloadGen(&row, cur)) != row.Hash {
+		t.Fatal("新行不是按当前代签的")
 	}
 	if crypto.ChainHash(row.PrevHash, service.AuditPayloadGen(&row, 5)) == row.Hash {
 		t.Fatal("新行按第五代也算得对 —— source 没进载荷")
@@ -332,7 +332,7 @@ func TestAuditSource_ChainCoversSourceAndOldRowsStillVerify(t *testing.T) {
 	if rep.Checked < 4 {
 		t.Fatalf("只验了 %d 行,旧行没被验到", rep.Checked)
 	}
-	eq(t, rep.Gen, 6, "链尾的代")
+	eq(t, rep.Gen, cur, "链尾的代")
 
 	// 改掉新行的来源 → 破链,指名是这一行。
 	if err := app.repo.DB().Model(&model.AuditLog{}).Where("id = ?", row.ID).Update("entry_source", "query").Error; err != nil {
