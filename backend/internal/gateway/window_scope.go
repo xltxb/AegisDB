@@ -61,6 +61,13 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 		return false
 	}
 	fam := engineFamily(engine)
+	// 带副作用的内置函数(读写服务器文件、发网络请求、执行系统命令 …)与引擎专属的高危操作(见 EngineHighRisk):
+	// 它们越出的正是"这个库",窗口不替它们免审批。名字落在哪个库对它们说明不了什么。
+	for _, st := range stmts {
+		if EngineHighRisk(engine, st) != "" || (!nonSQL(engine) && EffectfulCallFor(engine, st) != "") {
+			return false
+		}
+	}
 	switch fam {
 	case familyPostgres:
 		if crossDBPG(engine) {
@@ -910,4 +917,40 @@ func (c *scopeCheck) qualifiedOK(nodes []wnode, i int, tablePos bool, declared m
 	}
 	q := parts[0]
 	return c.isDB(q) || declared[strings.ToUpper(q.s)]
+}
+
+// EngineHighRisk:引擎专属的高危规则命中的操作(判定层对它们"不管字典怎么配,至少高危审批",见 risk.go),
+// 没有命中或引擎没有专属规则时为 ""。执行窗口用它判"这条命令越出了这个库"。
+func EngineHighRisk(engine, stmt string) string {
+	switch engineFamily(engine) {
+	case familyMSSQL:
+		return TSQLHighRisk(stmt)
+	case familyClickHouse:
+		return CHHighRisk(stmt)
+	case familySnowflake:
+		return SFHighRisk(stmt)
+	case familyTrino:
+		return TrinoHighRisk(stmt)
+	case familyHive:
+		return HiveHighRisk(stmt)
+	case familySpanner:
+		return SpannerHighRisk(stmt)
+	case familyBigQuery:
+		return BigQueryHighRisk(stmt)
+	case familyDatabricks:
+		return DatabricksHighRisk(stmt)
+	case familyMongo:
+		return MongoHighRisk(stmt)
+	case familyRedis:
+		return RedisHighRisk(stmt)
+	case familyES:
+		return ElasticsearchHighRisk(stmt)
+	case familyDynamo:
+		return DynamoHighRisk(stmt)
+	case familyCassandra:
+		return CassandraHighRisk(stmt)
+	case familyCosmos:
+		return CosmosHighRisk(stmt)
+	}
+	return ""
 }

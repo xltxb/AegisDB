@@ -170,9 +170,9 @@ func TestExecWindow_RejectsUnsoundDefinitions(t *testing.T) {
 	base := map[string]any{"name": "x", "enabled": true, "connectionId": prod, "database": "d"}
 
 	bad := []map[string]any{
-		{"kind": "recurring", "timezone": "Mars/Olympus", "startMin": 0, "endMin": 60}, // 认不出的时区
-		{"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 120, "endMin": 120}, // 起止相同
-		{"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 0, "endMin": 2000},  // 超出一天
+		{"kind": "recurring", "timezone": "Mars/Olympus", "startMin": 0, "endMin": 60},                   // 认不出的时区
+		{"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 120, "endMin": 120},               // 起止相同
+		{"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 0, "endMin": 2000},                // 超出一天
 		{"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 0, "endMin": 60, "weekdays": "8"}, // 没有第八天
 		{"kind": "once"}, // 一次性但没给起止
 		{"kind": "whenever", "timezone": "Asia/Shanghai"}, // 不认识的模型
@@ -196,5 +196,23 @@ func TestExecWindow_RejectsUnsoundDefinitions(t *testing.T) {
 		"kind": "recurring", "timezone": "Asia/Shanghai", "startMin": 0, "endMin": 60,
 	}); r.Code == 0 {
 		t.Error("空库名不该被接受")
+	}
+}
+
+// 带副作用的内置函数不经窗口免审批(#287):名字都落在窗口库里,但它越出的正是这个库。
+func TestExecWindow_EffectfulCallsStillNeedApproval(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	prod := app.connIDByEnv(token, "prod")
+	const targetDB = "orders_db"
+	const sql = "INSERT INTO orders_db.files SELECT LOAD_FILE('/etc/hosts')"
+	eq(t, app.riskCheckIn(token, prod, sql, targetDB).RequiresApproval, true, "开窗前应当需要审批")
+	app.openWindow(token, prod, targetDB, time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
+	if !app.riskCheckIn(token, prod, sql, targetDB).RequiresApproval {
+		t.Error("带副作用的内置函数不该被窗口放行")
+	}
+	// 同一个窗口里普通的需审批语句照常放行
+	if app.riskCheckIn(token, prod, "DROP TABLE orders_db.orders_2024_q3", targetDB).RequiresApproval {
+		t.Error("窗口里的库内 DROP 应当放行")
 	}
 }
