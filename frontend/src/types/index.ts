@@ -574,6 +574,8 @@ export interface AuditQuery {
   instance?: string
   /** 模糊匹配操作人**或**来源 IP —— 这两样是"是谁、从哪台机器"的两半 */
   q?: string
+  /** 处置链路(诊断单的 traceId,迁移 0068)精确筛 */
+  trace?: string
   range?: string
   from?: string
   to?: string
@@ -1347,13 +1349,40 @@ export interface InspectSnapshot {
   connections?: number; maxConnections?: number; activeSessions?: number; cacheHitPct?: number; slowQueries?: number
   xidAge?: number; xidAgeDb?: string
   sessions: InspectSession[]; blocked: InspectSession[]
-  topSql: { db?: string; sql: string; calls: number; totalSec: number; avgMs: number; rows: number }[]
+  topSql: { digest?: string; db?: string; sql: string; calls: number; totalSec: number; avgMs: number; rows: number }[]
   skipped: { probe: string; error: string }[]
   tookMs: number
 }
+// 诊断单(.scratch/ai-incident 一期)
+export interface InspectLockEdge { waiter: string; blocker: string; waitSec: number; lockMode?: string; object?: string; kind?: string }
+export interface InspectLockNode {
+  id: string; user?: string; client?: string; db?: string; state?: string; trxSec: number; querySec: number
+  waitEvent?: string; sql?: string; system?: boolean
+}
+export type IncidentStatus = 'diagnosing' | 'pending' | 'closed'
+export interface IncidentStep {
+  step: 'created' | 'collect' | 'ai' | 'pending' | 'rerun' | 'closed'
+  at: string; tookMs?: number; ok: boolean; by?: string; note?: string; model?: string; inputTokens?: number; outputTokens?: number
+}
+export interface Incident {
+  id: number; no: string; traceId: string; connectionId: number; instanceName: string; engine: string; env: string
+  status: IncidentStatus; trigger: string; question?: string; level: '' | 'ok' | 'warning' | 'critical'; score?: number | null
+  symptoms: string; rootCause: string; confidence?: number | null; error?: string; runs: number
+  createdByName: string; closedByName?: string; closeKind?: '' | 'resolved' | 'ignored'; closeNote?: string; closedAt?: string
+  createdAt: string; updatedAt: string; inspectable?: boolean
+  snapshot?: InspectSnapshot & { lockEdges: InspectLockEdge[]; lockNodes: InspectLockNode[]; collectedAt?: string; replicas?: { name: string; lagSec?: number; ioRunning: boolean; sqlRunning: boolean }[] }
+  findings?: InspectionFinding[]
+  ai?: InspectAI
+  timeline?: IncidentStep[]
+}
+export interface IncidentList { items: Incident[]; total: number; counts: Partial<Record<IncidentStatus, number>> }
+export interface PlanNode { op: string; table?: string; index?: string; detail?: string; rows: number; cost?: number; warn?: string[]; children?: PlanNode[] }
+export interface ExplainResult { sql: string; db?: string; plan: PlanNode; warnings?: string[] }
+export interface IncidentChange { at: string; actor: string; kind: 'ddl' | 'release'; command: string; approvalNo?: string }
 export interface InspectAdvice { priority: 'high' | 'medium' | 'low'; title: string; detail: string; sql?: string }
 export interface InspectAI {
   ran: boolean; model?: string; summary?: string; rootCause?: string
+  category?: string; confidence?: number; keyObjects?: string[]; inputTokens?: number; outputTokens?: number; tookMs?: number
   findings?: InspectionFinding[]; recommendations?: InspectAdvice[]; error?: string; errorRef?: RuleRef
 }
 export interface DiagnoseResult {

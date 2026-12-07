@@ -131,7 +131,7 @@ func TestInspectRun_UnsupportedEngineIsRefused(t *testing.T) {
 		}
 	}
 	// 研发只读没有巡检菜单
-	dev := app.login("zhangwei@aegisdb.io", "aegisdb123")
+	dev := app.login("zhaolei@aegisdb.io", "aegisdb123") // 研发只读,没有巡检菜单
 	if r := app.do(http.MethodPost, "/api/v1/inspection-reports/diagnose", dev, map[string]any{"instanceId": id}); r.Code == 0 {
 		t.Error("没有巡检权限的人不能做诊断")
 	}

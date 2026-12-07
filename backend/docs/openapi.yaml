@@ -152,6 +152,38 @@ components:
           type: array
           description: 只在单份报告详情里有
           items: { $ref: '#/components/schemas/InspectionFinding' }
+    Incident:
+      type: object
+      description: 诊断单(.scratch/ai-incident)。列表里只有元数据;详情另带 snapshot / findings / ai / timeline。
+      properties:
+        id: { type: integer, format: int64 }
+        no: { type: string, example: INC-12 }
+        traceId: { type: string, description: 审计 trace,`GET /audit?trace=` 查整条链路 }
+        connectionId: { type: integer, format: int64 }
+        instanceName: { type: string }
+        engine: { type: string }
+        env: { type: string }
+        status: { type: string, enum: [diagnosing, pending, closed] }
+        trigger: { type: string, example: manual }
+        question: { type: string }
+        level: { type: string, enum: ['', ok, warning, critical] }
+        score: { type: integer, nullable: true }
+        symptoms: { type: string, description: 规则问题的分类,逗号分隔 }
+        rootCause: { type: string, description: 'AI 根因分类:LOCK_CONTENTION / LONG_TRANSACTION / SLOW_QUERY / CONNECTION_EXHAUSTION / REPLICATION_LAG / CACHE_PRESSURE / STORAGE_BLOAT / CONFIGURATION / NO_ISSUE / UNKNOWN' }
+        confidence: { type: integer, nullable: true, description: AI 置信度(百分数),只决定展示 }
+        error: { type: string }
+        runs: { type: integer }
+        createdByName: { type: string }
+        closeKind: { type: string, enum: ['', resolved, ignored] }
+        closeNote: { type: string }
+        closedByName: { type: string }
+        closedAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        inspectable: { type: boolean }
+        snapshot: { type: object, description: 运行快照(含 lockEdges / lockNodes;SQL 已抹字面量) }
+        findings: { type: array, items: { $ref: '#/components/schemas/InspectionFinding' } }
+        ai: { type: object, description: 'AI 结论:ran / model / category / confidence(0–1)/ keyObjects / summary / rootCause / findings / recommendations / error' }
+        timeline: { type: array, items: { type: object, properties: { step: { type: string }, at: { type: string, format: date-time }, tookMs: { type: integer }, ok: { type: boolean }, by: { type: string }, note: { type: string }, model: { type: string } } } }
     QueryGrant:
       type: object
       properties:
@@ -2589,6 +2621,12 @@ paths:
       tags: [audit]
       summary: '[audit] 审计日志分页'
       parameters:
+        - name: trace
+          in: query
+          description: |
+            按**处置链路**精确筛(迁移 0068):诊断单的 traceId。同一张诊断单的发起、只读采集、AI 推理、
+            EXPLAIN、重新采集、闭环都记在同一个 trace 下(审计行 `traceId`,进哈希载荷第七代)。
+          schema: { type: string, maxLength: 32 }
         - name: event
           in: query
           description: |
@@ -3006,6 +3044,150 @@ paths:
                             detail: { type: string }
                             sql: { type: string }
                       error: { type: string }
+  /incidents:
+    get:
+      tags: [incident]
+      summary: '[incident] 诊断单列表'
+      description: |
+        AI 诊断闭环一期(.scratch/ai-incident):权限与巡检报告相同(菜单 inspection + 平台管理员 / DBA 负责人 / DBA L2)。
+        列表不带快照与 AI 结论;`counts` 是各状态的总数。
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [diagnosing, pending, closed] } }
+        - { name: instanceId, in: query, schema: { type: integer, format: int64 } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Incident' } }
+                  total: { type: integer }
+                  counts: { type: object, additionalProperties: { type: integer } }
+    post:
+      tags: [incident]
+      summary: '[incident] 发起一次诊断'
+      description: |
+        建单即返回(status = diagnosing),后台只读采集实例运行快照(含锁等待图),开了 `ai.inspectAssist` 时再请 AI
+        给出根因分类、置信度、根因分析与建议;完成后进入 pending。采集失败也进 pending,`error` 说明原因。
+        只支持能力矩阵里有 `inspect` 的引擎,其余 42700。一期没有任何执行能力。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instanceId]
+              properties:
+                instanceId: { type: integer, format: int64 }
+                question: { type: string, maxLength: 1000, description: 现象描述,发给模型前抹字面量 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}:
+    get:
+      tags: [incident]
+      summary: '[incident] 诊断单详情:快照、问题、AI 结论、时间轴'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: OK(不存在返回 40400)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}/rediagnose:
+    post:
+      tags: [incident]
+      summary: '[incident] 重新采集诊断(只对待处置的单子;覆盖快照,时间轴追加)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: OK;诊断中或已闭环的返回 40001
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}/close:
+    post:
+      tags: [incident]
+      summary: '[incident] 闭环'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                kind: { type: string, enum: [resolved, ignored], default: resolved }
+                note: { type: string, maxLength: 1000, description: 处置说明,必填 }
+      responses:
+        '200':
+          description: OK;没写说明、诊断中或已闭环的返回 40001
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}/explain:
+    post:
+      tags: [incident]
+      summary: '[incident] 对快照里的一条 Top SQL 只取执行计划'
+      description: |
+        按语句摘要回库取样本语句(MySQL QUERY_SAMPLE_TEXT / PG 16+ pg_stat_statements + GENERIC_PLAN),只对 SELECT,
+        在只读事务里 EXPLAIN、不 ANALYZE。返回归一化的计划树,`warn` 标出 full-scan / full-index-scan /
+        row-amplification / implicit-conversion / filesort / temporary;样本语句与条件文本已抹字面量。记审计。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [digest]
+              properties:
+                digest: { type: string, description: 快照 topSql[].digest }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sql: { type: string }
+                  db: { type: string }
+                  plan: { type: object, description: '归一化计划节点:op / table / index / detail / rows / cost / warn[] / children[]' }
+                  warnings: { type: array, items: { type: string } }
+  /incidents/{id}/changes:
+    get:
+      tags: [incident]
+      summary: '[incident] 近期变更:单子发起前 2 小时起,该实例真执行过的 DDL 与发布单执行'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at: { type: string, format: date-time }
+                    actor: { type: string }
+                    kind: { type: string, enum: [ddl, release] }
+                    command: { type: string }
+                    approvalNo: { type: string }
   /inspection-reports:
     get:
       tags: [inspection]

@@ -229,6 +229,7 @@ func (s *Services) nextAuditID() string {
 //        第四代  ＋ action                    （迁移 0040,再记它对数据做了什么）
 //        第五代  ＋ ip                        （迁移 0041,这一下从哪台机器发出来的）
 //        第六代  ＋ source                    （迁移 0063,这一下从网关哪个入口进来的）
+//        第七代  ＋ trace                     （迁移 0068,这一下属于哪条处置链路）
 //
 //     老行的哈希**不重算**,它们仍然按写下那天的键集成立。
 //
@@ -244,8 +245,9 @@ const (
 	auditGen4       = 4 // ＋ action  (迁移 0040)
 	auditGen5       = 5 // ＋ ip      (迁移 0041)
 	auditGen6       = 6 // ＋ source  (迁移 0063)
+	auditGen7       = 7 // ＋ trace   (迁移 0068)
 	auditGenOldest  = auditGen1
-	auditGenCurrent = auditGen6
+	auditGenCurrent = auditGen7
 )
 
 // auditHashPayload 按**当前代**的键集算这一行的载荷。写入走这一个。
@@ -290,6 +292,10 @@ func auditPayloadGen(a *model.AuditLog, gen int) []byte {
 	// 的话,所以改了它就得破链。
 	if gen >= auditGen6 {
 		m["source"] = a.Source
+	}
+	// 链路同理:「这一下是在处置 INC-12 时做的」是拿来下结论的话。
+	if gen >= auditGen7 {
+		m["trace"] = a.TraceID
 	}
 	payload, _ := json.Marshal(m)
 	return payload
@@ -436,6 +442,8 @@ func (s *Services) appendAudit(actor *model.User, conn *model.Connection, comman
 			ClientIP: actor.ClientIP,
 			// 入口(迁移 0063)。由 recordAuditFrom 定:显式给的优先,否则取请求上盖的。
 			Source:   source,
+			// 处置链路(迁移 0068):诊断单在 User 副本上盖的,其余调用都是空
+			TraceID:  actor.AuditTrace,
 			PrevHash: prev,
 		}
 		if conn != nil {

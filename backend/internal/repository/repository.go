@@ -1628,6 +1628,8 @@ type AuditFilter struct {
 	// 代价可以忽略。
 	Keyword      string
 	Since, Until time.Time
+	// Trace 精确匹配处置链路(迁移 0068):诊断单页"查看审计链路"带过来。
+	Trace string
 }
 
 // auditQuery builds the shared WHERE clause for audit listing/counting.
@@ -1660,6 +1662,9 @@ func (r *Repo) auditQuery(f AuditFilter) *gorm.DB {
 	}
 	if f.Instance != "" {
 		q = q.Where("instance = ?", f.Instance)
+	}
+	if f.Trace != "" {
+		q = q.Where("trace_id = ?", f.Trace)
 	}
 	// 操作人姓名、邮箱、来源 IP,任意一个命中都算。前缀通配的 LIKE 用不上索引 —— 这一句
 	// 总是跟在时间与实例的收窄后面跑,扫的是已经小下来的结果集。

@@ -95,6 +95,7 @@ func TestRealInspect_MySQL(t *testing.T) {
 	if !trx {
 		t.Errorf("应看到长事务: %+v", s.Sessions)
 	}
+	assertLockGraph(t, s)
 	if !slices.Contains(s.NoPKTables, "insp_it.nopk") || slices.Contains(s.NoPKTables, "insp_it.t") {
 		t.Errorf("无主键表: %v", s.NoPKTables)
 	}
@@ -135,6 +136,7 @@ func TestRealInspect_Postgres(t *testing.T) {
 	if !idle {
 		t.Errorf("持锁的会话在事务中空闲: %+v", s.Sessions)
 	}
+	assertLockGraph(t, s)
 	if !slices.Contains(s.NoPKTables, "public.insp_it_nopk") || slices.Contains(s.NoPKTables, "public.insp_it_t") {
 		t.Errorf("无主键表: %v", s.NoPKTables)
 	}
@@ -149,5 +151,30 @@ func TestRealInspect_UnsupportedEngine(t *testing.T) {
 	_, err := RealInspect(context.Background(), &model.Connection{Engine: "Oracle", Host: "x", Username: "u", Password: "p"})
 	if !IsFeatureErr(err) {
 		t.Fatalf("Oracle 应按能力矩阵拒绝: %v", err)
+	}
+}
+
+// 锁等待图:一条"等待者 → 阻塞者"的边,两端的会话都有详情(账号、客户端),都不是系统线程。
+func assertLockGraph(t *testing.T, s *InspectSnapshot) {
+	t.Helper()
+	if len(s.LockEdges) == 0 {
+		t.Fatalf("应有锁等待边: %+v skipped=%+v", s.LockEdges, s.Skipped)
+	}
+	e := s.LockEdges[0]
+	if e.Waiter == e.Blocker || e.Object == "" || e.LockMode == "" {
+		t.Errorf("边: %+v", e)
+	}
+	nodes := map[string]InspectLockNode{}
+	for _, n := range s.LockNodes {
+		nodes[n.ID] = n
+	}
+	for _, id := range []string{e.Waiter, e.Blocker} {
+		n, ok := nodes[id]
+		if !ok || n.User != "it" || n.System {
+			t.Errorf("会话 %s 的详情: %+v (all %+v)", id, n, s.LockNodes)
+		}
+	}
+	if nodes[e.Blocker].TrxSec < 1 {
+		t.Errorf("阻塞者的事务时长: %+v", nodes[e.Blocker])
 	}
 }

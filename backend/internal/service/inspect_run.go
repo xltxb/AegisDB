@@ -23,6 +23,7 @@ import (
 	"html/template"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -314,8 +315,18 @@ func (s *Services) Diagnose(ctx context.Context, u *model.User, connID int64, qu
 
 // InspectAIView 是 AI 对一份快照的分析。
 type InspectAIView struct {
-	Ran             bool                      `json:"ran"`
-	Model           string                    `json:"model,omitempty"`
+	Ran   bool   `json:"ran"`
+	Model string `json:"model,omitempty"`
+	// Category 根因分类(AIRootCauses 之一)、Confidence 置信度 0–1、KeyObjects 根因涉及的关键对象。
+	// 置信度只决定展示(低于 0.7 降级为"纯参考"),不参与任何判定(.scratch/ai-incident)。
+	Category   string   `json:"category,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	KeyObjects []string `json:"keyObjects,omitempty"`
+	// 这次调用的用量与耗时:诊断单时间轴上"AI 推理"那一步显示。
+	InputTokens  int64 `json:"inputTokens,omitempty"`
+	OutputTokens int64 `json:"outputTokens,omitempty"`
+	TookMs       int64 `json:"tookMs,omitempty"`
+
 	Summary         string                    `json:"summary,omitempty"`
 	RootCause       string                    `json:"rootCause,omitempty"`
 	Findings        []model.InspectionFinding `json:"findings,omitempty"`
@@ -355,8 +366,13 @@ const (
 var aiInspectSchema = map[string]any{
 	"type":                 "object",
 	"additionalProperties": false,
-	"required":             []string{"summary", "rootCause", "findings", "recommendations"},
+	"required":             []string{"summary", "category", "confidence", "keyObjects", "rootCause", "findings", "recommendations"},
 	"properties": map[string]any{
+		"category": map[string]any{"type": "string", "enum": AIRootCauses,
+			"description": "最主要的根因分类;实例健康时填 NO_ISSUE,证据不足以归类时填 UNKNOWN"},
+		"confidence": map[string]any{"type": "number", "description": "对根因判断的把握,0 到 1;证据不足、只能推测时给低值"},
+		"keyObjects": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+			"description": "根因涉及的关键对象(表名、会话号、索引名),按快照里的原样写出,最多 8 个"},
 		"summary":   map[string]any{"type": "string", "description": "不超过 200 字的中文总体结论"},
 		"rootCause": map[string]any{"type": "string", "description": "针对使用者描述的现象或最主要问题的根因分析,中文,不超过 400 字;没有明显问题时填空串"},
 		"findings": map[string]any{
@@ -390,6 +406,10 @@ var aiInspectSchema = map[string]any{
 	},
 }
 
+// AIRootCauses 是诊断的根因分类。
+var AIRootCauses = []string{"LOCK_CONTENTION", "LONG_TRANSACTION", "SLOW_QUERY", "CONNECTION_EXHAUSTION",
+	"REPLICATION_LAG", "CACHE_PRESSURE", "STORAGE_BLOAT", "CONFIGURATION", "NO_ISSUE", "UNKNOWN"}
+
 const aiInspectSystem = `你是资深 DBA,在为一台数据库实例做健康巡检与故障诊断。
 
 你会拿到网关从系统视图采集的运行快照(JSON)和确定性规则已经给出的问题。快照里 SQL 的字面量已替换为 ?(出于隐私),
@@ -400,7 +420,10 @@ const aiInspectSystem = `你是资深 DBA,在为一台数据库实例做健康�
 2. 如果使用者描述了现象,围绕现象分析最可能的根因;否则分析当前最主要的问题(rootCause)。要结合多项指标推理,
    例如长事务导致锁等待与表膨胀、无索引语句导致缓存命中率下降。证据不足时明说,不要编造快照里没有的数据。
 3. 补充规则没有指出的问题(findings),不要重复规则已报的问题。最多 8 条;没有就返回空数组,不要凑数。
-4. 给出按优先级排序的处理建议(recommendations),最多 8 条。可以附上诊断或处理用的 SQL;会终止会话、改结构、
+4. 给出根因分类(category)、置信度(confidence,0–1,证据不足时如实给低值)与关键对象(keyObjects)。
+   快照里的 lockEdges 是"等待者 → 阻塞者"的锁等待边,lockNodes 是这些会话的详情:沿边找到不再等待任何人的
+   根阻塞源,结合它的事务时长、状态(如 idle in transaction)判断。
+5. 给出按优先级排序的处理建议(recommendations),最多 8 条。可以附上诊断或处理用的 SQL;会终止会话、改结构、
    改参数的操作要写明风险与建议的执行时机。
 
 全部用中文。`
@@ -430,11 +453,12 @@ func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *
 	for _, f := range rules {
 		fmt.Fprintf(&b, "- [%s] %s %s:%s\n", f.Severity, f.Title, f.Object, clipRunes(f.Detail, 300))
 	}
-	js, _ := json.Marshal(snap)
+	js, _ := json.Marshal(forModel(snap))
 	b.WriteString("\n运行快照:\n")
 	b.Write(js)
 	cctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
+	started := time.Now()
 	out, err := p.Complete(cctx, ai.Request{System: aiInspectSystem, User: clipRunes(b.String(), aiInspectMaxRunes),
 		Schema: aiInspectSchema, MaxTokens: 16000, Effort: "high"})
 	if err != nil {
@@ -443,6 +467,9 @@ func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *
 	}
 	var ans struct {
 		Summary         string                    `json:"summary"`
+		Category        string                    `json:"category"`
+		Confidence      *float64                  `json:"confidence"`
+		KeyObjects      []string                  `json:"keyObjects"`
 		RootCause       string                    `json:"rootCause"`
 		Findings        []model.InspectionFinding `json:"findings"`
 		Recommendations []InspectAdvice           `json:"recommendations"`
@@ -454,6 +481,20 @@ func (s *Services) aiInspect(ctx context.Context, conn *model.Connection, snap *
 		RootCause: clipRunes(strings.TrimSpace(ans.RootCause), 1200)}
 	if v.Model == "" {
 		v.Model = p.Model()
+	}
+	v.InputTokens, v.OutputTokens, v.TookMs = out.InputTokens, out.OutputTokens, time.Since(started).Milliseconds()
+	v.Category = "UNKNOWN"
+	if slices.Contains(AIRootCauses, ans.Category) {
+		v.Category = ans.Category
+	}
+	if ans.Confidence != nil {
+		c := min(max(*ans.Confidence, 0), 1) // 兼容接口不保证遵守 schema
+		v.Confidence = &c
+	}
+	for _, o := range ans.KeyObjects {
+		if o = clipRunes(strings.TrimSpace(o), 100); o != "" && len(v.KeyObjects) < 8 {
+			v.KeyObjects = append(v.KeyObjects, o)
+		}
 	}
 	for _, f := range ans.Findings {
 		if len(v.Findings) >= aiInspectMaxFindings {
