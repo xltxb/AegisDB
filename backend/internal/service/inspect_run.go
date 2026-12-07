@@ -432,7 +432,8 @@ const aiInspectSystem = `你是资深 DBA,在为一台数据库实例做健康�
 3. 补充规则没有指出的问题(findings),不要重复规则已报的问题(快照里的 health 是采集器按引擎给出的健康结论,规则已列入)。最多 8 条;没有就返回空数组,不要凑数。
 4. 给出根因分类(category)、置信度(confidence,0–1,证据不足时如实给低值)与关键对象(keyObjects)。
    快照里的 lockEdges 是"等待者 → 阻塞者"的锁等待边,lockNodes 是这些会话的详情:沿边找到不再等待任何人的
-   根阻塞源,结合它的事务时长、状态(如 idle in transaction)判断。
+   根阻塞源,结合它的事务时长、状态(如 idle in transaction)判断。快照的 killScope 为 runaway 时(MongoDB、Redis
+   没有锁图),lockNodes 是运行过久的业务操作 / 阻塞很久或占用大量输出缓冲的连接,kill_session 的目标只能从中选。
 5. 每条建议标出类别(action)与目标会话(target,只对 kill_session):网关据此决定风险级别与能否一键止血,
    终止会话的语句由网关自己生成,你给的 SQL 只作参考展示。
 6. 给出按优先级排序的处理建议(recommendations),最多 8 条。可以附上诊断或处理用的 SQL;会终止会话、改结构、

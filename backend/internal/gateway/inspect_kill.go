@@ -32,6 +32,8 @@ type SessionPrint struct {
 	Blocked int    `json:"blocked"` // 此刻直接在等它的会话数
 	// TakenAt 取指纹的时刻:TakenAt - TrxSec 就是事务开始时间,与快照的那个比
 	TakenAt time.Time `json:"takenAt"`
+	// Runaway:按"失控操作"核对(没有锁图的引擎,见 KillScopeRunaway):不要求它此刻还挡着人
+	Runaway bool `json:"runaway,omitempty"`
 }
 
 // ErrBadSessionID:会话号不是正整数。
@@ -80,6 +82,20 @@ func sessionID(id string) (uint64, error) {
 
 // KillStatement 是终止会话的语句。只由会话号拼出。
 func KillStatement(engine, id string) (string, error) {
+	switch inspectDialect(engine) {
+	case dialectMongo:
+		n, err := sessionID(id)
+		if err != nil {
+			return "", err
+		}
+		return "db.killOp(" + strconv.FormatUint(n, 10) + ")", nil
+	case dialectRedis:
+		n, err := sessionID(id)
+		if err != nil {
+			return "", err
+		}
+		return "CLIENT KILL ID " + strconv.FormatUint(n, 10), nil
+	}
 	if inspectDialect(engine) == dialectOracle {
 		m := oracleSessionRe.FindStringSubmatch(strings.TrimSpace(id))
 		if m == nil {
@@ -113,6 +129,12 @@ func RealSessionPrint(ctx context.Context, conn *model.Connection, id string) (*
 	}
 	if !RealExecSupported(conn) {
 		return nil, apimsg.Errorf("实例未配置真实执行凭据,无法巡检")
+	}
+	switch inspectDialect(conn.Engine) {
+	case dialectMongo:
+		return mongoSessionPrint(ctx, conn, id)
+	case dialectRedis:
+		return redisSessionPrint(ctx, conn, id)
 	}
 	return retryBrokenConn(conn, func() (*SessionPrint, error) {
 		db, release, err := openConn(conn)
@@ -180,6 +202,12 @@ func RealKillSession(ctx context.Context, conn *model.Connection, id string) err
 	}
 	if !RealExecSupported(conn) {
 		return apimsg.Errorf("实例未配置真实执行凭据,无法巡检")
+	}
+	switch inspectDialect(conn.Engine) {
+	case dialectMongo:
+		return mongoKill(ctx, conn, id)
+	case dialectRedis:
+		return redisKill(ctx, conn, id)
 	}
 	db, release, err := openConn(conn)
 	if err != nil {

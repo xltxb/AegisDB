@@ -89,7 +89,7 @@ type IncidentPlan struct {
 	SQL string `json:"sql,omitempty"`
 }
 
-var killStmtRe = regexp.MustCompile(`^(KILL [0-9]+|SELECT pg_terminate_backend\([0-9]+\)|ALTER SYSTEM KILL SESSION '[0-9]+,[0-9]+' IMMEDIATE)$`)
+var killStmtRe = regexp.MustCompile(`^(KILL [0-9]+|SELECT pg_terminate_backend\([0-9]+\)|ALTER SYSTEM KILL SESSION '[0-9]+,[0-9]+' IMMEDIATE|db\.killOp\([0-9]+\)|CLIENT KILL ID [0-9]+)$`)
 
 func levelRank(l string) int {
 	return map[string]int{model.InspectionOK: 0, model.InspectionWarning: 1, model.InspectionCritical: 2}[l]
@@ -127,11 +127,23 @@ func lockRoots(snap *gateway.InspectSnapshot) map[string]int {
 // buildIncidentPlan 按快照与 AI 结论确定性地给出级别与方案。AI 的首要建议(按优先级的第一条非 none)
 // 决定级别;AI 没参与时按锁图:有根阻塞源就是 L2,否则看规则级别。
 func buildIncidentPlan(conn *model.Connection, snap *gateway.InspectSnapshot, aiv *InspectAIView, ttl time.Duration) *IncidentPlan {
+	runaway := snap.KillScope == gateway.KillScopeRunaway
 	roots := lockRoots(snap)
 	topRoot := ""
 	for id, n := range roots {
 		if topRoot == "" || n > roots[topRoot] || (n == roots[topRoot] && id < topRoot) {
 			topRoot = id
+		}
+	}
+	if runaway {
+		// 没有锁图的引擎(MongoDB、Redis):候选是快照里运行最久的业务操作 / 失控连接
+		for _, n := range snap.LockNodes {
+			if !n.System {
+				roots[n.ID] = 0
+				if topRoot == "" || n.QuerySec > nodeSec(snap, topRoot) {
+					topRoot = n.ID
+				}
+			}
 		}
 	}
 	var primary *InspectAdvice
@@ -166,6 +178,10 @@ func buildIncidentPlan(conn *model.Connection, snap *gateway.InspectSnapshot, ai
 	case aiv != nil && aiv.Ran:
 		p.Level, p.Kind = RiskL1, "none"
 		return p
+	case runaway:
+		// 规则不替人判断"运行久的操作该不该杀":AI 没参与时只给观察
+		p.Level, p.Kind = RiskL1, "none"
+		return p
 	case topRoot != "":
 		p.Target, p.Title = topRoot, "终止根阻塞会话"
 		p.Detail = "AI 未参与;按锁图,会话 " + topRoot + " 是挡人最多的根阻塞源"
@@ -184,14 +200,21 @@ func buildIncidentPlan(conn *model.Connection, snap *gateway.InspectSnapshot, ai
 	}
 	stmt, err := gateway.KillStatement(conn.Engine, p.Target)
 	_, isRoot := roots[p.Target]
+	firstKey := "consistent"
+	if runaway {
+		firstKey = "runaway"
+	}
 	p.Guards = []IncidentGuard{
-		{Key: "consistent", OK: isRoot && node != nil},
+		{Key: firstKey, OK: isRoot && node != nil},
 		{Key: "whitelist", OK: err == nil && killStmtRe.MatchString(stmt)},
 		{Key: "nonsystem", OK: node != nil && !node.System},
 		{Key: "fingerprint", OK: false, Note: "pending"},
 	}
 	if !isRoot || node == nil {
 		p.Guards[0].Note = "会话 " + p.Target + " 不是快照锁图上的根阻塞源"
+		if runaway {
+			p.Guards[0].Note = "会话 " + p.Target + " 不是快照里仍在运行的业务操作"
+		}
 	}
 	if node != nil && node.System {
 		p.Guards[2].Note = "目标是系统 / 复制线程"
@@ -222,6 +245,8 @@ func checkPrint(want *SessionPrintSnap, got *gateway.SessionPrint) IncidentGuard
 		g.Note = "事务已结束或换了一个"
 	case !want.TrxStarted.IsZero() && absDur(got.TakenAt.Add(-time.Duration(got.TrxSec)*time.Second).Sub(want.TrxStarted)) > 3*time.Second:
 		g.Note = "事务开始时间不一致(会话号被复用,或事务已换)"
+	case got.Runaway:
+		g.OK, g.Note = true, "仍在运行"
 	case got.Blocked == 0:
 		g.Note = "它已经不挡人了"
 	default:
@@ -401,6 +426,12 @@ func (s *Services) recheckIncident(id int64) {
 		}
 		pass = still == 0 && levelRank(level) <= levelRank(p.BeforeLevel)
 		note = fmt.Sprintf("会话 %s 阻塞 %d 个;锁等待边 %d;结论 %s(处置前 %s)", p.Target, still, len(snap.LockEdges), level, p.BeforeLevel)
+		if snap.KillScope == gateway.KillScopeRunaway {
+			// 没有锁图的引擎:被终止的操作 / 连接不在了,且结论不变差
+			gone := nodeSec(snap, p.Target) < 0
+			pass = gone && levelRank(level) <= levelRank(p.BeforeLevel)
+			note = fmt.Sprintf("操作 %s %s;结论 %s(处置前 %s)", p.Target, map[bool]string{true: "已不在", false: "仍在运行"}[gone], level, p.BeforeLevel)
+		}
 		sj, _ := json.Marshal(snap)
 		fj, _ := json.Marshal(findings)
 		in.Snapshot, in.Findings, in.Level, in.Score, in.Symptoms = string(sj), string(fj), level, &score, incidentSymptoms(findings)
@@ -469,4 +500,14 @@ func (s *Services) LinkIncidentRelease(u *model.User, id, releaseID int64) error
 	_ = s.saveIncident(in)
 	s.incidentAudit(u, in, nil, fmt.Sprintf("transfer 关联发布单 #%d", releaseID))
 	return nil
+}
+
+// nodeSec:快照里某个会话当前语句 / 操作已运行的秒数。
+func nodeSec(snap *gateway.InspectSnapshot, id string) int64 {
+	for _, n := range snap.LockNodes {
+		if n.ID == id {
+			return n.QuerySec
+		}
+	}
+	return -1
 }
