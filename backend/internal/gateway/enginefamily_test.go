@@ -27,7 +27,7 @@ func TestEngineFamily(t *testing.T) {
 		"MongoDB": familyMongo, "mongo": familyMongo,
 		// No driver and no dialect: these must resolve to nothing rather than be
 		// quietly attached to a protocol they cannot speak.
-		"Redis 7": "redis", "Elasticsearch 8": "elasticsearch", "Snowflake": "snowflake", "BigQuery": "bigquery", "DynamoDB": "", "": "",
+		"Redis 7": "redis", "Elasticsearch 8": "elasticsearch", "Snowflake": "snowflake", "BigQuery": "bigquery", "DynamoDB": "dynamodb", "": "",
 		"ClickHouse": familyClickHouse, "clickhouse 24.8": familyClickHouse,
 	}
 	for engine, want := range cases {

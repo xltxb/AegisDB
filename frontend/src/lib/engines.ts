@@ -19,12 +19,12 @@
 // risk engine reads SQL, and an unrecognised verb must never resolve to READ
 // (`db.orders.drop()` judged a harmless read). MongoDB has one (backend
 // gateway/mongo_*.go, ADR 0042), and so do Redis (gateway/redis_*.go, ADR 0043) and
-// Elasticsearch (gateway/es_*.go, ADR 0044).
+// Elasticsearch (gateway/es_*.go, ADR 0044) and DynamoDB (gateway/dynamo_*.go, ADR 0045).
 
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | 'elasticsearch' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | 'elasticsearch' | 'dynamodb' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -68,7 +68,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis', 'elasticsearch'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis', 'elasticsearch', 'dynamodb'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE

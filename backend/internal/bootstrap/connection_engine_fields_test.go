@@ -2,9 +2,8 @@ package bootstrap
 
 // 连接的引擎专属参数与长凭据(#220,ADR 0026)。
 //
-// DynamoDB 还没有驱动,不在下拉里;这里用
-// engines.MarkDrivableForTest 临时放行,钉住它们的连接形状:能建、能改,secret 加密存、
-// 永不回传、不进审计,改了决定凭据去向的参数就得重新输入凭据。
+// 钉住各引擎的连接形状:能建、能改,secret 加密存、永不回传、不进审计,改了决定凭据去向的参数
+// 就得重新输入凭据。MarkDrivableForTest 是这些引擎还没有驱动时留下的,现在它们都能驱动了,留着无害。
 
 import (
 	"encoding/json"
@@ -198,6 +197,9 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 				if sh.locates == "host" {
 					return map[string]any{"host": "evil.example.com"}
 				}
+				if sh.locates == "region" { // region 有固定的写法(DynamoDB 校验它)
+					return map[string]any{"opt": map[string]string{"region": "eu-west-9"}}
+				}
 				return map[string]any{"opt": map[string]string{sh.locates: "attacker-" + sh.locates}}
 			}
 			r = edit(moveTo())
@@ -259,6 +261,10 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"BigQuery 扫描上限不是正整数", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "acme-analytics", "maxBilledGiB": "1.5"}, "secret": bqKey}},
 		{"BigQuery project 写法不对", map[string]any{"engine": "BigQuery", "options": map[string]string{"project": "Bad/Project"}, "secret": bqKey}},
 		{"BigQuery 没有用户名", map[string]any{"engine": "BigQuery", "username": "u", "options": map[string]string{"project": "acme-analytics"}, "secret": bqKey}},
+		{"DynamoDB region 写法不对", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "US EAST", "accessKeyId": "a"}, "secret": "s"}},
+		{"DynamoDB endpoint 带路径", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "us-east-1", "accessKeyId": "a", "endpoint": "http://h:8000/x"}, "secret": "s"}},
+		{"DynamoDB endpoint 带账号", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "us-east-1", "accessKeyId": "a", "endpoint": "http://u:p@h:8000"}, "secret": "s"}},
+		{"DynamoDB endpoint 不是 http", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "us-east-1", "accessKeyId": "a", "endpoint": "file:///etc/passwd"}, "secret": "s"}},
 		{"DynamoDB 不认识的参数", map[string]any{"engine": "DynamoDB", "options": map[string]string{"region": "r", "accessKeyId": "a", "bogus": "x"}, "secret": "s"}},
 		{"Snowflake 缺用户名", map[string]any{"engine": "Snowflake", "options": map[string]string{"account": "a"}}},
 		{"参数里有控制字符", map[string]any{"engine": "Snowflake", "username": "u", "options": map[string]string{"account": "a\nb"}}},

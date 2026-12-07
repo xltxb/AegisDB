@@ -47,7 +47,7 @@ func TestResolve(t *testing.T) {
 		{"Cloud Spanner", Spanner, FamilySpanner, ReviewGeneric},
 		{"Google Cloud Spanner (GoogleSQL)", Spanner, FamilySpanner, ReviewGeneric},
 		{"Google BigQuery", BigQuery, FamilyBigQuery, ReviewGeneric},
-		{"Amazon DynamoDB", DynamoDB, FamilyNone, ReviewGeneric},
+		{"Amazon DynamoDB", DynamoDB, FamilyDynamoDB, ReviewGeneric},
 		{"Databricks SQL", Databricks, FamilyDatabricks, ReviewGeneric},
 		{"OceanBase", OceanBase, FamilyMySQL, ReviewMySQL},
 		{"OceanBase 4.2 (MySQL 模式)", OceanBase, FamilyMySQL, ReviewMySQL},
@@ -334,16 +334,24 @@ func checkFields(t *testing.T, e Engine) {
 }
 
 func TestMarkDrivableForTest(t *testing.T) {
-	if Resolve("DynamoDB").Drivable() {
-		t.Fatal("BigQuery drivable before marking")
+	// 找一个目录里有、还不能驱动的引擎(DynamoDB 接入之后,#269,目录里可能一个都不剩)
+	id := ""
+	for _, e := range catalogue {
+		if e.ID != "" && e.Label != "" && !e.Drivable() {
+			id = e.ID
+			break
+		}
+	}
+	if id == "" {
+		t.Skip("目录里的引擎都能驱动了,没有可以临时放行的")
 	}
 	t.Run("marked", func(t *testing.T) {
-		MarkDrivableForTest(t, DynamoDB)
-		if e := Resolve("DynamoDB"); !e.Drivable() || !e.Offered() {
+		MarkDrivableForTest(t, id)
+		if e, _ := ByID(id); !e.Drivable() || !e.Offered() {
 			t.Fatal("not drivable while marked")
 		}
 	})
-	if Resolve("DynamoDB").Drivable() {
+	if e, _ := ByID(id); e.Drivable() {
 		t.Fatal("still drivable after the test ended")
 	}
 }

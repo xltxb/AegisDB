@@ -801,6 +801,8 @@
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     mongoHighRisk: 'MongoDB high-risk operation {op} (server-side JavaScript, dropping a whole database, an unrecognised or administrative database command) · needs approval',
+    dynamoHighRisk: 'DynamoDB high-risk operation {op} (deleting a table, restoring, importing or exporting a whole table, changing backups and global tables, streaming data out to Kinesis, changing resource policies, an unrecognised command) · needs approval',
+    dynamoFullScan: 'Strict mode · DynamoDB full table scan (no filter on the partition key; billed by data read)',
     esHighRisk: 'Elasticsearch high-risk operation {op} (running a script on the server, deleting several indices, changing cluster / node / snapshot / license / security configuration, pulling data from a remote cluster, cancelling other tasks, an unrecognised endpoint) · needs approval',
     redisHighRisk: 'Redis high-risk operation {op} (flushing a database, walking every key, running a script on the server, changing server configuration / persistence / replication / cluster, loading modules, debugging, changing ACLs, an unrecognised command) · needs approval',
     databricksHighRisk: 'Databricks high-risk operation {op} (reaches outside the query: calling a model or service outside the database, reading or writing storage outside it, managing credentials and external connections, sharing data with other accounts, writing functions in other languages) · needs approval',
@@ -1674,6 +1676,8 @@
     m5ce50944: '{0} contains an invalid IP: {1}',
     // %s 里有写错的网段:%s
     m8256a1a6: '{0} contains an invalid CIDR range: {1}',
+    // %s 里没有语句
+    m67f6e348: '{0} contains no statements',
     // %s 驳回了你的命令：%s
     m082ca5d0: '{0} rejected your command: {1}',
     // %s 驳回了你的命令：%s\n原因：%s
@@ -1748,6 +1752,8 @@
     m5a67c2af: 'The API credential is disabled',
     // API 凭据无效
     m8c418900: 'Invalid API credential',
+    // API 的参数要是一个 JSON 对象
+    m29f02c14: 'API parameters must be a JSON object',
     // AUTH 不在网关执行:账号在连接上配置
     ma8c9c863: 'AUTH is not run through the gateway: the account is configured on the connection',
     // BigQuery 一次只能执行一条语句(或一整段脚本)
@@ -1778,6 +1784,14 @@
     m88662d78: 'Databricks metadata is collected per catalog: fill in a catalog in the database field',
     // Databricks 连接参数不完整
     m576c5969: 'Databricks connection parameters are incomplete',
+    // DynamoDB 的 endpoint 要写成 http(s)://主机[:端口]:%s
+    m93e28422: 'The DynamoDB endpoint must be written as http(s)://host[:port]: {0}',
+    // DynamoDB 的 region 写法不对:%s
+    m935f4c29: 'Invalid DynamoDB region: {0}',
+    // DynamoDB 的命令写 PartiQL(SELECT / INSERT / UPDATE / DELETE),或「API 名 + JSON 参数」,例如 DescribeTable {"TableName": "orders"}
+    m7b37e146: 'A DynamoDB command is PartiQL (SELECT / INSERT / UPDATE / DELETE), or "API name + JSON parameters", e.g. DescribeTable {\'{\'}"TableName": "orders"{\'}\'}',
+    // DynamoDB 要填 region
+    m76690be2: 'DynamoDB needs a region',
     // EXPLAIN 后面要跟一条语句
     md0345132: 'EXPLAIN must be followed by a statement',
     // Elasticsearch 命令的写法是「方法 路径 [JSON 请求体]」,例如 GET /orders/_search
@@ -2056,6 +2070,8 @@
     m1370c2d9: 'A DWS cluster allows only one custom database; make sure this is not a second one',
     // 一张窗口最多勾选 %d 个库
     me05565dc: 'A window can include at most {0} databases',
+    // 一次只能执行一条语句
+    m64dc7536: 'Only one statement can run at a time',
     // 一次性窗口的结束时间须晚于当前时间,且时长不超过 31 天
     mc2294d7c: 'A one-off window must end in the future and last no more than 31 days',
     // 一次最多下载 %d 个程序包,当前选了 %d 个
@@ -2986,6 +3002,8 @@
     m26d8c665: 'No database selected, so the data volume of table {0} cannot be determined',
     // 没有配置服务账号密钥
     m164ac832: 'No service account key is configured',
+    // 注释没有合上
+    m10187a0a: 'Unterminated comment',
     // 流程「%s」已存在
     ma7dc258b: 'Flow "{0}" already exists',
     // 流程名称不能为空
@@ -3144,6 +3162,8 @@
     m01df1bcc: 'Missing type / name parameter',
     // 缺少必填项:%s
     mf9bdbe4a: 'Missing required field: {0}',
+    // 网关不执行 DynamoDB API %s(不在支持的清单里)
+    mc9e7c77e: 'The gateway does not run DynamoDB API {0} (it is not on the supported list)',
     // 网关不执行 PUT / GET / REMOVE:它们会在网关主机上读写文件
     m8b9f2d36: 'The gateway does not run PUT / GET / REMOVE: they read and write files on the gateway host',
     // 网关不执行 PUT / GET:它们读写的是网关主机上的文件
@@ -3232,6 +3252,8 @@
     m71d187ae: 'The row image has {0} columns but the table has {1}: the table structure changed during the migration',
     // 行镜像里有无法原样重放的值(%T)
     m29d1aa94: 'The row image contains a value that cannot be replayed as is ({0})',
+    // 表 %s 上没有索引 %s
+    mc34aef0a: 'Table {0} has no index {1}',
     // 表 %s 未定义主键
     m442a8637: 'Table {0} has no primary key',
     // 表 %s 未指定 DISTRIBUTE BY,DWS 将按默认策略分布,易造成数据倾斜
