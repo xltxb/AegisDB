@@ -241,6 +241,9 @@ type harness struct {
 	admin  *sql.DB
 
 	createMu sync.Mutex // concurrent CREATE DATABASE from one template collide
+	// fileCopy:PG 15+ 的 CREATE DATABASE 默认按 WAL 逐页复制(WAL_LOG),对这里十来 MB 的模板库比整目录拷贝
+	// (FILE_COPY,15 之前唯一的做法)慢一倍多。黑盒测试每个用例克隆一次,累计好几分钟(#272)。
+	fileCopy bool
 	tplMu    sync.Mutex
 	tpls     map[string]*tplEntry
 	seq      atomic.Int64
@@ -311,7 +314,7 @@ func (h *harness) start() error {
 			admin.Close()
 			return fmt.Errorf("testpg: %s points at PostgreSQL %d, need >= %d", envStorePG, num/10000, minMajor)
 		}
-		h.conn, h.admin = c, admin
+		h.conn, h.admin, h.fileCopy = c, admin, num >= 150000
 		return nil
 	}
 
@@ -330,6 +333,10 @@ func (h *harness) start() error {
 		return err
 	}
 	h.inst, h.conn, h.admin = inst, inst.conn, admin
+	var num int
+	if admin.QueryRow("SHOW server_version_num").Scan(&num) == nil {
+		h.fileCopy = num >= 150000
+	}
 	return nil
 }
 
@@ -427,6 +434,9 @@ func (h *harness) create(admin *sql.DB, name, template string) error {
 	stmt := "CREATE DATABASE " + quoteIdent(name)
 	if template != "" {
 		stmt += " TEMPLATE " + quoteIdent(template)
+		if h.fileCopy {
+			stmt += " STRATEGY FILE_COPY"
+		}
 	}
 	h.createMu.Lock()
 	defer h.createMu.Unlock()
