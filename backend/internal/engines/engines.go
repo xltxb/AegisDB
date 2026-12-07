@@ -55,6 +55,8 @@ const (
 	FamilyDynamoDB Family = "dynamodb"
 	// Cassandra 的原生协议(cassandra-gocql-driver v2,Runner,ADR 0046)。CQL 由网关解析与判定。
 	FamilyCassandra Family = "cassandra"
+	// Azure Cosmos DB 的 NoSQL API(azcosmos,Runner,ADR 0047)。查询与「操作名 + JSON」由网关解析与判定。
+	FamilyCosmos Family = "cosmosdb"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -110,6 +112,8 @@ const (
 	Elasticsearch = "elasticsearch"
 	// Cassandra(gocql,经 Runner):库字段是默认 keyspace;一致性级别在连接上配;只读执行只放行读语句(ADR 0046)。
 	Cassandra = "cassandra"
+	// Azure Cosmos DB(NoSQL API,azcosmos,经 Runner):库字段是数据库;凭据是账号密钥(ADR 0047)。
+	CosmosDB = "cosmosdb"
 	// Snowflake(gosnowflake,按 account 连接):没有会话级只读,只读靠账号下没有能带出库外副作用的
 	// 函数(ADR 0036)。
 	Snowflake = "snowflake"
@@ -256,7 +260,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis, FamilyElasticsearch, FamilyDynamoDB, FamilyCassandra:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis, FamilyElasticsearch, FamilyDynamoDB, FamilyCassandra, FamilyCosmos:
 		return true
 	}
 	return false
@@ -365,6 +369,15 @@ var catalogue = []Engine{
 		{Key: "localDC", Store: StoreOption, Kind: KindText},
 		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
 	}},
+	// Cosmos DB(ADR 0047):地址是账号的端点主机(xxx.documents.azure.com),端口默认 443;库字段是数据库(必填);
+	// 凭据是账号密钥;tls 默认 true,只有连本机模拟器的 HTTP 端口时填 false
+	{ID: CosmosDB, Label: "Azure Cosmos DB", Family: FamilyCosmos, Features: cosmosFeatures, Review: ReviewGeneric, DefaultPort: 443, Credential: "accountKey", Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText, Required: true},
+		{Key: "accountKey", Store: StoreSecret, Kind: KindPassword, Required: true},
+		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
+	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlInspect},
 	// DynamoDB(ADR 0045):region 必填;endpoint 只在连 DynamoDB Local 或私有端点时填;凭据是访问密钥
@@ -459,6 +472,8 @@ func Resolve(label string) Engine {
 		return pick(DynamoDB)
 	case has("redis", "valkey"):
 		return pick(Redis)
+	case has("cosmos"):
+		return pick(CosmosDB)
 	case has("cassandra", "scylla"):
 		return pick(Cassandra)
 	case has("elasticsearch", "elastic search", "opensearch"):

@@ -51,6 +51,9 @@ func plausibleIdent(s string) bool {
 // TableColumns 返回一张表的列名(建表顺序、原始大小写)。name 可以带限定名:MySQL 系是库,
 // PostgreSQL 系是 schema,Oracle 是 owner。没有这张表返回空切片。
 func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
+	if engineFamily(conn.Engine) == familyCosmos {
+		return cosmosColumns(conn, name) // id、分区键与抽样的属性(cosmos_runner.go)
+	}
 	if engineFamily(conn.Engine) == familyCassandra {
 		return cassandraColumns(conn, name) // system_schema.columns(cql_browse.go)
 	}

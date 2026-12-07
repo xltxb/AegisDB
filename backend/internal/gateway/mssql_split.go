@@ -570,6 +570,10 @@ func SplitExec(engine, sql string) (stmts, execs []string) {
 		u := esDialect{}.Split(sql)
 		return u, u
 	}
+	if engineFamily(engine) == familyCosmos { // 一条命令一个单元;判定与下发同一份(cosmos_judge.go)
+		u := cosmosDialect{}.Split(sql)
+		return u, u
+	}
 	if engineFamily(engine) == familyCassandra { // 一条语句一个单元,BATCH 整段;判定与下发同一份(cql_judge.go)
 		u := cqlDialect{}.Split(sql)
 		return u, u

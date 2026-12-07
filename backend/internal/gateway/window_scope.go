@@ -87,7 +87,7 @@ func StaysInDatabase(engine, db string, stmts []string) bool {
 			}
 		}
 		return true
-	case familyMongo, familyRedis, familyES, familyDynamo, familyCassandra:
+	case familyMongo, familyRedis, familyES, familyDynamo, familyCassandra, familyCosmos:
 		return true // 不是 SQL;窗口对它只按库匹配
 	}
 	for _, st := range stmts {

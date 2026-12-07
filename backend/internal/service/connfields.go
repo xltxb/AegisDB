@@ -112,6 +112,11 @@ func checkConnColumns(e engines.Engine, label, username, password, database stri
 			return invalidf("缺少必填项:%s", c.key)
 		}
 	}
+	if e.ID == engines.CosmosDB {
+		if err := gateway.CheckCosmosDatabase(strings.TrimSpace(database)); err != nil {
+			return asInputError(err)
+		}
+	}
 	if e.ID == engines.Cassandra {
 		if err := gateway.CheckCassandraDatabase(strings.TrimSpace(database)); err != nil {
 			return asInputError(err)
@@ -165,6 +170,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 	if e.ID == engines.Databricks {
 		// HTTP 路径的写法(gateway.CheckDatabricksOptions)
 		if err := gateway.CheckDatabricksOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
+	if e.ID == engines.CosmosDB {
+		// tls 的写法(gateway.CheckCosmosOptions)
+		if err := gateway.CheckCosmosOptions(out); err != nil {
 			return nil, asInputError(err)
 		}
 	}
