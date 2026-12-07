@@ -154,9 +154,9 @@ func TestRealInspect_Postgres(t *testing.T) {
 
 // 不支持的引擎在采集之前就被拒。
 func TestRealInspect_UnsupportedEngine(t *testing.T) {
-	_, err := RealInspect(context.Background(), &model.Connection{Engine: "Oracle", Host: "x", Username: "u", Password: "p"})
+	_, err := RealInspect(context.Background(), &model.Connection{Engine: "ClickHouse", Host: "x", Username: "u", Password: "p"})
 	if !IsFeatureErr(err) {
-		t.Fatalf("Oracle 应按能力矩阵拒绝: %v", err)
+		t.Fatalf("ClickHouse 应按能力矩阵拒绝: %v", err)
 	}
 }
 

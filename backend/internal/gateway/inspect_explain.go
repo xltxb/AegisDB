@@ -105,6 +105,8 @@ func RealExplainDigest(ctx context.Context, conn *model.Connection, digest strin
 		return explainOceanBase(ctx, c, digest)
 	case dialectMSSQL:
 		return explainMSSQL(ctx, c, digest)
+	case dialectOracle:
+		return explainOracle(ctx, c, digest)
 	}
 	return nil, FeatureErr(conn.Engine, engines.FeatInspect)
 }

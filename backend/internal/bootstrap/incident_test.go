@@ -250,9 +250,9 @@ func TestIncident_CollectFailureStillLandsPending(t *testing.T) {
 	}
 
 	// 不支持的引擎在建单前就拒绝
-	id := app.addConn(admin, "inc-ora", "Oracle", "dev", "10.0.0.1", "ORCL", "u", "p")
+	id := app.addConn(admin, "inc-ch", "ClickHouse", "dev", "10.0.0.1", "default", "u", "p")
 	if r := app.do(http.MethodPost, "/api/v1/incidents", admin, map[string]any{"instanceId": id}); r.Code != 42700 {
-		t.Errorf("Oracle 应 42700: %d", r.Code)
+		t.Errorf("ClickHouse 应 42700: %d", r.Code)
 	}
 	// 没有巡检权限的看不到
 	dev := app.login("zhaolei@aegisdb.io", "aegisdb123") // 研发只读,没有巡检菜单

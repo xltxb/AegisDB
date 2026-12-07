@@ -221,3 +221,86 @@ func TestRealExplain_MSSQL(t *testing.T) {
 	}
 	t.Logf("plan root %s / %+v", res.Plan.Op, res.Plan.Children)
 }
+
+// AEGISDB_TEST_ORACLE_INSPECT=host:port/user/password(库名固定 FREEPDB1;账号要有 SELECT_CATALOG_ROLE、ALTER SYSTEM)。
+// go-ora 在显式事务外逐条自动提交,所以持锁的一方用 BeginTx。
+func TestRealInspect_Oracle(t *testing.T) {
+	conn := connFromEnv(t, "AEGISDB_TEST_ORACLE_INSPECT", "Oracle", "FREEPDB1")
+	old := inspectSlowSec
+	inspectSlowSec = 1
+	t.Cleanup(func() { inspectSlowSec = old })
+	rawExec(t, conn, "DROP TABLE IF EXISTS insp_k", "CREATE TABLE insp_k (id int PRIMARY KEY, v varchar2(20))", "INSERT INTO insp_k VALUES (1, 'x')")
+	drv, dsn, _ := engineDriver(conn)
+	db, err := sql.Open(drv, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE insp_k SET v = '13800138000' WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { _, _ = db.ExecContext(ctx, "UPDATE insp_k SET v = 'b' WHERE id = 1"); close(done) }()
+	time.Sleep(2500 * time.Millisecond)
+
+	s, err := RealInspect(context.Background(), conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Dialect != "oracle" || s.Version == "" || s.UptimeSec == nil || s.Connections == nil || s.CacheHitPct == nil || s.ReadOnly == nil {
+		t.Errorf("Oracle 指标: %+v skipped=%+v", s, s.Skipped)
+	}
+	if len(s.Blocked) == 0 {
+		t.Errorf("应看到等锁的会话: %+v skipped=%+v", s.Blocked, s.Skipped)
+	}
+	user := strings.ToUpper(conn.Username)
+	assertLockGraphUser(t, s, user)
+	root := s.LockEdges[0].Blocker
+	if !strings.Contains(root, ",") || s.LockEdges[0].Object != user+".INSP_K" {
+		t.Errorf("会话号应是 sid,serial#、对象是表: %+v", s.LockEdges[0])
+	}
+	p, err := RealSessionPrint(context.Background(), conn, root)
+	if err != nil || !p.Exists || p.Blocked != 1 || p.User != user || p.TrxSec < 1 || p.System {
+		t.Fatalf("阻塞源指纹: %v %+v", err, p)
+	}
+	stmt, _ := KillStatement(conn.Engine, root)
+	if !strings.HasPrefix(stmt, "ALTER SYSTEM KILL SESSION '") {
+		t.Errorf("止血语句: %s", stmt)
+	}
+	if err := RealKillSession(context.Background(), conn, root); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("终止阻塞源之后,等锁的语句应能继续")
+	}
+	p, err = RealSessionPrint(context.Background(), conn, root)
+	if err != nil || p.Exists {
+		t.Errorf("终止之后不该还在: %v %+v", err, p)
+	}
+	_ = tx.Rollback()
+	for _, bad := range []string{"12", "12,34; DROP", "a,b"} {
+		if _, err := KillStatement(conn.Engine, bad); err != ErrBadSessionID {
+			t.Errorf("%q 应被拒: %v", bad, err)
+		}
+	}
+	t.Logf("skipped: %+v; health %+v; topSQL %d; took %dms", s.Skipped, s.Health, len(s.TopSQL), s.TookMs)
+}
+
+func TestRealExplain_Oracle(t *testing.T) {
+	conn := connFromEnv(t, "AEGISDB_TEST_ORACLE_INSPECT", "Oracle", "FREEPDB1")
+	rawExec(t, conn, "DROP TABLE IF EXISTS insp_e", "CREATE TABLE insp_e (id int PRIMARY KEY, phone varchar2(20))",
+		"SELECT * FROM insp_e WHERE phone = '13800138000'")
+	res := explainDigest(t, conn, `SELECT sql_id FROM v$sqlarea WHERE sql_text LIKE 'SELECT * FROM insp_e WHERE phone%' AND ROWNUM = 1`)
+	if res.Plan == nil || !hasWarn(res.Plan, "full-scan") {
+		t.Fatalf("计划: %+v", res.Plan)
+	}
+	t.Logf("plan root %s / children %d", res.Plan.Op, len(res.Plan.Children))
+}

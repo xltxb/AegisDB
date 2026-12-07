@@ -280,7 +280,7 @@ var catalogue = []Engine{
 	// Redshift:只读执行靠"库里没有库外副作用的函数"(gateway/redshift.go,ADR 0033)。
 	{ID: Redshift, Label: "Amazon Redshift", Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5439, Features: sqlFeatures},
 	{ID: DWS, Label: "GaussDB (DWS)", Family: FamilyPostgres, Review: ReviewDWS, DefaultPort: 8000, Features: sqlFeatures},
-	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlFeatures},
+	{ID: Oracle, Label: "Oracle", Family: FamilyOracle, Review: ReviewOracle, DefaultPort: 1521, Features: sqlInspect},
 	{ID: MSSQL, Label: "SQL Server", Family: FamilyMSSQL, Review: ReviewGeneric, DefaultPort: 1433, Features: mssqlFeatures},
 	{ID: ClickHouse, Label: "ClickHouse", Family: FamilyClickHouse, Review: ReviewGeneric, DefaultPort: 9000, Features: clickhouseFeatures},
 	// Snowflake 没有地址与端口:按 account 连(<account>.snowflakecomputing.com:443)。

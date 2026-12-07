@@ -676,7 +676,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {

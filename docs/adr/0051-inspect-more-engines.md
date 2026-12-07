@@ -33,16 +33,22 @@ TiDB 自动提交的语句走乐观提交,在 prewrite 阶段等锁时事务状�
 | TiDB | `CLUSTER_PROCESSLIST`、`CLUSTER_TIDB_TRX` | `DATA_LOCK_WAITS`(事务号经 `CLUSTER_TIDB_TRX` 换会话号) | `CLUSTER_STATEMENTS_SUMMARY`;`EXPLAIN FORMAT='brief'` 按缩进还原成树 | `KILL <id>`(6.1 起连接号全局唯一) |
 | OceanBase 4.x | `GV$OB_PROCESSLIST`、`GV$OB_TRANSACTION_PARTICIPANTS` | `__all_virtual_lock_wait_stat`(等待方会话号 + 持锁方事务号,经 `PROCESSLIST.TRANS_ID` 换会话号) | `GV$OB_PLAN_CACHE_PLAN_STAT`;`EXPLAIN FORMAT=JSON` | `KILL <id>` |
 | SQL Server | `dm_exec_sessions` / `dm_exec_requests`、`dm_tran_session_transactions` + `dm_tran_active_transactions` | `dm_exec_requests.blocking_session_id`,锁对象由 `dm_tran_locks` + 本库 `sys.partitions` 还原 | `dm_exec_query_stats` 按 query_hash;执行计划**直接取计划缓存里已有的估算计划**(`dm_exec_text_query_plan`,不编译、不执行) | `KILL <spid>`;`is_user_process = 0` 的系统会话不能作为目标 |
+| Oracle | `V$SESSION`(TYPE = 'USER')、`V$TRANSACTION` | `V$SESSION.BLOCKING_SESSION`(关联出阻塞者的 serial#),被锁对象取 `ROW_WAIT_OBJ#` | `V$SQLAREA` 按 SQL_ID;执行计划**读 `V$SQL_PLAN` 里已缓存的计划**,不跑 EXPLAIN PLAN(它会写 PLAN_TABLE) | `ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE`;BACKGROUND 进程不能作为目标 |
 
 SQL Server 的自动参数化 / `sp_executesql` 语句文本以参数声明开头(`(@1 varchar(8000))SELECT …`),判断"是不是单条 SELECT"
 前先去掉。缓冲池命中率取 `Buffer cache hit ratio / base`;事务日志水位、非 ONLINE 的库记为健康结论;可用性组只记组名与副本角色,
 不记副本服务器名(快照会发给模型)。
+
+Oracle 的会话号是 `sid,serial#`(serial# 防 sid 复用后误杀),所以会话号的校验、止血语句、从模型给的目标文本里取会话号
+(`NormalizeSessionTarget`)都按方言处理;服务层止血语句白名单加上 `ALTER SYSTEM KILL SESSION '<数字>,<数字>' IMMEDIATE`。
+巡检账号需要 SELECT_CATALOG_ROLE(或 SELECT ANY DICTIONARY),止血要 ALTER SYSTEM;只看当前实例(V$),RAC 按实例分别巡检。
+表空间使用率(`DBA_TABLESPACE_USAGE_METRICS`,按可自动扩展的上限算)记为健康结论;Data Guard 备库读 `V$DATAGUARD_STATS` 的传输 / 应用延迟。
 
 TiDB 的 `READ ONLY` 事务是空实现(默认报错),取执行计划不包只读事务:不带 ANALYZE 的 EXPLAIN 本来就不执行语句,样本也已确认
 是单条 SELECT。OceanBase 4.2 的 `block_session_id` 填的是等待方自己,不可用。
 
 ## 后果
 
-- TiDB、OceanBase、SQL Server 实例可以出每日巡检报告、发起诊断单、走 L2 止血(四项护栏与指纹核对不变)。
-- 在真实实例上验证过(TiDB v7.5 单机、OceanBase CE 4.2.1 mini、SQL Server 2022 Developer):采集、锁图、阻塞源指纹、终止会话、执行计划。
+- TiDB、OceanBase、SQL Server、Oracle 实例可以出每日巡检报告、发起诊断单、走 L2 止血(四项护栏与指纹核对不变)。
+- 在真实实例上验证过(TiDB v7.5 单机、OceanBase CE 4.2.1 mini、SQL Server 2022 Developer、Oracle 23ai Free):采集、锁图、阻塞源指纹、终止会话、执行计划。
   没有 PD 的单机 TiDB 读不到 `TIKV_STORE_STATUS`,该项记为"未采集"。

@@ -194,6 +194,8 @@ func realInspectOnce(parent context.Context, conn *model.Connection) (*InspectSn
 		err = in.oceanbase()
 	case dialectMSSQL:
 		err = in.mssql()
+	case dialectOracle:
+		err = in.oracle()
 	default:
 		err = FeatureErr(conn.Engine, engines.FeatInspect)
 	}
