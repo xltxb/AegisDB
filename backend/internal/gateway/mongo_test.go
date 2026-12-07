@@ -116,15 +116,20 @@ func TestMongo_ExecuteAndBrowse(t *testing.T) {
 	}
 
 	// 写:影响行数
-	for q, n := range map[string]int{
-		`db.aegis_items.insertMany([{sku: "y", qty: 2}, {sku: "z", qty: 3}])`:      2,
-		`db.aegis_items.updateMany({qty: {$gte: 2}}, {$inc: {qty: 10}})`:           2,
-		`db.aegis_items.updateOne({sku: "new"}, {$set: {qty: 0}}, {upsert: true})`: 1,
-		`db.aegis_items.replaceOne({sku: "x"}, {sku: "x", qty: 100})`:              1,
-		`db.aegis_items.deleteOne({sku: "z"})`:                                     1,
-		`db.aegis_items.deleteMany({qty: {$gt: 1000}})`:                            0,
-		`db.runCommand({insert: "aegis_items", documents: [{sku: "w"}]})`:          -1, // 回复作为一行
+	// 按顺序执行(后一条依赖前一条的结果)
+	for _, w := range []struct {
+		q string
+		n int
+	}{
+		{`db.aegis_items.insertMany([{sku: "y", qty: 2}, {sku: "z", qty: 3}])`, 2},
+		{`db.aegis_items.updateMany({qty: {$gte: 2}}, {$inc: {qty: 10}})`, 2},
+		{`db.aegis_items.updateOne({sku: "new"}, {$set: {qty: 0}}, {upsert: true})`, 1},
+		{`db.aegis_items.replaceOne({sku: "x"}, {sku: "x", qty: 100})`, 1},
+		{`db.aegis_items.deleteOne({sku: "z"})`, 1},
+		{`db.aegis_items.deleteMany({qty: {$gt: 1000}})`, 0},
+		{`db.runCommand({insert: "aegis_items", documents: [{sku: "w"}]})`, -1}, // 回复作为一行
 	} {
+		q, n := w.q, w.n
 		r := run(q)
 		if n >= 0 && (r.Rows != n || len(r.Columns) != 0) {
 			t.Errorf("%s: 影响 %d 行,应为 %d(%+v)", q, r.Rows, n, r)
