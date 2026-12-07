@@ -25,27 +25,29 @@ type RuleRef struct {
 // 规则标识。改动这些常量等于改动前后端的契约:前端的文案表按同样的 code 索引,
 // 而旧客户端认不出新 code 时会回落到中文原串 —— 那是降级,不是出错。
 const (
-	RuleCapDeny            = "capDeny"            // 能力矩阵判禁止
-	RuleCapApprove         = "capApprove"         // 能力矩阵判需审批
-	RuleDictDeny           = "dictDeny"           // 高危命令字典判该分层禁止直接执行(args: tier)
-	RuleDictApprove        = "dictApprove"        // 高危命令字典判需审批
-	RuleStrictNoWhere      = "strictNoWhere"      // 严格模式:无 WHERE 的 DELETE / UPDATE
-	RuleDynamoFullScan     = "dynamoFullScan"     // 严格模式:DynamoDB 的全表扫描(没有按分区键过滤的读,按读取量计费)
-	RuleWritesFile         = "writesFile"         // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK、COPY INTO @stage、PUT / GET、Trino 的 file: / local: 位置、Hive 的 INSERT OVERWRITE DIRECTORY / dfs:写出文件
-	RuleTSQLHighRisk       = "tsqlHighRisk"       // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
-	RuleCHHighRisk         = "chHighRisk"         // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
-	RuleSFHighRisk         = "sfHighRisk"         // Snowflake 越出数据库的操作(库外存储地址、外部函数、集成、共享 / 复制给别的账号)(args: op)
-	RuleTrinoHighRisk      = "trinoHighRisk"      // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
-	RuleHiveHighRisk       = "hiveHighRisk"       // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
-	RuleMongoHighRisk      = "mongoHighRisk"      // MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令)(args: op)
-	RuleCassandraHighRisk  = "cassandraHighRisk"  // Cassandra 的高危操作(删 / 改 keyspace、UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令)(args: op)
-	RuleCassandraFullScan  = "cassandraFullScan"  // 严格模式:Cassandra 的全表扫描(没有按分区键过滤的读、ALLOW FILTERING)
-	RuleDynamoHighRisk     = "dynamoHighRisk"     // DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令)(args: op)
-	RuleESHighRisk         = "esHighRisk"         // Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点)(args: op)
-	RuleRedisHighRisk      = "redisHighRisk"      // Redis 的高危操作(清库、KEYS、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令)(args: op)
-	RuleDatabricksHighRisk = "databricksHighRisk" // Databricks 越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数)(args: op)
-	RuleBigQueryHighRisk   = "bigqueryHighRisk"   // BigQuery 越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置)(args: op)
-	RuleSpannerHighRisk    = "spannerHighRisk"    // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
+	RuleCapDeny              = "capDeny"              // 能力矩阵判禁止
+	RuleCapApprove           = "capApprove"           // 能力矩阵判需审批
+	RuleDictDeny             = "dictDeny"             // 高危命令字典判该分层禁止直接执行(args: tier)
+	RuleDictApprove          = "dictApprove"          // 高危命令字典判需审批
+	RuleStrictNoWhere        = "strictNoWhere"        // 严格模式:无 WHERE 的 DELETE / UPDATE
+	RuleDynamoFullScan       = "dynamoFullScan"       // 严格模式:DynamoDB 的全表扫描(没有按分区键过滤的读,按读取量计费)
+	RuleWritesFile           = "writesFile"           // SELECT … INTO OUTFILE / DUMPFILE、EXPORT、UNLOAD、CHANGEFEED INTO、INSERT INTO 文件表函数、BACKUP … TO DISK、COPY INTO @stage、PUT / GET、Trino 的 file: / local: 位置、Hive 的 INSERT OVERWRITE DIRECTORY / dfs:写出文件
+	RuleTSQLHighRisk         = "tsqlHighRisk"         // SQL Server 越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …)(args: op)
+	RuleCHHighRisk           = "chHighRisk"           // ClickHouse 越出数据库的操作(url / remote / executable 表函数、库外表引擎、SYSTEM SHUTDOWN …)(args: op)
+	RuleSFHighRisk           = "sfHighRisk"           // Snowflake 越出数据库的操作(库外存储地址、外部函数、集成、共享 / 复制给别的账号)(args: op)
+	RuleTrinoHighRisk        = "trinoHighRisk"        // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
+	RuleHiveHighRisk         = "hiveHighRisk"         // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
+	RuleMongoHighRisk        = "mongoHighRisk"        // MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令)(args: op)
+	RuleCosmosHighRisk       = "cosmosHighRisk"       // Cosmos DB 的高危操作(删容器、改吞吐量、认不出的操作)(args: op)
+	RuleCosmosCrossPartition = "cosmosCrossPartition" // 严格模式:Cosmos DB 的跨分区查询(没有按分区键过滤,扇出到所有分区、按 RU 计费)
+	RuleCassandraHighRisk    = "cassandraHighRisk"    // Cassandra 的高危操作(删 / 改 keyspace、UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令)(args: op)
+	RuleCassandraFullScan    = "cassandraFullScan"    // 严格模式:Cassandra 的全表扫描(没有按分区键过滤的读、ALLOW FILTERING)
+	RuleDynamoHighRisk       = "dynamoHighRisk"       // DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令)(args: op)
+	RuleESHighRisk           = "esHighRisk"           // Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点)(args: op)
+	RuleRedisHighRisk        = "redisHighRisk"        // Redis 的高危操作(清库、KEYS、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令)(args: op)
+	RuleDatabricksHighRisk   = "databricksHighRisk"   // Databricks 越出这次查询的操作(库外的模型 / 服务、库外存储与凭据、共享、外部语言的函数)(args: op)
+	RuleBigQueryHighRisk     = "bigqueryHighRisk"     // BigQuery 越出这次查询的操作(库外的模型 / 服务、库外存储、远程函数、容量、项目设置)(args: op)
+	RuleSpannerHighRisk      = "spannerHighRisk"      // Spanner 越出这次查询的操作(库外的模型调用、推进序列、连外部模型端点、停别人的查询)(args: op)
 	// 已不再判定(SQLite 不再是目标库),保留给历史审计行显示 —— 删掉它,旧记录就显示成原始键。
 	RuleSQLiteFileOp   = "sqliteFileOp"   // SQLite 的 ATTACH / DETACH / VACUUM INTO:碰网关主机上的文件
 	RuleSQLPlusRefused = "sqlplusRefused" // SQL*Plus 命令,网关不支持(CONNECT / HOST …)(args: cmd)
@@ -297,6 +299,10 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleCosmosHighRisk:
+		return "Cosmos DB 高危操作 " + r.Args["op"] + "(删除容器、改吞吐量(按它计费)、认不出的操作)· 需审批"
+	case RuleCosmosCrossPartition:
+		return "严格模式 · Cosmos DB 跨分区查询(没有按分区键过滤,扇出到所有分区、按 RU 计费)"
 	case RuleCassandraHighRisk:
 		return "Cassandra 高危操作 " + r.Args["op"] + "(删除或改 keyspace、在服务器上加载代码的 UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令)· 需审批"
 	case RuleCassandraFullScan:

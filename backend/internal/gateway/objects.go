@@ -57,7 +57,7 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 		return hiveObjects()
 	case familySpanner:
 		return spObjects()
-	case familyMongo, familyRedis, familyES, familyDynamo, familyCassandra:
+	case familyMongo, familyRedis, familyES, familyDynamo, familyCassandra, familyCosmos:
 		return &DbObjects{}, nil // 没有函数、存储过程、触发器
 	case familyBigQuery:
 		return bqObjects(conn)
@@ -73,6 +73,9 @@ func realObjectsOnce(conn *model.Connection, scope string) (*DbObjects, error) {
 // information_schema, pg_get_functiondef) — the gateway ships as
 // a single Go binary and shells out to nothing.
 func realObjectSourceOnce(conn *model.Connection, scope, typ, name string) (string, error) {
+	if engineFamily(conn.Engine) == familyCosmos {
+		return cosmosObjectSource(conn, scope, typ, name) // 容器定义(cosmos_runner.go 自己校验名字)
+	}
 	if engineFamily(conn.Engine) == familyCassandra {
 		return cassandraObjectSource(conn, scope, typ, name) // DESCRIBE(cql_browse.go 自己校验名字)
 	}

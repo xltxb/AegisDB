@@ -1237,6 +1237,53 @@ export const catalogue = {
       ]
     },
     {
+      "id": "cosmosdb",
+      "label": "Azure Cosmos DB",
+      "family": "cosmosdb",
+      "defaultPort": 443,
+      "offered": true,
+      "credential": "accountKey",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "accountKey",
+          "store": "secret",
+          "kind": "password",
+          "required": true
+        },
+        {
+          "key": "tls",
+          "store": "option",
+          "kind": "text",
+          "locates": true
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1724,6 +1771,14 @@ export const catalogue = {
     {
       "label": "Cassandra",
       "id": "cassandra"
+    },
+    {
+      "label": "cosmosdb",
+      "id": "cosmosdb"
+    },
+    {
+      "label": "Azure Cosmos DB",
+      "id": "cosmosdb"
     },
     {
       "label": "polardb-postgres",

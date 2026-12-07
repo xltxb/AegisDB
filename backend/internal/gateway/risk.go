@@ -1231,6 +1231,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if engineFamily(engine) == familyRedis {
 		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
 	}
+	if engineFamily(engine) == familyCosmos {
+		dictText = cosmosDictText(sql) // 同上:删容器 → DROP、删条目 → DELETE …(cosmos_judge.go)
+	}
 	if engineFamily(engine) == familyCassandra {
 		dictText = cqlDictText(sql) // 同上:DROP、TRUNCATE、DELETE(含 BATCH 里的)…(cql_judge.go)
 	}
@@ -1263,6 +1266,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		}
 		if engineFamily(engine) == familyCassandra && cap == "select" {
 			ref = model.NewRuleRef(model.RuleCassandraFullScan)
+		}
+		if engineFamily(engine) == familyCosmos && cap == "select" {
+			ref = model.NewRuleRef(model.RuleCosmosCrossPartition)
 		}
 	}
 	// SQL Server 上越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …):不管字典怎么配,至少高危审批
@@ -1319,6 +1325,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := MongoHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
+		}
+	}
+	// Cosmos DB 的高危操作(删容器、改吞吐量、认不出的操作):至少高危审批
+	if engineFamily(engine) == familyCosmos && ref == nil && lvl != model.RiskHigh {
+		if op := CosmosHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleCosmosHighRisk, "op", op)
 		}
 	}
 	// Cassandra 的高危操作(删 / 改 keyspace、UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令):至少高危审批
@@ -1532,7 +1545,7 @@ func stricterLevel(a, b string) string {
 // nonSQLDialect:不是 SQL 的方言(MongoDB、Redis、Elasticsearch):读不出动词就是解析不了,不往 SQL 的客户端命令上靠。
 func nonSQLDialect(d Dialect) bool {
 	switch d.Name() {
-	case "mongo", "redis", "elasticsearch", "dynamodb", "cql":
+	case "mongo", "redis", "elasticsearch", "dynamodb", "cql", "cosmos":
 		return true
 	}
 	return false
@@ -1561,6 +1574,8 @@ func (e *RiskEngine) EvaluateConn(roleIDs []int64, conn *model.Connection, tier,
 	case familyDynamo:
 	case familyCassandra: // 同理:分区键查 system_schema(cql_runner.go,ADR 0046)
 		scans, rule = cqlScans, model.RuleCassandraFullScan
+	case familyCosmos: // 同理:分区键路径查容器定义(cosmos_runner.go,ADR 0047)
+		scans, rule = cosmosScans, model.RuleCosmosCrossPartition
 	default:
 		return v
 	}

@@ -15,6 +15,7 @@ import { redisMeta } from './redisShell'
 import { esMeta } from './esShell'
 import { dynamoMeta } from './dynamoShell'
 import { cqlMeta } from './cqlShell'
+import { cosmosMeta } from './cosmosShell'
 
 /** A message to display, as an i18n id plus its parameters. This module holds no
  *  human-language text: it cannot know the active locale, and returning a literal
@@ -61,6 +62,10 @@ export function translateMetaSql(cmd: string, engine: string): MetaTranslation |
   const isBQ = engineFamily(engine) === 'bigquery'
   const isDBX = engineFamily(engine) === 'databricks'
   const q = (sql: string): MetaTranslation => ({ sql })
+
+  // Cosmos DB:翻成操作调用(lib/cosmosShell)
+  const co = cosmosMeta(verb, arg, engine)
+  if (co !== undefined) return co ? q(co.sql) : null
 
   // Cassandra:翻成 CQL(lib/cqlShell)
   const cq = cqlMeta(verb, arg, engine)
@@ -343,7 +348,7 @@ const isMySQLFamily = (engine: string) => ['mysql', 'clickhouse', 'trino', 'hive
  * 认不出的写法也返回 null —— 原样交给服务端拒绝,好过在这里猜。
  */
 export function translateDescribe(stmt: string, engine: string): MetaTranslation | null {
-  if (isMySQLFamily(engine) || engineFamily(engine) === 'mongo' || engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch' || engineFamily(engine) === 'dynamodb') return null // MongoDB / Redis / Elasticsearch / DynamoDB 没有 DESC:原样交给网关报错
+  if (isMySQLFamily(engine) || engineFamily(engine) === 'mongo' || engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch' || engineFamily(engine) === 'dynamodb' || engineFamily(engine) === 'cosmosdb') return null // MongoDB / Redis / Elasticsearch / DynamoDB / Cosmos DB 没有 DESC:原样交给网关报错
   // 必须是整条语句就是 `desc <对象>`(可带结尾分号)。ORDER BY … DESC 里的 DESC
   // 不在句首,拦错了会把一条正常查询变成目录查询。
   const m = stmt.trim().match(/^desc(?:ribe)?\s+([^\s;]+)\s*;?\s*$/i)

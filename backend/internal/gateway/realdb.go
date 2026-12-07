@@ -65,13 +65,14 @@ const (
 	familyES         = string(engines.FamilyElasticsearch)
 	familyDynamo     = string(engines.FamilyDynamoDB)
 	familyCassandra  = string(engines.FamilyCassandra)
+	familyCosmos     = string(engines.FamilyCosmos)
 )
 
-// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch、DynamoDB、Cassandra —— PartiQL 与 CQL 像 SQL,但只认它们自己的那几种语句)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
+// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch、DynamoDB、Cassandra、Cosmos DB —— PartiQL、CQL 与 Cosmos 的 SQL 像 SQL,但只认它们自己的那几种语句)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
 // 没有 WHERE、SET STATEMENT、只有注释的语句)对它们没有意义,判定只走方言。
 func nonSQL(engine string) bool {
 	f := engineFamily(engine)
-	return f == familyMongo || f == familyRedis || f == familyES || f == familyDynamo || f == familyCassandra
+	return f == familyMongo || f == familyRedis || f == familyES || f == familyDynamo || f == familyCassandra || f == familyCosmos
 }
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""

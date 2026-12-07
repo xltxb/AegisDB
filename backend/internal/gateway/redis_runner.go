@@ -263,7 +263,13 @@ func (r *redisRunner) Run(ctx context.Context, cmd string, opts RunOptions) (Run
 
 // kill 停掉一条执行中的命令:跑着的脚本先停(只有没写过数据的脚本停得下),再断开那条连接。
 func (r *redisRunner) kill(id int64, c *redisCmd, killer *redis.Conn) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// 服务器要等脚本跑满忙碌阈值(busy-reply-threshold,默认 5 秒,从脚本开始算)才处理 SCRIPT KILL;
+	// 取消可能发生在脚本刚开始时,时限要盖得住整个阈值再留余量。
+	wait := 5 * time.Second
+	if killer != nil {
+		wait = 15 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	if killer != nil {
 		switch c.Name {

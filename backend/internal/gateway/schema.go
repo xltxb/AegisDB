@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyCosmos {
+		return cosmosSchema(conn) // 数据库 → 容器(cosmos_runner.go)
+	}
 	if fam == familyCassandra {
 		return cassandraSchema(conn) // keyspace → 表与物化视图(cql_browse.go)
 	}

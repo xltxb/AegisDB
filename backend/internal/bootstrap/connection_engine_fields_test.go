@@ -59,6 +59,13 @@ func engineShapes() []engineShape {
 			option: "replicaSet", locates: "host",
 		},
 		{
+			// 地址是账号的端点主机;库是数据库(必填);凭据是账号密钥,加密存
+			engine: "Azure Cosmos DB",
+			body: map[string]any{"host": "acct.documents.azure.com", "database": "shop", "options": map[string]string{"tls": "true"},
+				"secret": "c2VjcmV0LWNvc21vcy1rZXktZm9yLXRlc3Rpbmctb25seQ=="},
+			secret: "c2VjcmV0LWNvc21vcy1rZXktZm9yLXRlc3Rpbmctb25seQ==", locates: "host",
+		},
+		{
 			// 地址可以是逗号分隔的多个节点,原样存;库是默认 keyspace;一致性级别是普通参数
 			engine: "Cassandra",
 			body: map[string]any{"host": "c1.example.com:9042, c2.example.com", "username": "app", "password": "cas-pw-1", "database": "shop",
@@ -126,6 +133,9 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			}
 
 			c := app.storedConn(got.ID)
+			if sh.engine == "Azure Cosmos DB" {
+				eq(t, c.Port, 443, "Cosmos DB 的默认端口")
+			}
 			if sh.engine == "Cassandra" {
 				eq(t, c.Host, "c1.example.com:9042,c2.example.com", "多个节点原样存")
 				eq(t, c.Port, 9042, "Cassandra 的默认端口")
@@ -294,6 +304,10 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"MongoDB 缺地址", map[string]any{"engine": "MongoDB", "database": "aegis"}},
+		{"Cosmos DB 缺数据库", map[string]any{"engine": "Azure Cosmos DB", "host": "a.documents.azure.com", "secret": "a2V5"}},
+		{"Cosmos DB 缺密钥", map[string]any{"engine": "Azure Cosmos DB", "host": "a.documents.azure.com", "database": "d"}},
+		{"Cosmos DB 数据库名不对", map[string]any{"engine": "Azure Cosmos DB", "host": "a.documents.azure.com", "database": "a/b", "secret": "a2V5"}},
+		{"Cosmos DB tls 不是真假", map[string]any{"engine": "Azure Cosmos DB", "host": "a.documents.azure.com", "database": "d", "secret": "a2V5", "options": map[string]string{"tls": "maybe"}}},
 		{"Cassandra 缺地址", map[string]any{"engine": "Cassandra"}},
 		{"Cassandra 节点端口不对", map[string]any{"engine": "Cassandra", "host": "a.example.com:1,b.example.com:99999"}},
 		{"Cassandra keyspace 写法不对", map[string]any{"engine": "Cassandra", "host": "a.example.com", "database": "shop-1"}},

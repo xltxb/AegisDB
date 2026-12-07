@@ -134,6 +134,9 @@ var dynamoFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
 // cassandraFeatures:Cassandra(ADR 0046),同 MongoDB:执行、取消、库表浏览、只读执行。
 var cassandraFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
 
+// cosmosFeatures:Cosmos DB(ADR 0047),同 MongoDB:执行、取消、库表浏览、只读执行。
+var cosmosFeatures = []Feature{FeatExec, FeatCancel, FeatBrowse, FeatReadOnly}
+
 // runnerFeatures 是经 Runner 接入、只会执行命令的 SQL 引擎(ADR 0027)的起点:执行、取消
 // (落在 ctx 上)、按通用方言审核。各引擎的工单按驱动的能力往上加。
 var runnerFeatures = []Feature{FeatExec, FeatCancel, FeatReview}
