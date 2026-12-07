@@ -224,6 +224,19 @@ func chatProxy(key string, v any) (any, error) {
 }
 
 // passthrough:由专门的整体校验负责的键(业务查询那一组,见 service.CheckBizQuerySettings)。
+// hhmm:每天的时刻,"HH:MM"(00:00 – 23:59)。
+func hhmm(key string, v any) (any, error) {
+	s, ok := v.(string)
+	if !ok {
+		return nil, apimsg.Errorf("%s 必须是 HH:MM 格式的时间", key)
+	}
+	h, m, ok := service.ParseHHMM(s)
+	if !ok {
+		return nil, apimsg.Errorf("%s 必须是 HH:MM 格式的时间", key)
+	}
+	return fmt.Sprintf("%02d:%02d", h, m), nil
+}
+
 func passthrough(_ string, v any) (any, error) { return v, nil }
 
 // settingSchema 是 PUT /settings 认得的全部键。加一个设置,就在这里加一行 —— 漏了的键会被拒绝,
@@ -268,6 +281,11 @@ var settingSchema = map[string]settingCheck{
 	"conn.check.intervalMinutes": intIn(1, 1440),
 	"conn.check.concurrency":     intIn(1, 16),
 
+	// 定期巡检(.scratch/db-inspect)
+	service.SettingInspectEnabled:     boolean,
+	service.SettingInspectDailyAt:     hhmm,
+	service.SettingInspectConcurrency: intIn(1, 8),
+
 	// 审批
 	"approval.onTimeout":        oneOf("auto-reject", "auto-escalate", "keep-waiting"),
 	"approval.timeoutMinutes":   intIn(0, 43200),
@@ -295,6 +313,7 @@ var settingSchema = map[string]settingCheck{
 	service.SettingAIRiskJudge:    boolean,
 	service.SettingAIRiskTiers:    str,
 	service.SettingAIReviewAssist: boolean,
+	service.SettingAIInspectAssist: boolean,
 
 	// 安全
 	"security.sessionTTL":          oneOf("4h", "8h", "24h"),

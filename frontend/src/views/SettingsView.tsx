@@ -61,6 +61,8 @@ const tabGroups: { label: string; tabs: Tab[] }[] = [
 ]
 const allTabs = tabGroups.flatMap((g) => g.tabs)
 
+// 每天的时刻 HH:MM;不合法(旧值、手改)就回到默认,不让一次保存因此整包被拒
+const validHHMM = (v: unknown) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '03:00')
 const bizInt = (v: unknown, def: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? n : def }
 
 
@@ -104,6 +106,7 @@ const INITIAL = {
   aiRiskJudge: false,
   aiRiskTiers: 'prod',
   aiReviewAssist: false,
+  aiInspectAssist: false,
   lark: true,
   // Lark (飞书) channel config — the approval card is pushed to this bot webhook.
   larkWebhook: '',
@@ -136,6 +139,10 @@ const INITIAL = {
   connCheckEnabled: false,
   connCheckInterval: num(10),
   connCheckConcurrency: num(4),
+  // 定期巡检(.scratch/db-inspect)。也默认**关着** —— 每天登录每一台支持巡检的实例采集运行状态。
+  inspectEnabled: false,
+  inspectDailyAt: '03:00',
+  inspectConcurrency: num(2),
   // 业务方数据查询的全局值。保存时服务端整体校验(默认不超过上限、上限不超过硬边界),
   // 不合法的一项都不存 —— 这里只做输入框层面的整数处理,范围以服务端为准。
   bizDefaultMaxRows: num(1000),
@@ -218,6 +225,7 @@ function formOf(g: Record<string, string | undefined>): Form {
     aiRiskJudge: parse<boolean>(g['ai.riskJudge'], false),
     aiRiskTiers: parse<string>(g['ai.riskTiers'], 'prod'),
     aiReviewAssist: parse<boolean>(g['ai.reviewAssist'], false),
+    aiInspectAssist: parse<boolean>(g['ai.inspectAssist'], false),
     scriptPath: parse<string>(g['script.savePath'], ''),
     inspectionPath: parse<string>(g['inspection.savePath'], ''),
     exportPath: parse<string>(g['export.savePath'], ''),
@@ -251,6 +259,9 @@ function formOf(g: Record<string, string | undefined>): Form {
     connCheckEnabled: parse(g['conn.check.enabled'], false),
     connCheckInterval: clampInt(parse(g['conn.check.intervalMinutes'], 10), 10, 1, 1440),
     connCheckConcurrency: clampInt(parse(g['conn.check.concurrency'], 4), 4, 1, 16),
+    inspectEnabled: parse(g['inspect.enabled'], false),
+    inspectDailyAt: validHHMM(parse<string>(g['inspect.dailyAt'], '03:00')),
+    inspectConcurrency: clampInt(parse(g['inspect.concurrency'], 2), 2, 1, 8),
     chatCardLang: keyOf(parse<string>(g['chat.cardLang'], ''), CHAT_LANG_KEYS, 'zh'),
     chatLarkEnabled: parse<boolean>(g['chat.lark.enabled'], false),
     chatLarkRegion: keyOf(parse<string>(g['chat.lark.region'], ''), CHAT_REGION_KEYS, 'feishu'),
@@ -306,6 +317,9 @@ function settingsPayload(f: Form) {
     'conn.check.enabled': f.connCheckEnabled,
     'conn.check.intervalMinutes': clampInt(f.connCheckInterval, 10, 1, 1440),
     'conn.check.concurrency': clampInt(f.connCheckConcurrency, 4, 1, 16),
+    'inspect.enabled': f.inspectEnabled,
+    'inspect.dailyAt': validHHMM(f.inspectDailyAt),
+    'inspect.concurrency': clampInt(f.inspectConcurrency, 2, 1, 8),
     'security.sessionTTL': ttlKey,
     'security.requireMFA': f.mfa,
     'security.mfaMandatory': f.mfaMandatory,
@@ -331,6 +345,7 @@ function settingsPayload(f: Form) {
     'ai.riskJudge': f.aiRiskJudge,
     'ai.riskTiers': f.aiRiskTiers.trim(),
     'ai.reviewAssist': f.aiReviewAssist,
+    'ai.inspectAssist': f.aiInspectAssist,
     'notify.lark': f.lark,
     'notify.larkWebhook': f.larkWebhook.trim(),
     'notify.larkSecret': f.larkSecret.trim(),
@@ -655,6 +670,11 @@ export default function SettingsView() {
             {f.connCheckEnabled && <Row title="setConnCheckInterval" desc="setConnCheckIntervalD"><div className="w160"><NumInput {...n('connCheckInterval')} min="1" max="1440" /></div></Row>}
             {f.connCheckEnabled && <Row title="setConnCheckConcurrency" desc="setConnCheckConcurrencyD"><div className="w160"><NumInput {...n('connCheckConcurrency')} min="1" max="16" /></div></Row>}
             {f.connCheckEnabled && <Row title="setConnCheckSkip" desc="setConnCheckSkipD" />}
+            {/* 定期巡检(.scratch/db-inspect):同一个问题 —— 网关会不会主动去连你的库 */}
+            <Row title="setInspect" desc="setInspectD"><VSwitch {...sw('inspectEnabled')} data-testid="inspect-enabled" /></Row>
+            {f.inspectEnabled && <Row title="setInspectAt" desc="setInspectAtD"><div className="w160">
+              <input type="time" {...tx('inspectDailyAt')} className="pathinput" data-testid="inspect-at" /></div></Row>}
+            {f.inspectEnabled && <Row title="setInspectConcurrency" desc="setInspectConcurrencyD"><div className="w160"><NumInput {...n('inspectConcurrency')} min="1" max="8" /></div></Row>}
 
             {/* 这三句不是客套话,是这个功能真实的三处行为。少说任何一句,人都会等在
                 一个不会发生的事情上,或者以为某台实例是空的。 */}
@@ -789,7 +809,8 @@ export default function SettingsView() {
                       <input {...tx('aiRiskTiers')} className="lkin" placeholder="prod" data-testid="ai-risk-tiers" /></div>
                   </div>
                 )}
-                <Row title="setAiReview" desc="setAiReviewD" last><VSwitch {...sw('aiReviewAssist')} data-testid="ai-review" /></Row>
+                <Row title="setAiReview" desc="setAiReviewD"><VSwitch {...sw('aiReviewAssist')} data-testid="ai-review" /></Row>
+                <Row title="setAiInspect" desc="setAiInspectD" last><VSwitch {...sw('aiInspectAssist')} data-testid="ai-inspect" /></Row>
               </>
             )}
           </section>

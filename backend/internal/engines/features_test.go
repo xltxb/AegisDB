@@ -14,7 +14,8 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 			continue
 		}
 		for _, f := range AllFeatures {
-			want := f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)
+			want := (f != FeatOSC || slices.Contains([]string{MySQL, PolarDB, Aurora}, e.ID)) &&
+				(f != FeatInspect || slices.Contains([]string{MySQL, PolarDB, Aurora, MariaDB, Postgres, PolarDBPG}, e.ID))
 			if e.Supports(f) != want {
 				t.Errorf("%s supports %s = %v, want %v", e.ID, f, e.Supports(f), want)
 			}
@@ -26,7 +27,7 @@ func TestFeatures_ExistingEnginesKeepWhatTheyHad(t *testing.T) {
 func TestFeatures_MSSQL(t *testing.T) {
 	e, _ := ByID(MSSQL)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("mssql supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -36,7 +37,7 @@ func TestFeatures_MSSQL(t *testing.T) {
 func TestFeatures_ClickHouse(t *testing.T) {
 	e, _ := ByID(ClickHouse)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("clickhouse supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -46,7 +47,7 @@ func TestFeatures_ClickHouse(t *testing.T) {
 func TestFeatures_Snowflake(t *testing.T) {
 	e, _ := ByID(Snowflake)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("snowflake supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -59,7 +60,7 @@ func TestFeatures_Snowflake(t *testing.T) {
 func TestFeatures_Trino(t *testing.T) {
 	e, _ := ByID(Trino)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("trino supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -72,7 +73,7 @@ func TestFeatures_Trino(t *testing.T) {
 func TestFeatures_Hive(t *testing.T) {
 	e, _ := ByID(Hive)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("hive supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -85,7 +86,7 @@ func TestFeatures_Hive(t *testing.T) {
 func TestFeatures_Spanner(t *testing.T) {
 	e, _ := ByID(Spanner)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("spanner supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -98,7 +99,7 @@ func TestFeatures_Spanner(t *testing.T) {
 func TestFeatures_BigQuery(t *testing.T) {
 	e, _ := ByID(BigQuery)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("bigquery supports %s = %v, want %v", f, e.Supports(f), want)
 		}
@@ -111,7 +112,7 @@ func TestFeatures_BigQuery(t *testing.T) {
 func TestFeatures_Databricks(t *testing.T) {
 	e, _ := ByID(Databricks)
 	for _, f := range AllFeatures {
-		want := !slices.Contains([]Feature{FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
+		want := !slices.Contains([]Feature{FeatInspect, FeatOSC, FeatSchemaDiff, FeatBizQuery, FeatExecWindow}, f)
 		if e.Supports(f) != want {
 			t.Errorf("databricks supports %s = %v, want %v", f, e.Supports(f), want)
 		}

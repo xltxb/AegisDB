@@ -54,7 +54,7 @@ export interface EngineEntry {
 /** A gateway feature an engine may or may not have (backend engines.Feature). */
 export type EngineFeature =
   | 'exec' | 'cancel' | 'browse' | 'explain' | 'precheck' | 'export'
-  | 'bizQuery' | 'schemaDiff' | 'review' | 'execWindow' | 'readOnly' | 'osc'
+  | 'bizQuery' | 'schemaDiff' | 'review' | 'execWindow' | 'readOnly' | 'osc' | 'inspect'
 
 export interface EngineOption {
   /** Canonical id stored on the connection and accepted by the CSV importer. */

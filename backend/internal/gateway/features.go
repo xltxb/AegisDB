@@ -59,6 +59,8 @@ func featureMsg(engine string, f engines.Feature) error {
 		return apimsg.Errorf("%s 不支持只读用户执行:网关无法在数据库层保证只读", engine)
 	case engines.FeatOSC:
 		return apimsg.Errorf("%s 不支持在线变更", engine)
+	case engines.FeatInspect:
+		return apimsg.Errorf("%s 暂不支持巡检与智能诊断", engine)
 	}
 	return apimsg.Errorf("%s 暂不支持这项功能(目前只支持执行命令)", engine) // 未知的功能:不该发生
 }

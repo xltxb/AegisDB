@@ -55,7 +55,8 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly",
-        "osc"
+        "osc",
+        "inspect"
       ]
     },
     {
@@ -107,7 +108,8 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly",
-        "osc"
+        "osc",
+        "inspect"
       ]
     },
     {
@@ -159,7 +161,8 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly",
-        "osc"
+        "osc",
+        "inspect"
       ]
     },
     {
@@ -261,7 +264,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {
@@ -465,7 +469,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {
@@ -1121,7 +1126,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {

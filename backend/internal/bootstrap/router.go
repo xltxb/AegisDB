@@ -263,6 +263,9 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/inspection-reports/:id", menu("inspection"), inspection, h.GetInspectionReport)
 		a.GET("/inspection-reports/:id/html", menu("inspection"), inspection, h.InspectionReportHTML)
 		a.GET("/inspection-reports/:id/view", menu("inspection"), inspection, h.InspectionReportView)
+		// 网关巡检与智能诊断(.scratch/db-inspect):与查看报告同一道门。会主动连目标库,所以是 POST。
+		a.POST("/inspection-reports/run", menu("inspection"), inspection, h.RunInspection)
+		a.POST("/inspection-reports/diagnose", menu("inspection"), inspection, h.DiagnoseInstance)
 		a.GET("/schema-diff/connections", menu("schemadiff"), h.SchemaDiffConnections)
 		a.GET("/schema-diff/connections/:id/databases", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffDatabases)
 		a.GET("/schema-diff/connections/:id/schemas", menu("schemadiff"), h.NeedFeature(engines.FeatSchemaDiff), h.SchemaDiffSchemas)
