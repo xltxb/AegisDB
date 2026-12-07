@@ -4,7 +4,8 @@
 // (Touch),终端 WebSocket 连上 / 执行 / 断开时各记一笔(TermOpen / TermExec / TermClose)。
 //
 // 只在内存里:进程重启就清空,几十秒之内各个开着的页面再次请求,又会出现在这里。多副本部署时
-// 每个副本只看得到打到自己身上的请求。
+// 每个副本只记打到自己身上的请求;各副本定期把快照写进存储库,查询时合并(#278,见 service/presence_sync.go
+// 与本文件的 Merge)。
 //
 // 两个时间分开记:
 //   - LastSeen:最近一次任何请求。页面开着就会定时轮询(网关状态 5 秒、待办 20 秒),所以它回答
@@ -67,11 +68,18 @@ type Tracker struct {
 	sessions    map[string]*Session
 	termOwner   map[string]string // 终端 id → 会话 id
 	lastPersist map[int64]time.Time
-	now         func() time.Time
+	// droppedAt:最近被 DropUser 的人与时间(本副本或别的副本通知来的)。别的副本的快照有几秒延迟,
+	// 合并时据此滤掉作废之前的旧会话。只留 OnlineWindow。
+	droppedAt map[int64]time.Time
+	now       func() time.Time
+
+	// OnDrop:DropUser 之后调用(在锁外),由服务层接上跨副本总线,让别的副本也删掉。DropUserLocal 不调它。
+	OnDrop func(userID int64)
 }
 
 func New() *Tracker {
-	return &Tracker{sessions: map[string]*Session{}, termOwner: map[string]string{}, lastPersist: map[int64]time.Time{}, now: time.Now}
+	return &Tracker{sessions: map[string]*Session{}, termOwner: map[string]string{}, lastPersist: map[int64]time.Time{},
+		droppedAt: map[int64]time.Time{}, now: time.Now}
 }
 
 // Default 是进程里那一份。
@@ -164,9 +172,28 @@ func (t *Tracker) TermClose(termID string) {
 }
 
 // DropUser 去掉一个人的全部会话:退出登录、停用、重置口令都会让他的 token 全部作废。
+// 多副本部署时经 OnDrop 通知别的副本。
 func (t *Tracker) DropUser(userID int64) {
+	t.DropUserLocal(userID)
+	t.mu.Lock()
+	f := t.OnDrop
+	t.mu.Unlock()
+	if f != nil {
+		f(userID)
+	}
+}
+
+// DropUserLocal 只在本副本去掉(别的副本通知来的)。
+func (t *Tracker) DropUserLocal(userID int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	now := t.now()
+	t.droppedAt[userID] = now
+	for id, at := range t.droppedAt {
+		if now.Sub(at) > OnlineWindow {
+			delete(t.droppedAt, id)
+		}
+	}
 	delete(t.lastPersist, userID) // 再登录进来的第一次操作立刻写"最近活跃",不等上一轮的节流
 	for id, s := range t.sessions {
 		if s.UserID == userID {
@@ -244,4 +271,86 @@ func ShortUA(ua string) string {
 		return string(r[:40]) + "…"
 	}
 	return ua
+}
+
+// SetOnDrop 接上(或摘掉)跨副本通知。
+func (t *Tracker) SetOnDrop(f func(userID int64)) {
+	t.mu.Lock()
+	t.OnDrop = f
+	t.mu.Unlock()
+}
+
+// droppedAfter:这个会话的最后一次请求早于此人被作废的时刻,就不该再算在线。
+func (t *Tracker) droppedAfter(userID int64, lastSeen time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at, ok := t.droppedAt[userID]
+	return ok && !lastSeen.After(at)
+}
+
+// Merge 把本副本的在线快照与别的副本写进存储库的快照合成一份(#278)。
+//
+// 负载均衡会把同一个浏览器的请求分到不同副本,所以同一会话(SessionID,即 token 的 jti)可能每个副本各有一段:
+// 最近请求 / 最近操作取最新的那一份(连同它的来源 IP、浏览器、页面),终端取并集(一条终端 WebSocket 只连在一个副本上)。
+// 作废之前的旧会话(别的副本的快照有几秒延迟)滤掉;过了在线窗口、又没有终端的也去掉。
+func (t *Tracker) Merge(local []Snapshot, remote ...[]Snapshot) []Snapshot {
+	now := t.now()
+	by := map[string]*Snapshot{}
+	order := []string{}
+	add := func(s Snapshot) {
+		if t.droppedAfter(s.UserID, s.LastSeen) {
+			return
+		}
+		cur := by[s.SessionID]
+		if cur == nil {
+			c := s
+			c.Terms = append([]Term(nil), s.Terms...)
+			by[s.SessionID] = &c
+			order = append(order, s.SessionID)
+			return
+		}
+		if s.LastSeen.After(cur.LastSeen) {
+			cur.LastSeen, cur.IP, cur.UserAgent, cur.Name, cur.Email = s.LastSeen, s.IP, s.UserAgent, s.Name, s.Email
+		}
+		if s.LastAction.After(cur.LastAction) {
+			cur.LastAction, cur.LastPath = s.LastAction, s.LastPath
+		}
+		if cur.LoginAt.IsZero() {
+			cur.LoginAt = s.LoginAt
+		}
+		seen := map[string]bool{}
+		for _, tm := range cur.Terms {
+			seen[tm.ID] = true
+		}
+		for _, tm := range s.Terms {
+			if !seen[tm.ID] {
+				cur.Terms = append(cur.Terms, tm)
+			}
+		}
+	}
+	for _, s := range local {
+		add(s)
+	}
+	for _, r := range remote {
+		for _, s := range r {
+			add(s)
+		}
+	}
+	out := make([]Snapshot, 0, len(order))
+	for _, id := range order {
+		s := by[id]
+		if now.Sub(s.LastSeen) > OnlineWindow && len(s.Terms) == 0 {
+			continue
+		}
+		sort.Slice(s.Terms, func(i, j int) bool { return s.Terms[i].OpenedAt.Before(s.Terms[j].OpenedAt) })
+		out = append(out, *s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].LastAction, out[j].LastAction
+		if !a.Equal(b) {
+			return a.After(b)
+		}
+		return out[i].SessionID < out[j].SessionID
+	})
+	return out
 }

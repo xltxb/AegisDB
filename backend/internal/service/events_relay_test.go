@@ -117,17 +117,19 @@ func TestEventRelay_PostgreSQL(t *testing.T) {
 	checkRelay(t, openStore(t))
 }
 
-func TestEventRelay_MySQL(t *testing.T) {
+// mysqlStore 在真 MySQL 上建一个跑过生产迁移的空库;没设 AEGISDB_TEST_STORE_MYSQL 就跳过。
+func mysqlStore(t *testing.T, tag string) *gorm.DB {
+	t.Helper()
 	base := os.Getenv("AEGISDB_TEST_STORE_MYSQL")
 	if base == "" {
 		t.Skip("未设置 AEGISDB_TEST_STORE_MYSQL,跳过真实 MySQL 存储库用例")
 	}
-	name := fmt.Sprintf("vt_relay_%d", os.Getpid())
+	name := fmt.Sprintf("vt_%s_%d", tag, os.Getpid())
 	admin, err := sql.Open("mysql", base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(func() { admin.Close() })
 	_, _ = admin.Exec("DROP DATABASE IF EXISTS " + name)
 	if _, err := admin.Exec("CREATE DATABASE " + name + " CHARACTER SET utf8mb4"); err != nil {
 		t.Fatal(err)
@@ -144,6 +146,11 @@ func TestEventRelay_MySQL(t *testing.T) {
 	if err := sqlmigrate.Run(g, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
+	return g
+}
+
+func TestEventRelay_MySQL(t *testing.T) {
+	g := mysqlStore(t, "relay")
 	// 启动前就在表里的事件不重放
 	repo := repository.New(g)
 	if err := repo.AddLiveEvent(&model.LiveEvent{Origin: "other", Kind: "incident", RefID: 777, Status: "pending"}); err != nil {

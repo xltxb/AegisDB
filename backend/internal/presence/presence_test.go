@@ -94,3 +94,68 @@ func TestPresence_DropUserResetsPersistThrottle(t *testing.T) {
 		t.Error("重新登录后的第一次操作应立刻写库,不受上一轮节流影响")
 	}
 }
+
+// #278:各副本的快照按会话合并 —— 同一个 token 的请求被负载均衡分到两台上时,最近请求 / 操作取新的,终端取并集。
+func TestPresence_MergeAcrossReplicas(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)}
+	tr := newAt(c)
+	tr.Touch(Visit{SessionID: "s1", UserID: 1, Name: "A", IP: "10.0.0.1", Path: "/api/v1/approvals"})
+	tr.TermOpen("s1", "t-local")
+	local := tr.Online()
+
+	later := c.t.Add(20 * time.Second)
+	remote := []Snapshot{
+		{Session: Session{SessionID: "s1", UserID: 1, Name: "A", IP: "10.0.0.9", LastSeen: later, LastAction: later, LastPath: "/api/v1/releases"},
+			Terms: []Term{{ID: "t-remote", Instance: "order-prod", OpenedAt: later}}},
+		{Session: Session{SessionID: "s2", UserID: 2, Name: "B", LastSeen: later, LastAction: later}},
+	}
+	c.t = later
+	got := tr.Merge(local, remote)
+	if len(got) != 2 {
+		t.Fatalf("两个会话,得到 %d 个: %+v", len(got), got)
+	}
+	var s1 Snapshot
+	for _, s := range got {
+		if s.SessionID == "s1" {
+			s1 = s
+		}
+	}
+	if !s1.LastSeen.Equal(later) || s1.IP != "10.0.0.9" || s1.LastPath != "/api/v1/releases" {
+		t.Errorf("最近请求 / 操作取新的那一份: %+v", s1.Session)
+	}
+	if len(s1.Terms) != 2 || s1.Terms[0].ID != "t-local" || s1.Terms[1].ID != "t-remote" {
+		t.Errorf("终端取并集、按打开时间排: %+v", s1.Terms)
+	}
+}
+
+// #278:作废(本副本的 DropUser 或别的副本通知来的 DropUserLocal)之前的远端旧快照不再算在线;之后的新会话照常。
+func TestPresence_MergeSkipsSessionsDroppedEarlier(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)}
+	tr := newAt(c)
+	var notified []int64
+	tr.SetOnDrop(func(id int64) { notified = append(notified, id) })
+	before := c.t.Add(-5 * time.Second)
+	stale := []Snapshot{{Session: Session{SessionID: "old", UserID: 7, LastSeen: before, LastAction: before}}}
+
+	tr.DropUser(7)
+	if len(notified) != 1 || notified[0] != 7 {
+		t.Errorf("DropUser 要通知别的副本: %v", notified)
+	}
+	tr.DropUserLocal(8)
+	if len(notified) != 1 {
+		t.Errorf("DropUserLocal(别的副本通知来的)不再转发: %v", notified)
+	}
+	if got := tr.Merge(nil, stale); len(got) != 0 {
+		t.Errorf("作废前的旧快照不该算在线: %+v", got)
+	}
+	c.t = c.t.Add(10 * time.Second)
+	fresh := []Snapshot{{Session: Session{SessionID: "new", UserID: 7, LastSeen: c.t, LastAction: c.t}}}
+	if got := tr.Merge(nil, fresh); len(got) != 1 {
+		t.Errorf("作废之后重新登录的会话照常: %+v", got)
+	}
+	// 过了在线窗口又没有终端的远端会话也去掉
+	c.t = c.t.Add(OnlineWindow + time.Second)
+	if got := tr.Merge(nil, fresh); len(got) != 0 {
+		t.Errorf("过期会话: %+v", got)
+	}
+}

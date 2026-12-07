@@ -32,9 +32,9 @@ type onlineSession struct {
 }
 
 // OnlineUsers 列出此刻在线的登录会话(见 presence):谁、从哪、用什么浏览器、最近一次操作、
-// 开着哪些终端。只在内存里,进程重启清空;多副本部署时只看得到本副本。
+// 开着哪些终端。各副本内存里记、定期写进存储库,这里合并全部副本(#278)。
 func (h *Handler) OnlineUsers(c *gin.Context) {
-	snaps := presence.Default.Online()
+	snaps := h.Svc.OnlineSessions()
 	out := make([]onlineSession, 0, len(snaps))
 	users := map[int64]bool{}
 	terms := 0
