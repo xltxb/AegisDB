@@ -180,6 +180,11 @@ func inspectFindings(s *gateway.InspectSnapshot) []model.InspectionFinding {
 		}
 	}
 
+	// 引擎特有的健康结论(TiKV 节点状态、MemStore 水位 …):采集器按读到的事实给出,原样列入
+	for _, h := range s.Health {
+		add(h.Severity, h.Category, h.Title, h.Object, h.Detail)
+	}
+
 	// 无主键表
 	if n := len(s.NoPKTables); n > 0 {
 		more := ""

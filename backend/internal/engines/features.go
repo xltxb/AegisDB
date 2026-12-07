@@ -62,8 +62,9 @@ var sqlFeatures = []Feature{
 var withOSC = append(append([]Feature(nil), sqlFeatures...), FeatOSC)
 
 // 巡检(FeatInspect)只给写了采集器的引擎:MySQL、PolarDB、Aurora MySQL、MariaDB(information_schema /
-// performance_schema / InnoDB 视图)与 PostgreSQL、PolarDB-PG(pg_stat_*)。TiDB、OceanBase、Doris 等
-// 虽然说 MySQL 协议,系统视图另成一套,采集器认不得。
+// performance_schema / InnoDB 视图)、PostgreSQL、PolarDB-PG(pg_stat_*),以及 TiDB、OceanBase(#281:
+// 说 MySQL 协议但系统视图另成一套,各有采集器,见 gateway/inspect_tidb.go、inspect_oceanbase.go)。
+// Doris、StarRocks 等仍认不得。
 var (
 	withOSCInspect = append(append([]Feature(nil), withOSC...), FeatInspect)
 	sqlInspect     = append(append([]Feature(nil), sqlFeatures...), FeatInspect)

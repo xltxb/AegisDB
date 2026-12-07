@@ -213,7 +213,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {
@@ -316,7 +317,8 @@ export const catalogue = {
         "schemaDiff",
         "review",
         "execWindow",
-        "readOnly"
+        "readOnly",
+        "inspect"
       ]
     },
     {

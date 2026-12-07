@@ -94,11 +94,15 @@ func RealExplainDigest(ctx context.Context, conn *model.Connection, digest strin
 		return nil, err
 	}
 	defer c.Close()
-	switch engineFamily(conn.Engine) {
-	case familyMySQL:
+	switch inspectDialect(conn.Engine) {
+	case dialectMySQL:
 		return explainMySQL(ctx, c, digest)
-	case familyPostgres:
+	case dialectPostgres:
 		return explainPG(ctx, c, digest)
+	case dialectTiDB:
+		return explainTiDB(ctx, c, digest)
+	case dialectOceanBase:
+		return explainOceanBase(ctx, c, digest)
 	}
 	return nil, FeatureErr(conn.Engine, engines.FeatInspect)
 }

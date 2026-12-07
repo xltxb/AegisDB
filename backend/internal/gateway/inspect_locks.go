@@ -55,6 +55,20 @@ func clientHost(h string) string {
 	return h
 }
 
+// lockGraph 按方言采锁等待图(会话指纹与止血前的现场核对也用它)。
+func (in *inspector) lockGraph() {
+	switch in.snap.Dialect {
+	case dialectMySQL:
+		in.mysqlLockGraph()
+	case dialectPostgres:
+		in.pgLockGraph()
+	case dialectTiDB:
+		in.tidbLockGraph()
+	case dialectOceanBase:
+		in.obLockGraph()
+	}
+}
+
 // ---- MySQL 系 ----
 
 func (in *inspector) mysqlLockGraph() {
@@ -172,4 +186,34 @@ func (in *inspector) pgLockGraph() {
 			})
 		}
 	})
+}
+
+// blockedFromGraph:锁图上在等锁、但没被"等锁会话"探查列出来的会话补进 Blocked(TiDB 自动提交的语句走乐观提交,
+// 在 prewrite 阶段等锁,事务状态是 Committing 而不是 LockWaiting)。顺手填上阻塞者。
+func (in *inspector) blockedFromGraph() {
+	s := in.snap
+	have := map[string]int{}
+	for i, b := range s.Blocked {
+		have[b.ID] = i
+	}
+	nodes := map[string]InspectLockNode{}
+	for _, n := range s.LockNodes {
+		nodes[n.ID] = n
+	}
+	for _, e := range s.LockEdges {
+		if i, ok := have[e.Waiter]; ok {
+			if s.Blocked[i].Blockers == "" {
+				s.Blocked[i].Blockers = e.Blocker
+			}
+			continue
+		}
+		n := nodes[e.Waiter]
+		secs := e.WaitSec
+		if secs == 0 {
+			secs = n.QuerySec
+		}
+		have[e.Waiter] = len(s.Blocked)
+		s.Blocked = append(s.Blocked, InspectSession{Kind: "lock-wait", ID: e.Waiter, DB: n.DB, State: n.State,
+			Seconds: secs, SQL: n.SQL, Blockers: e.Blocker})
+	}
 }
