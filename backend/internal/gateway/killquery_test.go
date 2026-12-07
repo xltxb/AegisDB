@@ -78,6 +78,23 @@ func TestWatchKill_NoKillAfterNormalFinish(t *testing.T) {
 	}
 }
 
+// ctx 结束后驱动立刻让语句带错返回,调用方紧接着 stop() —— 这时看守 goroutine 可能还没
+// 被调度到。stop 不能把这当成"正常跑完"而吞掉 KILL:库端语句还在跑。
+// (曾经的竞态:真实 MySQL 上 TestMySQLCancelKillsServerSideQuery 约 1/6 失败。)
+func TestWatchKill_StopRightAfterCancelStillKills(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		f := &fakeKill{}
+		f.install(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		stop := watchKill(ctx, mysqlConn, int64(i))
+		cancel()
+		stop() // 不给看守 goroutine 任何喘息
+		if f.n() != 1 {
+			t.Fatalf("第 %d 次:ctx 结束后立刻 stop,应当仍发一次 KILL 且 stop 返回前已发完,实际 %v", i, f.calls)
+		}
+	}
+}
+
 // stop 必须等进行中的 KILL 做完才返回:否则连接先回了池子,KILL 打到别人的语句上。
 func TestWatchKill_StopWaitsForInFlightKill(t *testing.T) {
 	f := &fakeKill{block: make(chan struct{})}
