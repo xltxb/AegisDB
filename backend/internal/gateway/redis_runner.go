@@ -174,7 +174,19 @@ func redisRefusal(c *redisCmd, readOnly bool) error {
 		hint, refused = redisSessionCmds[c.Name]
 	}
 	if refused {
-		return apimsg.Errorf("%s 不在网关执行:%s", v, hint)
+		switch hint {
+		case "db":
+			return apimsg.Errorf("SELECT 不在网关执行:切库用终端的 \\c 库号,或在连接上填库号")
+		case "tx":
+			return apimsg.Errorf("%s 不在网关执行:网关不支持事务,每条命令独立执行", v)
+		case "sub":
+			return apimsg.Errorf("%s 不在网关执行:网关不支持订阅", v)
+		case "hold":
+			return apimsg.Errorf("%s 不在网关执行:它会一直占着连接", v)
+		case "auth":
+			return apimsg.Errorf("AUTH 不在网关执行:账号在连接上配置")
+		}
+		return apimsg.Errorf("%s 不在网关执行:网关的连接由网关管理", v)
 	}
 	if readOnly && !redisReadOnlyCmd(c) {
 		return apimsg.Errorf("只读执行只能运行读命令")

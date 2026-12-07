@@ -1074,6 +1074,56 @@ export const catalogue = {
       ]
     },
     {
+      "id": "redis",
+      "label": "Redis",
+      "family": "redis",
+      "defaultPort": 6379,
+      "offered": true,
+      "credential": "host",
+      "fields": [
+        {
+          "key": "host",
+          "store": "column",
+          "kind": "text",
+          "required": true,
+          "locates": true
+        },
+        {
+          "key": "port",
+          "store": "column",
+          "kind": "number",
+          "locates": true
+        },
+        {
+          "key": "database",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "username",
+          "store": "column",
+          "kind": "text"
+        },
+        {
+          "key": "password",
+          "store": "column",
+          "kind": "password"
+        },
+        {
+          "key": "tls",
+          "store": "option",
+          "kind": "text",
+          "locates": true
+        }
+      ],
+      "features": [
+        "exec",
+        "cancel",
+        "browse",
+        "readOnly"
+      ]
+    },
+    {
       "id": "polardb-postgres",
       "label": "",
       "family": "postgres",
@@ -1270,7 +1320,7 @@ export const catalogue = {
     },
     {
       "label": "Redis 7",
-      "id": ""
+      "id": "redis"
     },
     {
       "label": "ClickHouse",
@@ -1535,6 +1585,14 @@ export const catalogue = {
     {
       "label": "MongoDB",
       "id": "mongodb"
+    },
+    {
+      "label": "redis",
+      "id": "redis"
+    },
+    {
+      "label": "Redis",
+      "id": "redis"
     },
     {
       "label": "polardb-postgres",

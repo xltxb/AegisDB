@@ -246,37 +246,16 @@ var redisCommands = func() map[string]string {
 	return m
 }()
 
-// redisSessionCmds:改这条连接的会话状态、或把连接一直占着的命令。Runner 不执行,给出替代的写法。
+// redisSessionCmds:改这条连接的会话状态、或把连接一直占着的命令 → 不执行的缘由(redisRefusal)。
 var redisSessionCmds = map[string]string{
-	"SELECT":          "切库用终端的 \\c 库号,或在连接上填库号(0–15)",
-	"MULTI":           "网关不支持事务:每条命令独立执行",
-	"EXEC":            "网关不支持事务:每条命令独立执行",
-	"DISCARD":         "网关不支持事务:每条命令独立执行",
-	"WATCH":           "网关不支持事务:每条命令独立执行",
-	"UNWATCH":         "网关不支持事务:每条命令独立执行",
-	"SUBSCRIBE":       "网关不支持订阅",
-	"PSUBSCRIBE":      "网关不支持订阅",
-	"SSUBSCRIBE":      "网关不支持订阅",
-	"UNSUBSCRIBE":     "网关不支持订阅",
-	"PUNSUBSCRIBE":    "网关不支持订阅",
-	"SUNSUBSCRIBE":    "网关不支持订阅",
-	"MONITOR":         "网关不支持 MONITOR",
-	"SYNC":            "网关不支持复制协议",
-	"PSYNC":           "网关不支持复制协议",
-	"RESET":           "网关的连接由网关管理",
-	"AUTH":            "账号在连接上配置",
-	"HELLO":           "网关的连接由网关管理",
-	"QUIT":            "网关的连接由网关管理",
-	"READONLY":        "网关的连接由网关管理",
-	"READWRITE":       "网关的连接由网关管理",
-	"ASKING":          "网关的连接由网关管理",
-	"CLIENT REPLY":    "网关的连接由网关管理",
-	"CLIENT TRACKING": "网关的连接由网关管理",
-	"CLIENT CACHING":  "网关的连接由网关管理",
-	"CLIENT SETNAME":  "网关的连接由网关管理",
-	"CLIENT SETINFO":  "网关的连接由网关管理",
-	"CLIENT NO-EVICT": "网关的连接由网关管理",
-	"CLIENT NO-TOUCH": "网关的连接由网关管理",
+	"SELECT": "db",
+	"MULTI":  "tx", "EXEC": "tx", "DISCARD": "tx", "WATCH": "tx", "UNWATCH": "tx",
+	"SUBSCRIBE": "sub", "PSUBSCRIBE": "sub", "SSUBSCRIBE": "sub", "UNSUBSCRIBE": "sub", "PUNSUBSCRIBE": "sub", "SUNSUBSCRIBE": "sub",
+	"MONITOR": "hold", "SYNC": "hold", "PSYNC": "hold",
+	"AUTH":  "auth",
+	"RESET": "conn", "HELLO": "conn", "QUIT": "conn", "READONLY": "conn", "READWRITE": "conn", "ASKING": "conn",
+	"CLIENT REPLY": "conn", "CLIENT TRACKING": "conn", "CLIENT CACHING": "conn", "CLIENT SETNAME": "conn",
+	"CLIENT SETINFO": "conn", "CLIENT NO-EVICT": "conn", "CLIENT NO-TOUCH": "conn",
 }
 
 // redisHighRisk:动词 → 写进规则的操作名。各环境都要审批。
