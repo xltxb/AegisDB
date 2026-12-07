@@ -155,7 +155,7 @@ func (x *Executor) Run(ctx context.Context, conn *model.Connection, sql string, 
 	// 判定与下发读的是两份文本:判定读剥过注释的,下发读原文。服务器要是把某种"注释"当语句执行,
 	// 判定看到的就是空,而空语句按只读放行 —— /*T! …*/(2026-10)、/*M! …*/(2026-11)都是这么
 	// 绕过全部判定的。这里是那一类问题的兜底:再冒出一种没见过的可执行注释,也到不了服务器。
-	if engineFamily(conn.Engine) != familyMongo && len(SplitForJudge(conn.Engine, sql)) == 0 {
+	if !nonSQL(conn.Engine) && len(SplitForJudge(conn.Engine, sql)) == 0 {
 		return ExecResult{Output: "· 只有注释或空白,没有可执行的语句", Ms: elapsed(), OutputRef: model.NewRuleRef(model.OutNothingToRun)}
 	}
 	if RealExecSupported(conn) {

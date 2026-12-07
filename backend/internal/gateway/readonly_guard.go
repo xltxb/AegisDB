@@ -76,7 +76,7 @@ func ReadOnlyStatements(engine, sqlText string) bool {
 			}
 			continue
 		}
-		if SessionScoped(st) || PlanOnly(st) || (engineFamily(engine) != familyMongo && MetadataRead(st)) {
+		if !nonSQL(engine) && (SessionScoped(st) || PlanOnly(st) || MetadataRead(st)) {
 			continue
 		}
 		if _, c := statementCapability(d, judgedText(engine, d, st)); c != "select" || EffectfulCallFor(engine, st) != "" {

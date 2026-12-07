@@ -104,6 +104,11 @@ func checkConnColumns(e engines.Engine, label, username, password, database stri
 			return invalidf("缺少必填项:%s", c.key)
 		}
 	}
+	if e.ID == engines.Redis {
+		if err := gateway.CheckRedisDatabase(strings.TrimSpace(database)); err != nil {
+			return asInputError(err)
+		}
+	}
 	if e.ID == engines.MongoDB {
 		if err := gateway.CheckMongoDatabase(strings.TrimSpace(database)); err != nil {
 			return asInputError(err)
@@ -147,6 +152,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 	if e.ID == engines.Databricks {
 		// HTTP 路径的写法(gateway.CheckDatabricksOptions)
 		if err := gateway.CheckDatabricksOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
+	if e.ID == engines.Redis {
+		// tls 的写法(gateway.CheckRedisOptions)
+		if err := gateway.CheckRedisOptions(out); err != nil {
 			return nil, asInputError(err)
 		}
 	}

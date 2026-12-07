@@ -47,6 +47,8 @@ const (
 	FamilyBigQuery Family = "bigquery"
 	// Databricks SQL 的 Thrift-over-HTTP 接口(databricks-sql-go,外面包一层,ADR 0041)。
 	FamilyDatabricks Family = "databricks"
+	// Redis 的 RESP 协议(go-redis v9,Runner,ADR 0043)。命令按 redis-cli 的写法,由网关解析与判定。
+	FamilyRedis Family = "redis"
 )
 
 // Review dialects (internal/review). They differ from families where a product
@@ -96,6 +98,8 @@ const (
 	// ClickHouse(原生协议,默认端口 9000;9440 是 TLS):只读靠每条语句带 readonly=1(ADR 0035)。
 	ClickHouse = "clickhouse"
 	MongoDB    = "mongodb"
+	// Redis(go-redis v9,经 Runner):库号 0–15 作为「库」;没有数据库层面的只读,只读执行只放行读命令(ADR 0043)。
+	Redis = "redis"
 	// Snowflake(gosnowflake,按 account 连接):没有会话级只读,只读靠账号下没有能带出库外副作用的
 	// 函数(ADR 0036)。
 	Snowflake = "snowflake"
@@ -242,7 +246,7 @@ func (e Engine) Drivable() bool {
 		return true
 	}
 	switch e.Family {
-	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo:
+	case FamilyMySQL, FamilyPostgres, FamilyOracle, FamilyMSSQL, FamilyClickHouse, FamilySnowflake, FamilyTrino, FamilyHive, FamilySpanner, FamilyBigQuery, FamilyDatabricks, FamilyMongo, FamilyRedis:
 		return true
 	}
 	return false
@@ -321,6 +325,15 @@ var catalogue = []Engine{
 		{Key: "authSource", Store: StoreOption, Kind: KindText},
 		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
 		{Key: "replicaSet", Store: StoreOption, Kind: KindText},
+	}},
+	// Redis(ADR 0043):库字段是库号 0–15(不填是 0);账号可以不填(Redis 6 以前只有口令);tls 填 true 走 TLS
+	{ID: Redis, Label: "Redis", Family: FamilyRedis, Features: redisFeatures, Review: ReviewGeneric, DefaultPort: 6379, Credential: FieldHost, Fields: []Field{
+		{Key: FieldHost, Store: StoreColumn, Kind: KindText, Required: true, Locates: true},
+		{Key: FieldPort, Store: StoreColumn, Kind: KindNumber, Locates: true},
+		{Key: FieldDatabase, Store: StoreColumn, Kind: KindText},
+		{Key: FieldUsername, Store: StoreColumn, Kind: KindText},
+		{Key: FieldPassword, Store: StoreColumn, Kind: KindPassword},
+		{Key: "tls", Store: StoreOption, Kind: KindText, Locates: true},
 	}},
 	// Not offered in the dropdown, but stored labels must still resolve.
 	{ID: PolarDBPG, Family: FamilyPostgres, Review: ReviewGeneric, DefaultPort: 5432, Features: sqlFeatures},
@@ -413,6 +426,8 @@ func Resolve(label string) Engine {
 		return pick(BigQuery)
 	case has("dynamo"):
 		return pick(DynamoDB)
+	case has("redis", "valkey"):
+		return pick(Redis)
 	case has("databricks"):
 		return pick(Databricks)
 	case has("cockroach", "crdb"):

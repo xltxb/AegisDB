@@ -51,6 +51,9 @@ func plausibleIdent(s string) bool {
 // TableColumns 返回一张表的列名(建表顺序、原始大小写)。name 可以带限定名:MySQL 系是库,
 // PostgreSQL 系是 schema,Oracle 是 owner。没有这张表返回空切片。
 func tableColumnsOnce(conn *model.Connection, name string) ([]string, error) {
+	if engineFamily(conn.Engine) == familyRedis {
+		return redisColumns(conn, name) // 键名里可以有 . 与 :,不拆限定名(redis_browse.go)
+	}
 	qual, table := SplitQualified(name)
 	if !plausibleIdent(table) || (qual != "" && !plausibleIdent(qual)) {
 		return nil, ErrBadTableName
