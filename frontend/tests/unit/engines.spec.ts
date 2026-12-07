@@ -38,7 +38,7 @@ test('engine ids resolve to the same families the backend uses', () => {
 // Anything the gateway cannot speak must be reported as such rather than being
 // quietly attached to the nearest driver.
 test('engines the gateway cannot drive are not drivable', () => {
-  for (const e of ['cassandra', '']) {
+  for (const e of ['neo4j', '']) {
     expect(engineFamily(e), e).toBe('')
     expect(isDrivable(e), e).toBe(false)
   }

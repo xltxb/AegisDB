@@ -85,7 +85,7 @@ func updateHostPort(e engines.Engine, label, raw string) (string, int, error) {
 // mongoMembers:MongoDB 的地址写多个副本集成员(a:27017,b:27017)时原样保存(去掉空白),端口字段只给
 // 没写端口的成员用;拆成 host 与 port 会把最后一个成员的端口当成整个地址的端口。
 func mongoMembers(e engines.Engine, raw string, port *int) (string, int, bool) {
-	if e.Family != engines.FamilyMongo || !strings.Contains(raw, ",") {
+	if (e.Family != engines.FamilyMongo && e.Family != engines.FamilyCassandra) || !strings.Contains(raw, ",") {
 		return "", 0, false
 	}
 	p := connDefaultPort(e)
@@ -110,6 +110,11 @@ func checkConnColumns(e engines.Engine, label, username, password, database stri
 		}
 		if f.Required && c.key != engines.FieldPassword && strings.TrimSpace(c.v) == "" {
 			return invalidf("缺少必填项:%s", c.key)
+		}
+	}
+	if e.ID == engines.Cassandra {
+		if err := gateway.CheckCassandraDatabase(strings.TrimSpace(database)); err != nil {
+			return asInputError(err)
 		}
 	}
 	if e.ID == engines.Redis {
@@ -160,6 +165,12 @@ func connOptions(e engines.Engine, label string, in map[string]string) (model.Co
 	if e.ID == engines.Databricks {
 		// HTTP 路径的写法(gateway.CheckDatabricksOptions)
 		if err := gateway.CheckDatabricksOptions(out); err != nil {
+			return nil, asInputError(err)
+		}
+	}
+	if e.ID == engines.Cassandra {
+		// 一致性级别、数据中心名、tls 的写法(gateway.CheckCassandraOptions)
+		if err := gateway.CheckCassandraOptions(out); err != nil {
 			return nil, asInputError(err)
 		}
 	}

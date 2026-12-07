@@ -19,12 +19,13 @@
 // risk engine reads SQL, and an unrecognised verb must never resolve to READ
 // (`db.orders.drop()` judged a harmless read). MongoDB has one (backend
 // gateway/mongo_*.go, ADR 0042), and so do Redis (gateway/redis_*.go, ADR 0043) and
-// Elasticsearch (gateway/es_*.go, ADR 0044) and DynamoDB (gateway/dynamo_*.go, ADR 0045).
+// Elasticsearch (gateway/es_*.go, ADR 0044) DynamoDB (gateway/dynamo_*.go, ADR 0045)
+// and Cassandra (gateway/cql_*.go, ADR 0046).
 
 import { catalogue } from './engineCatalogue'
 
 /** Wire protocols the gateway can speak; '' means "not drivable". */
-export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | 'elasticsearch' | 'dynamodb' | ''
+export type EngineFamily = 'mysql' | 'postgres' | 'oracle' | 'mssql' | 'clickhouse' | 'snowflake' | 'trino' | 'hive' | 'spanner' | 'bigquery' | 'databricks' | 'mongo' | 'redis' | 'elasticsearch' | 'dynamodb' | 'cassandra' | ''
 
 /** Where a connection field is kept (backend engines.Store, ADR 0026). */
 export type FieldStore = 'column' | 'option' | 'secret'
@@ -68,7 +69,7 @@ export interface EngineOption {
 /** Every catalogue entry, generated from the backend (see engineCatalogue.ts). */
 export const CATALOGUE: EngineEntry[] = catalogue.engines as EngineEntry[]
 
-const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis', 'elasticsearch', 'dynamodb'])
+const DRIVABLE = new Set<string>(['mysql', 'postgres', 'oracle', 'mssql', 'clickhouse', 'snowflake', 'trino', 'hive', 'spanner', 'bigquery', 'databricks', 'mongo', 'redis', 'elasticsearch', 'dynamodb', 'cassandra'])
 
 /** The engines the console offers, in dropdown order. */
 export const ENGINES: EngineOption[] = CATALOGUE
@@ -103,6 +104,7 @@ export function resolveEngine(label: string): EngineEntry | undefined {
   if (has('bigquery')) return byId('bigquery')
   if (has('dynamo')) return byId('dynamodb')
   if (has('redis', 'valkey')) return byId('redis')
+  if (has('cassandra', 'scylla')) return byId('cassandra')
   if (has('elasticsearch', 'elastic search', 'opensearch')) return byId('elasticsearch')
   if (has('databricks')) return byId('databricks')
   // PolarDB / Aurora 各有 PostgreSQL 版:PG 标记先认

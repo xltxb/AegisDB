@@ -65,6 +65,9 @@ const RE_REDIS_AUTH = new RegExp(`^(\\s*auth\\s+(?:${REDIS_VAL}\\s+)?)${REDIS_VA
 const RE_REDIS_HELLO = new RegExp(`(\\bhello\\b[^\\n]*?\\bauth\\s+${REDIS_VAL}\\s+)${REDIS_VAL}`, 'gi')
 const RE_REDIS_MIGRATE = new RegExp(`(\\bmigrate\\b[^\\n]*?\\b(?:auth|auth2\\s+${REDIS_VAL})\\s+)${REDIS_VAL}`, 'gi')
 const RE_REDIS_CONFIG = new RegExp(`(\\bconfig\\s+set\\b[^\\n]*?\\b(?:requirepass|masterauth)\\s+)${REDIS_VAL}`, 'gi')
+// cqlsh's LOGIN user 'pw': the whole line, password quoted — so neither CQL's
+// `LOGIN = true` nor prose such as "login via sso" is touched.
+const RE_CQL_LOGIN = new RegExp(`^(\\s*login\\s+${REDIS_VAL}\\s+)${QUOTED}[ \\t]*;?[ \\t]*$`, 'gim')
 const RE_REDIS_ACL_LINE = /^\s*acl\s+setuser\b[^\n]*/gim
 const RE_REDIS_ACL_SECRET = /(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)/g
 // Credential keys in a JSON request body (Elasticsearch _security, snapshot repository
@@ -108,6 +111,7 @@ export function redactSecrets(sql: string): string {
     .replace(RE_JSON_SECRET, "$1'***'")
     .replace(RE_PASSWORD_KV, (m, key: string) => (/[^\s=]$/.test(key) && m[key.length] === '"' ? m : key + "'***'"))
     .replace(RE_MONGO_PWD, "$1'***'")
+    .replace(RE_CQL_LOGIN, "$1'***'")
     .replace(RE_REDIS_AUTH, "$1'***'")
     .replace(RE_REDIS_HELLO, "$1'***'")
     .replace(RE_REDIS_MIGRATE, "$1'***'")

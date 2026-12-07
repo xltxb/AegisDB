@@ -73,6 +73,9 @@ func realMetadataOnce(conn *model.Connection) ([]MetaTableRow, []MetaColumnRow, 
 	if !RealExecSupported(conn) {
 		return nil, nil, apimsg.Errorf("实例未配置真实执行凭据,无法探查元数据")
 	}
+	if engineFamily(conn.Engine) == familyCassandra {
+		return realMetadataCassandra(conn) // keyspace、表、列(cql_browse.go)
+	}
 	if engineFamily(conn.Engine) == familyDynamo {
 		return realMetadataDynamo(conn) // 表、主键与抽样的属性(dynamo_browse.go)
 	}

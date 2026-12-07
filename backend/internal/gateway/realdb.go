@@ -64,13 +64,14 @@ const (
 	familyRedis      = string(engines.FamilyRedis)
 	familyES         = string(engines.FamilyElasticsearch)
 	familyDynamo     = string(engines.FamilyDynamoDB)
+	familyCassandra  = string(engines.FamilyCassandra)
 )
 
-// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch、DynamoDB —— PartiQL 像 SQL,但只认它自己的那几种语句)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
+// nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch、DynamoDB、Cassandra —— PartiQL 与 CQL 像 SQL,但只认它们自己的那几种语句)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
 // 没有 WHERE、SET STATEMENT、只有注释的语句)对它们没有意义,判定只走方言。
 func nonSQL(engine string) bool {
 	f := engineFamily(engine)
-	return f == familyMongo || f == familyRedis || f == familyES || f == familyDynamo
+	return f == familyMongo || f == familyRedis || f == familyES || f == familyDynamo || f == familyCassandra
 }
 
 // engineFamily maps an engine label to the wire protocol used to reach it, or ""
@@ -264,7 +265,7 @@ func ValidHost(host string) bool { return validHostRe.MatchString(host) }
 // HostChecked 说明这个引擎的 Host 字段要不要做地址校验。Mongo 的 Host 可以是逗号分隔的
 // 副本集地址。
 func HostChecked(engine string) bool {
-	return engineFamily(engine) != familyMongo
+	return engineFamily(engine) != familyMongo && engineFamily(engine) != familyCassandra
 }
 
 // oracleTarget parses the Oracle "数据库名" field into go-ora connection params.

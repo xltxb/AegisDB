@@ -50,6 +50,8 @@ func DialectFor(engine string) Dialect {
 		return esDialect{}
 	case familyDynamo:
 		return dynamoDialect{}
+	case familyCassandra:
+		return cqlDialect{}
 	case familyMSSQL:
 		return tsqlDialect{}
 	case familyClickHouse:

@@ -38,6 +38,8 @@ const (
 	RuleTrinoHighRisk      = "trinoHighRisk"      // Trino 越出这次查询的操作(外部存储地址、透传到数据源的表函数、增删 catalog)(args: op)
 	RuleHiveHighRisk       = "hiveHighRisk"       // Hive 越出这次查询的操作(调 Java 方法、外部脚本、服务器文件、加载代码)(args: op)
 	RuleMongoHighRisk      = "mongoHighRisk"      // MongoDB 的高危操作(服务器端 JavaScript、dropDatabase、认不出或管理用的数据库命令)(args: op)
+	RuleCassandraHighRisk  = "cassandraHighRisk"  // Cassandra 的高危操作(删 / 改 keyspace、UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令)(args: op)
+	RuleCassandraFullScan  = "cassandraFullScan"  // 严格模式:Cassandra 的全表扫描(没有按分区键过滤的读、ALLOW FILTERING)
 	RuleDynamoHighRisk     = "dynamoHighRisk"     // DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令)(args: op)
 	RuleESHighRisk         = "esHighRisk"         // Elasticsearch 的高危操作(服务器上的脚本、删多个索引、集群 / 节点 / 快照 / 许可 / 安全配置、远端搬数据、停任务、认不出的端点)(args: op)
 	RuleRedisHighRisk      = "redisHighRisk"      // Redis 的高危操作(清库、KEYS、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、调试、ACL、认不出的命令)(args: op)
@@ -295,6 +297,10 @@ func RenderRule(r *RuleRef) string {
 		return "Trino 高危操作 " + r.Args["op"] + "(越出这次查询:外部存储地址、透传到数据源执行的语句、增删 catalog)· 需审批"
 	case RuleHiveHighRisk:
 		return "Hive 高危操作 " + r.Args["op"] + "(越出这次查询:调 Java 方法、执行外部脚本、读服务器上的文件、往服务器加载代码)· 需审批"
+	case RuleCassandraHighRisk:
+		return "Cassandra 高危操作 " + r.Args["op"] + "(删除或改 keyspace、在服务器上加载代码的 UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令)· 需审批"
+	case RuleCassandraFullScan:
+		return "严格模式 · Cassandra 全表扫描(没有按分区键过滤或用了 ALLOW FILTERING,会拖慢集群)"
 	case RuleDynamoHighRisk:
 		return "DynamoDB 高危操作 " + r.Args["op"] + "(删除表、从备份恢复或导入导出整表、改备份与全局表、把数据流出到 Kinesis、改资源策略、认不出的命令)· 需审批"
 	case RuleESHighRisk:

@@ -38,6 +38,7 @@ import { mongoStatementComplete, mongoComplete } from '@/lib/mongoShell'
 import { redisStatementComplete, redisComplete } from '@/lib/redisShell'
 import { esStatementComplete, esComplete } from '@/lib/esShell'
 import { dynamoStatementComplete, dynamoComplete } from '@/lib/dynamoShell'
+import { cqlStatementComplete } from '@/lib/cqlShell'
 import { Transcript, stripAnsi } from '@/lib/transcript'
 import { dispWidth } from '@/lib/textWidth'
 import { parseClientCommand, parsePager, mysqlClientComplete, teeFilename, toMysqlAscii, PAGER_COMMANDS, type ClientCommand, type Pager } from '@/lib/mysqlClient'
@@ -164,7 +165,7 @@ export function createSession(initial: SessionProps) {
     const isDBX = engineFamily(engine) === 'databricks'
     if (isPG || isMS || isCH || isSF || isTR || isHive || isBQ || isDBX) m.push('\\df')
     if (engineFamily(engine) === 'mongo') m.push('\\du', '\\dg')
-    if (engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch') m.push('\\du')
+    if (engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch' || engineFamily(engine) === 'cassandra') m.push('\\du')
     return m
   }
   function isMySQL(engine: string) { return engineFamily(engine) === 'mysql' }
@@ -545,7 +546,7 @@ export function createSession(initial: SessionProps) {
       highlight: highlightSqlAnsi,
       // Oracle 按 SQL*Plus 的习惯判断语句结束:SET / EXEC 回车即执行,PL/SQL 块等到 END; 或 /。
       // MySQL 的客户端命令(pager / tee / status …)同样回车即执行,不用等分号。
-      isComplete: (s) => dynamoStatementComplete(s, props.conn.engine) ?? esStatementComplete(s, props.conn.engine) ?? redisStatementComplete(s, props.conn.engine) ?? mongoStatementComplete(s, props.conn.engine) ?? mysqlClientComplete(s, props.conn.engine) ?? oracleStatementComplete(s, props.conn.engine),
+      isComplete: (s) => cqlStatementComplete(s, props.conn.engine) ?? dynamoStatementComplete(s, props.conn.engine) ?? esStatementComplete(s, props.conn.engine) ?? redisStatementComplete(s, props.conn.engine) ?? mongoStatementComplete(s, props.conn.engine) ?? mysqlClientComplete(s, props.conn.engine) ?? oracleStatementComplete(s, props.conn.engine),
       // Tab 补全:关键字、元命令、库、表、列(见 lib/sqlComplete、lib/termCompletion)
       complete: async (stmt, cursor) => engineFamily(props.conn.engine) === 'mongo'
         ? (await mongoComplete(stmt, completion, cursor)) ?? (await complete(stmt, completion, cursor))
@@ -921,7 +922,7 @@ export function createSession(initial: SessionProps) {
     lines.push(line('\\dv', 'metaHelpDv'))
     lines.push(line('\\dn', 'metaHelpDn'))
     lines.push(line('\\di', 'metaHelpDi'))
-    if (isPG || isOra || engineFamily(engine) === 'mongo' || engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch') lines.push(line('\\du', 'metaHelpDu'))
+    if (isPG || isOra || engineFamily(engine) === 'mongo' || engineFamily(engine) === 'redis' || engineFamily(engine) === 'elasticsearch' || engineFamily(engine) === 'cassandra') lines.push(line('\\du', 'metaHelpDu'))
     if (isPG || isOra || engineFamily(engine) === 'spanner') lines.push(line('\\ds', 'metaHelpDs'))
     if (isPG) lines.push(line('\\df', 'metaHelpDf'))
     lines.push(line('\\d <obj>', 'metaHelpD'))

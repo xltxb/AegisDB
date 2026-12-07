@@ -59,6 +59,13 @@ func engineShapes() []engineShape {
 			option: "replicaSet", locates: "host",
 		},
 		{
+			// 地址可以是逗号分隔的多个节点,原样存;库是默认 keyspace;一致性级别是普通参数
+			engine: "Cassandra",
+			body: map[string]any{"host": "c1.example.com:9042, c2.example.com", "username": "app", "password": "cas-pw-1", "database": "shop",
+				"options": map[string]string{"consistency": "LOCAL_QUORUM", "localDC": "dc1"}},
+			option: "localDC", locates: "host",
+		},
+		{
 			// 没有库字段;账号可以不填(没开安全的集群)
 			engine:  "Elasticsearch",
 			body:    map[string]any{"host": "es.example.com", "username": "elastic", "password": "es-pw-1", "options": map[string]string{"tls": "true"}},
@@ -119,6 +126,10 @@ func TestConnectionEngineShapes_CreateEditAndSecretStaysEncrypted(t *testing.T) 
 			}
 
 			c := app.storedConn(got.ID)
+			if sh.engine == "Cassandra" {
+				eq(t, c.Host, "c1.example.com:9042,c2.example.com", "多个节点原样存")
+				eq(t, c.Port, 9042, "Cassandra 的默认端口")
+			}
 			if sh.engine == "Elasticsearch" {
 				eq(t, c.Port, 9200, "Elasticsearch 的默认端口")
 			}
@@ -283,6 +294,11 @@ func TestConnectionEngineFields_Validation(t *testing.T) {
 		{"Databricks 没有用户名", map[string]any{"engine": "Databricks", "host": "h.example.com", "username": "u",
 			"options": map[string]string{"httpPath": "/sql/1.0/warehouses/a"}, "secret": "dapi1"}},
 		{"MongoDB 缺地址", map[string]any{"engine": "MongoDB", "database": "aegis"}},
+		{"Cassandra 缺地址", map[string]any{"engine": "Cassandra"}},
+		{"Cassandra 节点端口不对", map[string]any{"engine": "Cassandra", "host": "a.example.com:1,b.example.com:99999"}},
+		{"Cassandra keyspace 写法不对", map[string]any{"engine": "Cassandra", "host": "a.example.com", "database": "shop-1"}},
+		{"Cassandra 一致性级别不对", map[string]any{"engine": "Cassandra", "host": "a.example.com", "options": map[string]string{"consistency": "SOME"}}},
+		{"Cassandra 数据中心名不对", map[string]any{"engine": "Cassandra", "host": "a.example.com", "options": map[string]string{"localDC": "dc 1"}}},
 		{"Elasticsearch 缺地址", map[string]any{"engine": "Elasticsearch"}},
 		{"Elasticsearch 填了库", map[string]any{"engine": "Elasticsearch", "host": "es.example.com", "database": "orders"}},
 		{"Elasticsearch tls 不是真假", map[string]any{"engine": "Elasticsearch", "host": "es.example.com", "options": map[string]string{"tls": "maybe"}}},

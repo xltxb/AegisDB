@@ -107,8 +107,12 @@ func checkConnHost(engine, host string) error {
 		return invalidf("连接地址格式不对:%s(只能是域名或 IP)", host)
 	}
 	if host != "" && !gateway.HostChecked(engine) {
-		// MongoDB:逗号分隔的副本集成员,每个是域名或 IP,可带端口
-		if err := gateway.CheckMongoHost(host); err != nil {
+		// MongoDB 的副本集成员、Cassandra 的节点:逗号分隔,每个是域名或 IP,可带端口
+		check := gateway.CheckMongoHost
+		if engines.Resolve(engine).Family == engines.FamilyCassandra {
+			check = gateway.CheckCassandraHost
+		}
+		if err := check(host); err != nil {
 			return asInputError(err)
 		}
 	}

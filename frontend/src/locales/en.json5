@@ -802,6 +802,8 @@
     hiveHighRisk: 'Hive high-risk operation {op} (reaches outside the query: calling Java methods, running external scripts, reading files on the server, loading code onto the server) · needs approval',
     spannerHighRisk: 'Spanner high-risk operation {op} (reaches outside the query: calling a model outside the database, advancing a sequence, connecting to an external model endpoint, stopping someone else\'s query) · needs approval',
     mongoHighRisk: 'MongoDB high-risk operation {op} (server-side JavaScript, dropping a whole database, an unrecognised or administrative database command) · needs approval',
+    cassandraHighRisk: 'Cassandra high-risk operation {op} (dropping or altering a keyspace, UDFs and triggers that load code on the server, cqlsh commands that read or write client files or switch identity, an unrecognised command) · needs approval',
+    cassandraFullScan: 'Strict mode · Cassandra full table scan (no filter on the partition key, or ALLOW FILTERING; slows the cluster down)',
     dynamoHighRisk: 'DynamoDB high-risk operation {op} (deleting a table, restoring, importing or exporting a whole table, changing backups and global tables, streaming data out to Kinesis, changing resource policies, an unrecognised command) · needs approval',
     dynamoFullScan: 'Strict mode · DynamoDB full table scan (no filter on the partition key; billed by data read)',
     esHighRisk: 'Elasticsearch high-risk operation {op} (running a script on the server, deleting several indices, changing cluster / node / snapshot / license / security configuration, pulling data from a remote cluster, cancelling other tasks, an unrecognised endpoint) · needs approval',
@@ -1494,6 +1496,7 @@
   ef_project: 'Project ID', ef_instance: 'Instance ID', ef_region: 'Region', ef_endpoint: 'Custom endpoint (optional)',
   ef_location: 'Location (optional)', ef_maxBilledGiB: 'Max GiB scanned per query (maxBilledGiB, default 100)',
   ef_accessKeyId: 'Access Key ID', ef_httpPath: 'HTTP path', ef_credentials: 'Service account key (JSON)',
+  ef_consistency: 'Consistency level (consistency, default LOCAL_QUORUM)', ef_localDC: 'Local data center (localDC)',
   ef_authSource: 'Auth database (authSource)', ef_tls: 'TLS (true / false)', ef_replicaSet: 'Replica set (replicaSet)',
   ef_secretAccessKey: 'Secret Access Key', ef_token: 'Access token',
   connSecretKeep: 'Leave blank to keep (re-enter if the address or engine changes)',
@@ -1557,6 +1560,8 @@
     m758aeeb3: '{0} … {1} more',
     // %s 不像机器人令牌(形如 123456789:AA…)
     m6c388194: '{0} does not look like a bot token (e.g. 123456789:AA…)',
+    // %s 不在网关执行:一致性级别在连接参数里配
+    m2578377d: '{0} is not run through the gateway: set the consistency level in the connection options',
     // %s 不在网关执行:它会一直占着连接
     m69a9c3c7: '{0} is not run through the gateway: it would hold the connection indefinitely',
     // %s 不在网关执行:网关不支持事务,每条命令独立执行
@@ -1633,6 +1638,8 @@
     mf979b864: '{0} executed your ticket {1}: {2}',
     // %s 撤回了你的工单：%s
     mb192e71e: '{0} withdrew your ticket: {1}',
+    // %s 是 cqlsh 的客户端命令,网关不执行
+    ma9766d0e: '{0} is a cqlsh client command; the gateway does not run it',
     // %s 是服务账号,不能被授予查询权
     m5ffd0c77: '{0} is a service account and cannot be granted query access',
     // %s 暂不支持巡检与智能诊断
@@ -1757,6 +1764,14 @@
     m29f02c14: 'API parameters must be a JSON object',
     // AUTH 不在网关执行:账号在连接上配置
     ma8c9c863: 'AUTH is not run through the gateway: the account is configured on the connection',
+    // BATCH 的写法不对
+    m385eda55: 'Invalid BATCH syntax',
+    // BATCH 要以 APPLY BATCH 结尾
+    m58f99e56: 'A BATCH must end with APPLY BATCH',
+    // BATCH 里只能有 INSERT / UPDATE / DELETE
+    m56fd747a: 'A BATCH can only contain INSERT / UPDATE / DELETE',
+    // BATCH 里没有语句
+    m4faa9efb: 'The BATCH contains no statements',
     // BigQuery 一次只能执行一条语句(或一整段脚本)
     md5cddf4d: 'BigQuery runs one statement (or one whole script) at a time',
     // BigQuery 不支持经驱动开事务:把 BEGIN … COMMIT 写在同一段脚本里
@@ -1767,6 +1782,16 @@
     m2271f1c0: 'The Bot Token or the proxy URL is malformed. Enter it again',
     // CSRF 校验失败,请刷新页面后重试
     mecb94d0c: 'CSRF check failed. Refresh the page and try again',
+    // Cassandra 地址写法不对:%s
+    mb06f1aa7: 'Invalid Cassandra address: {0}',
+    // Cassandra 的 keyspace 写法不对:%s
+    ma7448f7d: 'Invalid Cassandra keyspace: {0}',
+    // Cassandra 的 tls 只能填 true 或 false
+    m17d97cf5: 'The Cassandra tls option must be true or false',
+    // Cassandra 的一致性级别只能是 ONE、TWO、THREE、QUORUM、ALL、LOCAL_QUORUM、EACH_QUORUM、LOCAL_ONE、ANY 之一:%s
+    mf579db28: 'The Cassandra consistency level must be one of ONE, TWO, THREE, QUORUM, ALL, LOCAL_QUORUM, EACH_QUORUM, LOCAL_ONE, ANY: {0}',
+    // Cassandra 的数据中心名写法不对:%s
+    m0cbb7221: 'Invalid Cassandra data center name: {0}',
     // ClickHouse 一次只能执行一条语句
     m3ce84890: 'ClickHouse runs one statement at a time',
     // DISTINCT ON 不支持下推,应改写为窗口函数或聚合
@@ -1909,6 +1934,8 @@
     ma7ae7048: 'The URL must use http/https',
     // URL 缺少主机名
     m1ee9685c: 'The URL has no host name',
+    // USE 不在网关执行:切 keyspace 用终端的 \c keyspace,或在连接上填默认 keyspace;语句里也可以写 keyspace.表
+    ma53ac1f7: 'USE is not run through the gateway: switch keyspaces with \\c <keyspace> in the terminal, or set the default keyspace on the connection; statements can also write keyspace.table',
     // VARCHAR(%d) 超过约定上限 %d,超长文本建议独立表存储
     mb0c7a294: 'VARCHAR({0}) exceeds the agreed limit of {1}; store long text in a separate table',
     // WHERE 条件对列使用了函数 %s(),索引将失效
@@ -2993,6 +3020,8 @@
     mb697d9fc: 'The Bot Token is missing',
     // 没有找到 %s
     m88493988: '{0} not found',
+    // 没有找到表 %s.%s
+    mecd2e3f7: 'Table not found: {0}.{1}',
     // 没有找到键 %s
     m6cb37188: 'Key not found: {0}',
     // 没有找到集合 %s

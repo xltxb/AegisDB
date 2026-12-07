@@ -105,8 +105,11 @@ var (
 	reRedisHelloAuth   = regexp.MustCompile(`(?i)(\bhello\b[^\n]*?\bauth\s+` + redisVal + `\s+)` + redisVal)
 	reRedisMigrateAuth = regexp.MustCompile(`(?i)(\bmigrate\b[^\n]*?\b(?:auth|auth2\s+` + redisVal + `)\s+)` + redisVal)
 	reRedisConfigPass  = regexp.MustCompile(`(?i)(\bconfig\s+set\b[^\n]*?\b(?:requirepass|masterauth)\s+)` + redisVal)
-	reRedisACLLine     = regexp.MustCompile(`(?im)^\s*acl\s+setuser\b[^\n]*`)
-	reRedisACLSecret   = regexp.MustCompile(`(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)`)
+	// cqlsh 的 LOGIN 用户 '口令':整行就是这条命令、口令带引号(cqlsh 的写法)。不碰 CQL 里的 LOGIN = true,
+	// 也不碰审计里 "login via sso" 这类说明文字。
+	reCQLLogin       = regexp.MustCompile(`(?im)^(\s*login\s+` + redisVal + `\s+)` + quotedVal + `[ \t]*;?[ \t]*$`)
+	reRedisACLLine   = regexp.MustCompile(`(?im)^\s*acl\s+setuser\b[^\n]*`)
+	reRedisACLSecret = regexp.MustCompile(`(\s)(?:"[><#](?:[^"\\]|\\.)*"|'[><#](?:[^'\\]|\\.)*'|[><#]\S+)`)
 
 	// JSON 请求体里的凭据键(Elasticsearch 的 _security、快照仓库的 settings 等):"password": "<值>"。
 	// 键名带着自己的双引号,上面那几条按 `password '…'` 写的规则认不出它 —— 反而会把 `": "` 当成值,
@@ -163,6 +166,9 @@ func RedactSecrets(sql string) string {
 	if kw.pwd {
 		out = reMongoPwd.ReplaceAllString(out, `${1}'***'`)
 	}
+	if kw.login {
+		out = reCQLLogin.ReplaceAllString(out, `${1}'***'`)
+	}
 	if kw.redis {
 		out = reRedisAuth.ReplaceAllString(out, `${1}'***'`)
 		out = reRedisHelloAuth.ReplaceAllString(out, `${1}'***'`)
@@ -184,7 +190,7 @@ func RedactSecrets(sql string) string {
 	return out
 }
 
-type secretKw struct{ identified, password, key, pwd, redis, json bool }
+type secretKw struct{ identified, password, key, pwd, redis, json, login bool }
 
 // secretKeywords 说文本里出现了哪些规则的关键词。
 //
@@ -198,7 +204,7 @@ type secretKw struct{ identified, password, key, pwd, redis, json bool }
 // 小写、不动;所以文本里有 ſ 就不做预检,全跑 —— 宁可慢,不能漏一条口令。
 func secretKeywords(sql string) secretKw {
 	if strings.ContainsRune(sql, 'ſ') {
-		return secretKw{true, true, true, true, true, true}
+		return secretKw{true, true, true, true, true, true, true}
 	}
 	low := strings.ToLower(sql)
 	return secretKw{
@@ -207,6 +213,7 @@ func secretKeywords(sql string) secretKw {
 		key:        strings.Contains(low, "_key"),
 		pwd:        strings.Contains(low, "pwd"),
 		redis:      strings.Contains(low, "auth") || strings.Contains(low, "setuser") || strings.Contains(low, "requirepass"),
+		login:      strings.Contains(low, "login"),
 		json:       strings.Contains(low, "passwd") || strings.Contains(low, "secret") || strings.Contains(low, "token") || strings.Contains(low, "api_key"),
 	}
 }
