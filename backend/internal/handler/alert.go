@@ -75,7 +75,7 @@ func (h *Handler) OpenAlerts(c *gin.Context) {
 func (h *Handler) ListAlerts(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("pageSize", "30"))
-	f := repository.AlertFilter{Status: c.Query("status"), Severity: c.Query("severity"), Unmatched: c.Query("unmatched") == "1"}
+	f := repository.AlertFilter{Status: c.Query("status"), Severity: c.Query("severity"), Unmatched: c.Query("unmatched") == "1", Envs: envsParam(c)}
 	if f.Status != "" && f.Status != "firing" && f.Status != "resolved" {
 		f.Status = ""
 	}
@@ -183,7 +183,7 @@ func (h *Handler) ListKB(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("pageSize", "20"))
 	conn, _ := strconv.ParseInt(c.Query("instanceId"), 10, 64)
-	out, err := h.Svc.ListKB(repository.KBFilter{RootCause: c.Query("rootCause"), ConnID: conn, Keyword: clip(c.Query("q"), 100)}, page, size)
+	out, err := h.Svc.ListKB(repository.KBFilter{RootCause: c.Query("rootCause"), ConnID: conn, Keyword: clip(c.Query("q"), 100), Envs: envsParam(c)}, page, size)
 	if err != nil {
 		resp.Fail(c, resp.CodeInternalError, "加载失败")
 		return

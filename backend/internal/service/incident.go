@@ -393,7 +393,7 @@ type IncidentList struct {
 }
 
 // ListIncidents 按状态 / 实例分页列出。
-func (s *Services) ListIncidents(status string, connID int64, page, pageSize int) (*IncidentList, error) {
+func (s *Services) ListIncidents(status string, connID int64, envs []string, page, pageSize int) (*IncidentList, error) {
 	switch status {
 	case model.IncidentDiagnosing, model.IncidentPending, model.IncidentRechecking, model.IncidentClosed:
 	default:
@@ -403,11 +403,11 @@ func (s *Services) ListIncidents(status string, connID int64, page, pageSize int
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	rows, total, err := s.Repo.ListIncidents(status, connID, (page-1)*pageSize, pageSize)
+	rows, total, err := s.Repo.ListIncidents(status, connID, envs, (page-1)*pageSize, pageSize)
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.Repo.CountIncidentsByStatus()
+	counts, err := s.Repo.CountIncidentsByStatus(envs)
 	if err != nil {
 		return nil, err
 	}

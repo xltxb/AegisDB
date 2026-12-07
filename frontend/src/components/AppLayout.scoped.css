@@ -6,28 +6,27 @@
   overflow: hidden;
 }
 /* rail
-   84px, not 74: the labels were 9px mono, which is below the size anything is
-   readable at — they existed to satisfy the layout, not to be read. At 10.5px
-   in the body face they are legible, and the extra 10px is what pays for it.
-   The rail also sits on the CARD surface now, so the page's content area is
-   the recessed plane and the chrome is the raised one, rather than the other
-   way round. */
+   220px 分组侧栏(UI/UX 规范一,.scratch/layout):左侧固定、分组可折叠,可收成 64px 图标栏(记在本机)。
+   1080px 以下总是图标栏 —— 省下的宽度在这一档正好是"表格要不要横滚"的差别。
+   侧栏在卡片面上,内容区是下沉的那一层。 */
 .rail {
-  width: 84px;
+  width: 220px;
   flex-shrink: 0;
   background: var(--surface-card);
   box-shadow: 1px 0 0 var(--border-subtle);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 16px 0 14px;
+  padding: 14px 0 12px;
   overflow: hidden;
-  transition: width var(--dur-base) var(--ease-out), padding var(--dur-base) var(--ease-out);
+  transition: width var(--dur-base) var(--ease-out);
 }
+.rail-head { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 40px; flex-shrink: 0; }
+.brandname { font: 700 15px var(--font-display); color: var(--text-strong); letter-spacing: var(--tracking-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
   background: linear-gradient(135deg, var(--azure-500), var(--cyan-400));
   display: flex;
   align-items: center;
@@ -36,95 +35,115 @@
 }
 /* 配置了 LOGO 图片:去掉默认图标的渐变底,图片自己说了算 */
 .logo.custom { background: none; box-shadow: none; }
-/* The nav scrolls, the logo and the account button do not.
-   With 14 destinations the rail is taller than a 900px window: it used to just
-   run past the bottom edge, taking the ACCOUNT BUTTON with it — the one control
-   that holds logout and MFA enrolment. Scrolling the middle keeps both ends
-   reachable at any window height. The scrollbar is hidden because the rail is
-   84px wide and a 9px gutter would eat a tenth of it; the list still scrolls by
-   wheel, trackpad and keyboard. */
+/* 中间的菜单滚动,logo 与底部账号按钮不动:窗口再矮,退出与 MFA 都够得着。 */
 .rail-nav {
-  margin-top: 20px;
+  margin-top: 12px;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  align-items: center;
-  scrollbar-width: none;
+  gap: 4px;
+  padding: 0 10px;
+  scrollbar-width: thin;
 }
-.rail-nav::-webkit-scrollbar { display: none; }
+.rail-group { display: flex; flex-direction: column; gap: 1px; }
+.rail-gh {
+  display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; margin-top: 6px; padding: 0 8px;
+  border: none; background: none; cursor: pointer; color: var(--text-faint); font: 600 11px var(--font-body); text-align: left;
+}
+.rail-gh:hover { color: var(--text-muted); }
+.rail-gh .gt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-gh .gc { flex-shrink: 0; transition: transform var(--dur-fast) var(--ease-out); }
+.rail-gh .gc.folded { transform: rotate(-90deg); }
 .rail-item {
   position: relative;
-  width: 68px;
-  height: 54px;
+  height: 36px;
   border-radius: 8px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  gap: 10px;
+  padding: 0 10px;
   cursor: pointer;
   transition: var(--transition-colors);
   color: var(--text-muted);
   border: none;
+  flex-shrink: 0;
 }
 .rail-item:hover { background: var(--surface-sunken); color: var(--text-body); }
-.rail-item:active { transform: scale(0.97); transition: transform var(--dur-instant) var(--ease-out); }
+.rail-item:active { transform: scale(0.98); transition: transform var(--dur-instant) var(--ease-out); }
 .rail-item.active {
   background: linear-gradient(135deg, var(--accent-subtle), color-mix(in oklch, var(--glow-accent) 12%, var(--accent-subtle)));
   color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent-subtle-border);
 }
-/* The brand gradient finally does a job: it marks WHERE YOU ARE. Until now the
-   azure→cyan pair appeared once, on the logo, and never again. */
+/* 品牌渐变标出"你在哪儿" */
 .rail-item.active::before {
   content: "";
   position: absolute;
-  left: -8px;
-  top: 15px;
-  bottom: 15px;
-  width: 2px;
+  left: -10px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
   border-radius: 0 2px 2px 0;
   background: linear-gradient(180deg, var(--accent), var(--glow-accent));
   box-shadow: 0 0 8px var(--glow-accent);
 }
-.rl { font: 600 10.5px var(--font-body); letter-spacing: 0.01em; }
-/* 紧凑宽度下侧栏收成纯图标:84 → 60px。标签隐掉,靠 title 提示。
-   省下的 24px 在 1080 这一档正好是"表格要不要横滚"的差别。 */
-@media (max-width: 1080px) {
-  .rail { width: 60px; padding: 12px 0 10px; }
-  .rail-item { width: 44px; height: 44px; gap: 0; }
-  .rl { display: none; }
-  .usermenu { left: 60px; }
-}
+.rail-item > svg { flex-shrink: 0; }
+.rl { font: 600 13px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dot {
-  position: absolute;
-  top: 6px;
-  right: 12px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--danger);
   color: #fff;
-  font: 700 9.5px var(--font-mono);
+  font: 700 10px var(--font-mono);
   display: flex;
   align-items: center;
   justify-content: center;
-  /* a ring in the rail surface so the badge reads as ON the icon, not beside it */
-  box-shadow: 0 0 0 2px var(--surface-card);
+}
+.rail-toggle {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 20px); height: 32px; padding: 0 10px; border: none; border-radius: 8px;
+  background: none; color: var(--text-faint); cursor: pointer;
+}
+.rail-toggle:hover { background: var(--surface-sunken); color: var(--text-body); }
+/* 图标栏:手动收起,或 1080px 以下 */
+.rail.narrow { width: 64px; }
+.rail.narrow .rail-head { padding: 0; justify-content: center; }
+.rail.narrow .brandname, .rail.narrow .rl, .rail.narrow .rail-gh .gt, .rail.narrow .rail-gh .gc { display: none; }
+.rail.narrow .rail-nav { padding: 0 10px; align-items: center; }
+.rail.narrow .rail-group { align-items: center; width: 100%; }
+.rail.narrow .rail-gh { height: 9px; margin: 4px 0; padding: 0; justify-content: center; pointer-events: none; }
+.rail.narrow .rail-gh::after { content: ""; width: 24px; height: 1px; background: var(--border-subtle); }
+.rail.narrow .rail-item { width: 44px; height: 40px; padding: 0; justify-content: center; }
+.rail.narrow .rail-item.active::before { left: -10px; }
+.rail.narrow .dot { position: absolute; top: 2px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 9.5px; box-shadow: 0 0 0 2px var(--surface-card); }
+.rail.narrow .rail-toggle { width: 44px; justify-content: center; padding: 0; }
+.rail.narrow ~ .main .usermenu, .rail.narrow .usermenu { left: 64px; }
+@media (max-width: 1080px) {
+  .rail { width: 64px; }
+  .rail .rail-head { padding: 0; justify-content: center; }
+  .rail .brandname, .rail .rl, .rail .rail-gh .gt, .rail .rail-gh .gc { display: none; }
+  .rail .rail-nav { align-items: center; }
+  .rail .rail-group { align-items: center; width: 100%; }
+  .rail .rail-gh { height: 9px; margin: 4px 0; padding: 0; justify-content: center; pointer-events: none; }
+  .rail .rail-gh::after { content: ""; width: 24px; height: 1px; background: var(--border-subtle); }
+  .rail .rail-item { width: 44px; height: 40px; padding: 0; justify-content: center; }
+  .rail .dot { position: absolute; top: 2px; right: 0; margin: 0; min-width: 16px; height: 16px; font-size: 9.5px; box-shadow: 0 0 0 2px var(--surface-card); }
+  .rail .rail-toggle { display: none; }
+  .usermenu { left: 64px !important; }
 }
 .rail-bottom {
   margin-top: auto;
   flex-shrink: 0;
-  padding-top: 12px;
+  padding-top: 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  border-top: 1px solid var(--border-subtle);
 }
 .avatar {
   width: 34px;
@@ -147,7 +166,7 @@
 .um-tag { margin-left: auto; font: 600 10px var(--font-mono); color: var(--text-faint); }
 .um-tag.on { color: var(--success-text); }
 .usermenu {
-  position: fixed; bottom: 18px; left: 84px; z-index: 401; width: 240px;
+  position: fixed; bottom: 18px; left: 220px; z-index: 401; width: 240px;
   background: var(--surface-overlay, var(--surface-card)); border: 1px solid var(--border-default);
   border-radius: 12px; box-shadow: var(--shadow-xl); padding: 12px;
 }
@@ -178,6 +197,9 @@
 .portal-switch:hover { filter: brightness(0.97); }
 .shell.is-admin .rail { background: var(--gray-900, #111827); }
 .shell.is-admin .rail-item { color: rgba(255, 255, 255, 0.72); }
+.shell.is-admin .brandname { color: #fff; }
+.shell.is-admin .rail-gh, .shell.is-admin .rail-toggle { color: rgba(255, 255, 255, 0.45); }
+.shell.is-admin .rail-bottom { border-top-color: rgba(255, 255, 255, 0.08); }
 .shell.is-admin .rail-item:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 .shell.is-admin .rail-item.active { color: #fff; background: linear-gradient(135deg, color-mix(in oklch, var(--accent) 55%, transparent), color-mix(in oklch, var(--glow-accent) 30%, transparent)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .tb-title { font: 700 17px var(--font-display); color: var(--text-strong); letter-spacing: var(--tracking-tight); }
@@ -344,3 +366,31 @@
 .pill.alert-pill { cursor: pointer; gap: 5px; font-weight: 600; }
 .pill.alert-pill.warn { background: rgba(245, 158, 11, .16); color: #b45309; }
 .pill.alert-pill.crit { background: var(--danger-subtle); color: var(--danger-text); }
+
+/* ---- 顶栏:全局环境筛选 + Cmd+K 入口(.scratch/layout) ---- */
+.envsel {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px;
+  border-radius: 999px; background: var(--surface-sunken); color: var(--text-muted); font-size: 12px; flex-shrink: 0;
+}
+.envsel.on { background: var(--accent-subtle); color: var(--accent-text); }
+.envsel select {
+  appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600;
+  padding: 0 22px 0 0; cursor: pointer; outline: none; max-width: 160px; background-position: right 2px center;
+}
+.envsel:focus-within { box-shadow: 0 0 0 2px var(--glow-accent); }
+.search-pill { cursor: pointer; gap: 6px; color: var(--text-muted); }
+.search-pill:hover { background: var(--border-subtle); color: var(--text-body); }
+.search-pill kbd, .tb-right kbd {
+  font-family: var(--font-mono); font-size: 10.5px; padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--border-default); background: var(--surface-card); color: var(--text-muted); line-height: 1.4;
+}
+/* 手机宽度:环境筛选让位(终端树在手机上本来就是抽屉),搜索只留放大镜 */
+@media (max-width: 760px) {
+  .envsel { display: none; }
+  .search-pill { padding: 0 9px; }
+  .search-pill kbd { display: none; }
+}
+/* 中等宽度:顶栏胶囊多,先让"搜索"两个字让位(留放大镜和快捷键),别把页面标题挤成省略号 */
+@media (max-width: 1600px) {
+  .search-pill .sl { display: none; }
+}

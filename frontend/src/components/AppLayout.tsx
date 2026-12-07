@@ -6,7 +6,7 @@ import { FolderKanban, ShieldHalf, ArrowLeftRight,
   LayoutDashboard, SquareTerminal, ClipboardCheck, Database, ShieldAlert, Layers, UsersRound, Rocket, GitBranch, SpellCheck,
   ScrollText, Settings, Activity as ActivityIcon, Languages, Bell, BellOff, BellRing, Play, ChevronRight, Hourglass,
   CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren,
-  LockKeyhole, Ellipsis, Bot, Link2, Unlink2,
+  LockKeyhole, Ellipsis, Bot, Link2, Unlink2, ChevronDown, PanelLeftClose, PanelLeftOpen, Search,
 } from 'lucide-react'
 import Watermark from '@/components/Watermark'
 import BrandMark from '@/components/BrandMark'
@@ -20,6 +20,9 @@ import { playTodoChime, chimeMuted, setChimeMuted } from '@/lib/chime'
 // 钉住的纯函数,不写在这个组件里 —— 见 lib/todoChime.ts。
 import { countMyExecuteTodos } from '@/lib/todoChime'
 import { useAlertSummary } from '@/components/incident/AlertBadge'
+import CommandPalette, { rememberVisit } from '@/components/CommandPalette'
+import { useEnvTierStore } from '@/stores/envtier'
+import { useEnvFilter } from '@/stores/envFilter'
 import { BUILTIN_ROLE_NAME, BUILTIN_ROLE_LAYER, builtinLabel } from '@/lib/builtinNames'
 import api from '@/api'
 import { localizeText } from '@/api/http'
@@ -39,50 +42,64 @@ import './AppLayout.scoped.css'
 const TerminalView = lazy(() => import('@/views/TerminalView'))
 
 type Icon = ComponentType<any>
-interface NavItem { key: string; path: string; icon: Icon; label: string; always?: boolean; gate?: string; badge?: boolean; admin?: boolean; auditor?: boolean }
+interface NavItem { key: string; path: string; icon: Icon; label: string; group: string; always?: boolean; gate?: string; badge?: boolean; admin?: boolean; auditor?: boolean }
 
+// 用户后台按 UI/UX 规范分组(.scratch/layout):态势与告警 / 数据库工作台 / 变更与审批 / 记录。
+// 分组只管怎么摆,谁看得见仍按菜单权限(menus[gate ?? key])。
 const navItems: NavItem[] = [
   // 总览始终可见(always):它是落地页,而且只显示调用者本来就取得到的东西。
-  { key: 'dashboard', always: true, path: '/dashboard', icon: LayoutDashboard, label: 'navHome' },
-  { key: 'terminal', path: '/terminal', icon: SquareTerminal, label: 'navTerm' },
+  { key: 'dashboard', group: 'ops', always: true, path: '/dashboard', icon: LayoutDashboard, label: 'navHome' },
+  // 诊断单(.scratch/ai-incident):与巡检同一道门
+  { key: 'incidents', group: 'ops', gate: 'inspection', path: '/incidents', icon: Siren, label: 'navIncidents' },
+  // AI 巡检报告:默认给平台管理员、DBA 负责人、DBA L2
+  { key: 'inspection', group: 'ops', path: '/inspection', icon: Stethoscope, label: 'navInspection' },
+  { key: 'terminal', group: 'work', path: '/terminal', icon: SquareTerminal, label: 'navTerm' },
+  { key: 'query', group: 'work', path: '/query', icon: SearchCode, label: 'navQuery' },
   // export & uploads reuse the terminal permission (`gate`) rather than own menu keys.
-  { key: 'export', gate: 'terminal', path: '/export', icon: DatabaseZap, label: 'navExport' },
-  { key: 'uploads', gate: 'terminal', path: '/uploads', icon: Upload, label: 'navUploads' },
-  { key: 'asyncjobs', gate: 'terminal', path: '/async-jobs', icon: Clock, label: 'navAsync' },
-  // 发布 (CI/CD) — the release list and the flow editor share the pipeline menu.
-  { key: 'releases', gate: 'pipeline', path: '/releases', icon: Rocket, label: 'navReleases' },
+  { key: 'export', group: 'work', gate: 'terminal', path: '/export', icon: DatabaseZap, label: 'navExport' },
+  { key: 'uploads', group: 'work', gate: 'terminal', path: '/uploads', icon: Upload, label: 'navUploads' },
+  { key: 'asyncjobs', group: 'work', gate: 'terminal', path: '/async-jobs', icon: Clock, label: 'navAsync' },
+  // 跨环境表结构对比:自己一个菜单键,默认给平台管理员与 DBA 负责人(见 backfillSchemaDiffMenu)。
+  { key: 'schemadiff', group: 'work', path: '/schema-diff', icon: GitCompare, label: 'navSchemaDiff' },
   // 规范审查 rides the terminal permission: it is a self-check tool first, and a
   // rule library second (editing it is admin-only server-side).
-  { key: 'sqlreview', gate: 'terminal', path: '/sql-review', icon: SpellCheck, label: 'navSqlReview' },
-  // 跨环境表结构对比:自己一个菜单键,默认给平台管理员与 DBA 负责人(见 backfillSchemaDiffMenu)。
-  { key: 'schemadiff', path: '/schema-diff', icon: GitCompare, label: 'navSchemaDiff' },
-  // AI 巡检报告:默认给平台管理员、DBA 负责人、DBA L2
-  { key: 'inspection', path: '/inspection', icon: Stethoscope, label: 'navInspection' },
-  // 诊断单(.scratch/ai-incident):与巡检同一道门
-  { key: 'incidents', gate: 'inspection', path: '/incidents', icon: Siren, label: 'navIncidents' },
-  { key: 'approve', path: '/approvals', icon: ClipboardCheck, label: 'navAppr', badge: true },
-  { key: 'project', path: '/projects', icon: FolderKanban, label: 'navProject' },
-  { key: 'execwindow', path: '/exec-windows', icon: Clock, label: 'navExecWindow' },
-  { key: 'query', path: '/query', icon: SearchCode, label: 'navQuery' },
+  { key: 'sqlreview', group: 'work', gate: 'terminal', path: '/sql-review', icon: SpellCheck, label: 'navSqlReview' },
+  // 发布 (CI/CD) — the release list and the flow editor share the pipeline menu.
+  { key: 'releases', group: 'change', gate: 'pipeline', path: '/releases', icon: Rocket, label: 'navReleases' },
+  { key: 'approve', group: 'change', path: '/approvals', icon: ClipboardCheck, label: 'navAppr', badge: true },
+  { key: 'execwindow', group: 'change', path: '/exec-windows', icon: Clock, label: 'navExecWindow' },
+  { key: 'project', group: 'change', path: '/projects', icon: FolderKanban, label: 'navProject' },
   // 我的操作记录:人人可见(always),只看自己的;全量审计在管理后台。能看全量审计的人(管理员 / 审计员 / DBA 负责人)看到的是所有人的,
   // 菜单与页头改叫「操作记录」(见 teamLog)。只开了数据查询的业务方也有这一项(2026-10-14 用户确认)。
-  { key: 'mylog', always: true, path: '/audit', icon: ScrollText, label: 'navMyLog' },
+  { key: 'mylog', group: 'log', always: true, path: '/audit', icon: ScrollText, label: 'navMyLog' },
 ]
 
 // 管理后台(/admin)的导航。admin:只有平台管理员;auditor:审计员也看得到(只有审计这一项)。
 // 后端接口有同一口径的强制校验(工单 01),这里只决定显示。
 const adminNavItems: NavItem[] = [
-  { key: 'adminhome', admin: true, always: true, path: '/admin/overview', icon: LayoutDashboard, label: 'navAdminHome' },
-  { key: 'db', admin: true, path: '/admin/connections', icon: Database, label: 'navDb' },
-  { key: 'rules', admin: true, path: '/admin/risk-rules', icon: ShieldAlert, label: 'navRules' },
-  { key: 'envtier', admin: true, path: '/admin/env-tiers', icon: Layers, label: 'navEnvTier' },
-  { key: 'perms', admin: true, path: '/admin/permissions', icon: UsersRound, label: 'navPerms' },
-  { key: 'audit', auditor: true, path: '/admin/audit', icon: ScrollText, label: 'navAuditFull' },
-  { key: 'execwindow', admin: true, path: '/admin/exec-windows', icon: Clock, label: 'navExecWindowAll' },
-  { key: 'sqlreview', admin: true, gate: 'terminal', path: '/admin/sql-review', icon: SpellCheck, label: 'navSqlRules' },
-  { key: 'pipelines', admin: true, gate: 'pipeline', path: '/admin/pipelines', icon: GitBranch, label: 'navPipelines' },
-  { key: 'settings', admin: true, path: '/admin/settings', icon: Settings, label: 'navSettings' },
+  { key: 'adminhome', group: 'aoverview', admin: true, always: true, path: '/admin/overview', icon: LayoutDashboard, label: 'navAdminHome' },
+  { key: 'db', group: 'assets', admin: true, path: '/admin/connections', icon: Database, label: 'navDb' },
+  { key: 'envtier', group: 'assets', admin: true, path: '/admin/env-tiers', icon: Layers, label: 'navEnvTier' },
+  { key: 'rules', group: 'assets', admin: true, path: '/admin/risk-rules', icon: ShieldAlert, label: 'navRules' },
+  { key: 'sqlreview', group: 'assets', admin: true, gate: 'terminal', path: '/admin/sql-review', icon: SpellCheck, label: 'navSqlRules' },
+  { key: 'perms', group: 'assets', admin: true, path: '/admin/permissions', icon: UsersRound, label: 'navPerms' },
+  { key: 'execwindow', group: 'achange', admin: true, path: '/admin/exec-windows', icon: Clock, label: 'navExecWindowAll' },
+  { key: 'pipelines', group: 'achange', admin: true, gate: 'pipeline', path: '/admin/pipelines', icon: GitBranch, label: 'navPipelines' },
+  { key: 'audit', group: 'aaudit', auditor: true, path: '/admin/audit', icon: ScrollText, label: 'navAuditFull' },
+  { key: 'settings', group: 'asystem', admin: true, path: '/admin/settings', icon: Settings, label: 'navSettings' },
 ]
+
+// 分组的顺序与标题(i18n 键 navGroup_<key>)。
+const NAV_GROUPS = ['ops', 'work', 'change', 'log', 'aoverview', 'assets', 'achange', 'aaudit', 'asystem']
+
+// 侧栏展开 / 收起、哪些分组折叠着:记在本机(与主题、语言同样是个人偏好)。
+const RAIL_KEY = 'aegisdb_rail'
+function readRail(): { narrow: boolean; folded: string[] } {
+  try { return { narrow: false, folded: [], ...JSON.parse(localStorage.getItem(RAIL_KEY) || '{}') } } catch { return { narrow: false, folded: [] } }
+}
+function saveRail(v: { narrow: boolean; folded: string[] }) {
+  try { localStorage.setItem(RAIL_KEY, JSON.stringify(v)) } catch { /* 隐私模式 */ }
+}
 
 const okTypes = ['approval-approved', 'export-done', 'release-done']
 const badTypes = ['approval-rejected', 'export-failed', 'release-failed', 'exec-failed']
@@ -145,6 +162,31 @@ export default function AppLayout() {
   // 2026-10-26 回归排查 09:管理员 / 审计员从前在这里只看自己的)
   const teamLog = auth.seesAllAudit
   const navLabel = (n: NavItem) => (n.key === 'mylog' && teamLog ? 'navTeamLog' : n.label)
+  // 顶栏:全局环境筛选与 Cmd+K
+  const envtier = useEnvTierStore()
+  const envTiers = envtier.tiers
+  const envTier = useEnvFilter((s) => s.tier)
+  const setEnvTier = useEnvFilter((s) => s.setTier)
+  useEffect(() => { void useEnvTierStore.getState().load().catch(() => {}) }, [])
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((o) => !o) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  // 最近访问(Cmd+K 的空查询列表):记路径,不记查询串里的敏感值
+  useEffect(() => { rememberVisit(route.path) }, [route.path])
+  // 侧栏:220px 分组展开 / 64px 图标栏;分组可折叠(当前页所在的分组总是展开)
+  const [rail, setRail] = useState(readRail)
+  const toggleRail = () => setRail((r) => { const v = { ...r, narrow: !r.narrow }; saveRail(v); return v })
+  const toggleGroup = (g: string) => setRail((r) => {
+    const v = { ...r, folded: r.folded.includes(g) ? r.folded.filter((x) => x !== g) : [...r.folded, g] }
+    saveRail(v)
+    return v
+  })
   // 切换前后台:到管理后台用 /admin(按身份落到能进的第一页),回用户后台落总览。
   const switchPortal = () => go(inAdmin ? '/dashboard' : '/admin')
 
@@ -428,18 +470,37 @@ export default function AppLayout() {
         {/* 水印铺在整个登录后的壳层上,包括弹窗 —— 它是给截图看的,见 Watermark.tsx。 */}
         <Watermark />
         {/* LEFT RAIL */}
-        <aside className="rail">
-          <div className={clsx('logo', brand.logo && 'custom')} title={brandText(lang, undefined, brand)} data-testid="rail-logo"><BrandMark size={20} /></div>
+        <aside className={clsx('rail', rail.narrow && 'narrow')}>
+          <div className="rail-head">
+            <div className={clsx('logo', brand.logo && 'custom')} title={brandText(lang, undefined, brand)} data-testid="rail-logo"><BrandMark size={20} /></div>
+            <span className="brandname">{brandText(lang, undefined, brand)}</span>
+          </div>
           <nav className="rail-nav">
-            {visibleNav.map((n) => (
-              <div key={n.key} className={clsx('rail-item', activeKey === n.key && 'active')} title={t(navLabel(n))} onClick={() => go(n.path)}>
-                <n.icon size={21} />
-                <span className="rl">{t(navLabel(n))}</span>
-                {n.badge && !!auth.pendingCount && <span className="dot">{auth.pendingCount}</span>}
-              </div>
-            ))}
+            {NAV_GROUPS.map((g) => {
+              const items = visibleNav.filter((n) => n.group === g)
+              if (!items.length) return null
+              // 图标栏模式下不收组:组标题收成一条细线,收了就只剩看不懂的空白
+              const folded = !rail.narrow && rail.folded.includes(g) && !items.some((n) => n.key === activeKey)
+              return (
+                <div key={g} className="rail-group" data-testid={'nav-group-' + g}>
+                  <button className="rail-gh" onClick={() => toggleGroup(g)} aria-expanded={!folded} title={t('navGroup_' + g)}>
+                    <span className="gt">{t('navGroup_' + g)}</span><ChevronDown size={12} className={clsx('gc', folded && 'folded')} />
+                  </button>
+                  {!folded && items.map((n) => (
+                    <div key={n.key} className={clsx('rail-item', activeKey === n.key && 'active')} title={t(navLabel(n))} onClick={() => go(n.path)}>
+                      <n.icon size={18} />
+                      <span className="rl">{t(navLabel(n))}</span>
+                      {n.badge && !!auth.pendingCount && <span className="dot">{auth.pendingCount}</span>}
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
           </nav>
           <div className="rail-bottom">
+            <button className="rail-toggle" data-testid="rail-toggle" onClick={toggleRail} title={rail.narrow ? t('railExpand') : t('railCollapse')}>
+              {rail.narrow ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}<span className="rl">{t('railCollapse')}</span>
+            </button>
             <div className="avatar" title={t('accountMenu')} onClick={toggleUserMenu}>{auth.me?.initials || 'LW'}</div>
             {userMenuOpen && (
               <>
@@ -480,6 +541,19 @@ export default function AppLayout() {
             <div className="tb-title">{t(`t_${titleKey}`)}</div>
             <div className="tb-sub">{pageSub}</div>
             <div className="tb-right">
+              {/* 全局环境筛选(.scratch/layout):只收窄以实例为中心的页面的视图,不改权限 */}
+              {!auth.onlyQuery && !!envTiers.length && (
+                <div className={clsx('envsel', envTier && 'on')} data-testid="env-switch">
+                  <Layers size={13} />
+                  <select value={envTier} onChange={(e) => setEnvTier(e.target.value)} aria-label={t('envSwitch')}>
+                    <option value="">{t('envAll')}</option>
+                    {envTiers.map((x) => <option key={x.code} value={x.code}>{envtier.tierLabel(x.code, t)}</option>)}
+                  </select>
+                </div>
+              )}
+              <button className="pill search-pill" data-testid="cmdk-open" onClick={() => setPaletteOpen(true)} title={t('cmdkTip')}>
+                <Search size={13} /><span className="tb-sec sl">{t('cmdkSearch')}</span><kbd>{isMac ? '⌘' : 'Ctrl'} K</kbd>
+              </button>
               {auth.canEnterAdmin && <button className="pill portal-switch tb-sec" data-testid="portal-switch" onClick={switchPortal}>{portalLabel}</button>}
               <div className={clsx('pill tb-sec', !gwOnline && 'off')}>{gw}</div>
               {/* 告警徽标(.scratch/ai-incident 三期):与巡检同一道门 */}
@@ -624,6 +698,14 @@ export default function AppLayout() {
           </div>
         </div>,
         document.body,
+      )}
+      {paletteOpen && (
+        <CommandPalette onClose={() => setPaletteOpen(false)} canInspect={!!auth.menus.inspection} canTerminal={!!auth.menus.terminal}
+          canApprove={!!auth.menus.approve} canRelease={!!auth.menus.pipeline}
+          pages={[
+            ...navItems.filter((n) => (n.always && (!auth.onlyQuery || n.key === 'mylog')) || auth.menus[n.gate ?? n.key]),
+            ...(auth.canEnterAdmin ? adminNavItems.filter((n) => (n.admin ? auth.isAdmin : auth.isAdmin || auth.isAuditor) && (n.always || auth.menus[n.gate ?? n.key])) : []),
+          ].map((n) => ({ path: n.path, label: t(navLabel(n)), group: t('navGroup_' + n.group), icon: n.icon }))} />
       )}
       <MfaModal open={mfaOpen} enabled={mfaBound} onClose={() => setMfaOpen(false)} onChanged={onMfaChanged} />
       <PasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />

@@ -16,6 +16,8 @@ import { useI18n } from '@/hooks/useI18n'
 import { nav, useRoute } from '@/hooks/useNav'
 import { useEvent } from '@/hooks/useEvent'
 import { useLiveEvents } from '@/hooks/useLiveEvents'
+import { useUpdateEffect } from '@/hooks/effects'
+import { useEnvParam } from '@/stores/envFilter'
 import { copyText } from '@/lib/clipboard'
 import VButton from '@/components/common/VButton'
 import VSelect from '@/components/common/VSelect'
@@ -108,10 +110,12 @@ function IncidentListView() {
   const [data, setData] = useState<IncidentList | null>(null)
   const [page, setPage] = useState(1)
   const [now, setNow] = useState(Date.now())
+  const env = useEnvParam()
   const load = useEvent(async () => {
-    try { setData(await api.incidents(status, page, 20)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+    try { setData(await api.incidents(status, page, 20, 0, env.envs)) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
   })
-  useEffect(() => { void load() }, [status, page, load])
+  useUpdateEffect(() => { setPage(1) }, [env.key])
+  useEffect(() => { void load() }, [status, page, env.key, load])
   // 列表上有诊断中的单子:隔几秒刷新,耗时一栏也跟着走
   useEffect(() => {
     const busy = data?.items.some((i) => i.status === 'diagnosing')
@@ -675,13 +679,15 @@ function AlertsTab() {
   const [f, setF] = useState<(typeof ALERT_FILTERS)[number]>('firing')
   const [sev, setSev] = useState('')
   const [page, setPage] = useState(1)
+  const env = useEnvParam()
   const [data, setData] = useState<{ items: Alert[]; total: number; counts: Record<string, number> } | null>(null)
   const load = useEvent(async () => {
     try {
-      setData(await api.alerts({ status: f === 'firing' || f === 'resolved' ? f : '', unmatched: f === 'unmatched', severity: sev, page }))
+      setData(await api.alerts({ status: f === 'firing' || f === 'resolved' ? f : '', unmatched: f === 'unmatched', severity: sev, page, envs: env.envs }))
     } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
   })
-  useEffect(() => { void load() }, [f, sev, page, load])
+  useUpdateEffect(() => { setPage(1) }, [env.key])
+  useEffect(() => { void load() }, [f, sev, page, env.key, load])
   useLiveEvents((e) => { if (e.kind === 'alert' || e.kind === 'incident') void load() })
   async function diagnose(a: Alert) {
     try { const r = await api.alertDiagnose(a.id); void nav.push({ query: { id: String(r.incidentId) } }) }
@@ -752,11 +758,13 @@ function KBTab() {
   const [kw, setKw] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
+  const env = useEnvParam()
   const [data, setData] = useState<{ items: Incident[]; total: number } | null>(null)
   const load = useEvent(async () => {
-    try { setData(await api.knowledge({ rootCause: rc, q, page })) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
+    try { setData(await api.knowledge({ rootCause: rc, q, page, envs: env.envs })) } catch (e) { useUIStore.getState().notifyError(e, t('loadFailed')) }
   })
-  useEffect(() => { void load() }, [rc, q, page, load])
+  useUpdateEffect(() => { setPage(1) }, [env.key])
+  useEffect(() => { void load() }, [rc, q, page, env.key, load])
   const label = (c: string) => c ? `${c} · ${t('incCat_' + c)}` : t('kbAllCauses')
   return (
     <>

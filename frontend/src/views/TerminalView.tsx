@@ -9,6 +9,8 @@ import { useUIStore } from '@/stores/ui'
 import { useEnvTierStore } from '@/stores/envtier'
 import { useActivated } from '@/components/KeepAlive'
 import DbTree from '@/components/terminal/DbTree'
+import { onTerminalOpen, takeTerminalOpen } from '@/lib/terminalBus'
+import { useEnvVisible } from '@/stores/envFilter'
 import RiskInspector from '@/components/terminal/RiskInspector'
 import TerminalSession from '@/components/terminal/TerminalSession'
 import ResultGrid from '@/components/terminal/ResultGrid'
@@ -291,7 +293,17 @@ export default function TerminalView() {
       setConns(Array.isArray(l) ? l : [])
     } catch { /* ignore */ }
   }
-  useActivated(() => { syncPageSub(); void loadConns() })
+  useActivated(() => { syncPageSub(); void loadConns().then(openRequested) })
+  // Cmd+K 里点了"在终端打开":终端已经挂着就现在开;实例是刚加的、清单里还没有就先刷新一次。
+  const openRequested = useEvent(() => {
+    const id = takeTerminalOpen()
+    if (!id) return
+    if (connsRef.current.some((x) => x.id === id)) { openConn(id); return }
+    void loadConns().then(() => openConn(id))
+  })
+  useEffect(() => onTerminalOpen(() => { if (connsRef.current.length) openRequested() }), [openRequested])
+  // 顶栏全局环境筛选只收窄实例树;已经开着的标签不动(人正在用它)。
+  const envVisible = useEnvVisible()
 
   function addTab(conn: Connection, db: string) {
     const tab: Tab = { id: ++seq.current, conn, db, risk: 'idle', wsStatus: 'connecting' }
@@ -357,7 +369,7 @@ export default function TerminalView() {
   })
 
   const treeProps = {
-    connections: conns, selectedId: activeTab?.conn.id || 0, selectedDb: activeTab?.db,
+    connections: conns.filter((c) => envVisible(c.env)), selectedId: activeTab?.conn.id || 0, selectedDb: activeTab?.db,
     onSelect: onTreeSelect, onSelectDb: onTreeSelectDb, onCollapse: onTreeCollapse,
   }
   const drawerStyle: CSSProperties | undefined = treeCollapsed || zen ? { display: 'none' } : undefined
