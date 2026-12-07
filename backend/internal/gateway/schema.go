@@ -53,6 +53,9 @@ func realSchemaOnce(conn *model.Connection) ([]SchemaGroup, error) {
 		return pgListTables(conn)
 	}
 
+	if fam == familyCassandra {
+		return cassandraSchema(conn) // keyspace → 表与物化视图(cql_browse.go)
+	}
 	if fam == familyDynamo {
 		return dynamoSchema(conn) // region → 表(dynamo_browse.go)
 	}

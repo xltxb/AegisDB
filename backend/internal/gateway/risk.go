@@ -1231,6 +1231,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 	if engineFamily(engine) == familyRedis {
 		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
 	}
+	if engineFamily(engine) == familyCassandra {
+		dictText = cqlDictText(sql) // 同上:DROP、TRUNCATE、DELETE(含 BATCH 里的)…(cql_judge.go)
+	}
 	if engineFamily(engine) == familyDynamo {
 		dictText = dynamoDictText(sql) // 同上:DeleteTable → DROP,DELETE → DELETE …(dynamo_judge.go)
 	}
@@ -1257,6 +1260,9 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		ref = model.NewRuleRef(model.RuleStrictNoWhere)
 		if engineFamily(engine) == familyDynamo && cap == "select" { // 读的"全量"是全表扫描(成本护栏)
 			ref = model.NewRuleRef(model.RuleDynamoFullScan)
+		}
+		if engineFamily(engine) == familyCassandra && cap == "select" {
+			ref = model.NewRuleRef(model.RuleCassandraFullScan)
 		}
 	}
 	// SQL Server 上越出数据库的操作(xp_cmdshell、OPENROWSET、BULK INSERT …):不管字典怎么配,至少高危审批
@@ -1313,6 +1319,13 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		if op := MongoHighRisk(sql); op != "" {
 			lvl = model.RiskHigh
 			ref = model.NewRuleRef(model.RuleMongoHighRisk, "op", op)
+		}
+	}
+	// Cassandra 的高危操作(删 / 改 keyspace、UDF 与触发器、读写客户端文件与换身份的 cqlsh 命令、认不出的命令):至少高危审批
+	if engineFamily(engine) == familyCassandra && ref == nil && lvl != model.RiskHigh {
+		if op := CassandraHighRisk(sql); op != "" {
+			lvl = model.RiskHigh
+			ref = model.NewRuleRef(model.RuleCassandraHighRisk, "op", op)
 		}
 	}
 	// DynamoDB 的高危操作(删表、恢复 / 导入导出、改备份与全局表、流出到 Kinesis、资源策略、认不出的命令):至少高危审批
@@ -1519,7 +1532,7 @@ func stricterLevel(a, b string) string {
 // nonSQLDialect:不是 SQL 的方言(MongoDB、Redis、Elasticsearch):读不出动词就是解析不了,不往 SQL 的客户端命令上靠。
 func nonSQLDialect(d Dialect) bool {
 	switch d.Name() {
-	case "mongo", "redis", "elasticsearch", "dynamodb":
+	case "mongo", "redis", "elasticsearch", "dynamodb", "cql":
 		return true
 	}
 	return false
@@ -1533,7 +1546,7 @@ type stmtCapabilityDialect interface {
 
 // EvaluateConn 是 EvaluateFor,另外用得上这个连接的判定在这里加:
 //
-//   - DynamoDB 的全表扫描(成本护栏,ADR 0045):有 WHERE 的 SELECT 是不是全表扫描,要看表(或索引)的分区键。
+//   - DynamoDB 与 Cassandra 的全表扫描(成本护栏,ADR 0045 / 0046):有 WHERE 的 SELECT 是不是全表扫描,要看表(或索引)的分区键。
 //     按连接查表结构(带缓存),WHERE 没有对分区键做等值 / IN 过滤时,在严格模式开着的分层上至少审批。
 //     查不到表结构时按会扫描算。没有 WHERE 的 SELECT 与 Scan 只看文本就知道,EvaluateFor 已经判了。
 //
@@ -1543,7 +1556,15 @@ func (e *RiskEngine) EvaluateConn(roleIDs []int64, conn *model.Connection, tier,
 		return e.EvaluateFor(roleIDs, "", tier, sql)
 	}
 	v := e.EvaluateFor(roleIDs, conn.Engine, tier, sql)
-	if engineFamily(conn.Engine) != familyDynamo || v.Action == ActionDeny {
+	scans, rule := dynamoScans, model.RuleDynamoFullScan
+	switch engineFamily(conn.Engine) {
+	case familyDynamo:
+	case familyCassandra: // 同理:分区键查 system_schema(cql_runner.go,ADR 0046)
+		scans, rule = cqlScans, model.RuleCassandraFullScan
+	default:
+		return v
+	}
+	if v.Action == ActionDeny {
 		return v
 	}
 	strict, err := e.store.StrictNoWhere(tier)
@@ -1556,8 +1577,8 @@ func (e *RiskEngine) EvaluateConn(roleIDs []int64, conn *model.Connection, tier,
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, st := range SplitForJudge(conn.Engine, sql) {
-		if dynamoScans(ctx, conn, st) {
-			return stricterVerdict(v, verdict(ActionApprove, model.RiskHigh, v.Command, model.NewRuleRef(model.RuleDynamoFullScan)))
+		if scans(ctx, conn, st) {
+			return stricterVerdict(v, verdict(ActionApprove, model.RiskHigh, v.Command, model.NewRuleRef(rule)))
 		}
 	}
 	return v

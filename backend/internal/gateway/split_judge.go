@@ -65,6 +65,9 @@ func SplitForJudge(engine, sql string) []string {
 	if engineFamily(engine) == familyES { // 行首是方法的开始新的一条(es_judge.go)
 		return esDialect{}.Split(sql)
 	}
+	if engineFamily(engine) == familyCassandra { // ; 分开,BATCH 整段(cql_judge.go)
+		return cqlDialect{}.Split(sql)
+	}
 	if engineFamily(engine) == familyDynamo { // PartiQL 到 ;,API 一个调用一条(dynamo_judge.go)
 		return dynamoDialect{}.Split(sql)
 	}
