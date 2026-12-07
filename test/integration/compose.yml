@@ -1,0 +1,218 @@
+# AegisDB 后端集成测试的环境(#299)。不要单独 `docker compose up`:用 scripts/test-integration.sh,它会等就绪、
+# 做初始化、设好 AEGISDB_TEST_* 变量(变量见同目录的 env.sh)。
+#
+# 只给本机测试用:口令都是弱的固定值,端口只绑 127.0.0.1。数据不落卷,收掉就没了。
+#
+# 默认起的是本地能起的引擎与模拟器;较重的几个(OceanBase、StarRocks、Doris,各要几 GB 内存)在 profile heavy 里,
+# 用 `scripts/test-integration.sh --heavy` 才起。Snowflake、BigQuery、Databricks、Redshift 没有真实账号时用这里的
+# 本地替身(ADR 0036 / 0040 / 0041 / 0033)。
+
+name: aegisdb-it
+
+services:
+  # 存储库测试用的 PostgreSQL(AEGISDB_TEST_STORE_PG),也是 Redshift 的替身(库 rs_standin,见 initdb/)
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "max_connections=400", "-c", "fsync=off", "-c", "synchronous_commit=off"]
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["./initdb:/docker-entrypoint-initdb.d:ro"]
+
+  mongo:
+    image: mongo:8.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpw
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: ["./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro"]
+
+  redis:
+    image: redis:7.4
+    command: ["redis-server", "--requirepass", "apppw", "--enable-debug-command", "local"]
+    ports: ["127.0.0.1:6379:6379"]
+
+  elasticsearch:
+    image: elasticsearch:8.15.3
+    environment:
+      discovery.type: single-node
+      ELASTIC_PASSWORD: espw123
+      xpack.security.http.ssl.enabled: "false"
+      # 磁盘用量过 90% 时 ES 不分配新分片,测试机上很容易碰到
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["127.0.0.1:9200:9200"]
+
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    ports: ["127.0.0.1:8000:8000"]
+
+  cassandra:
+    image: cassandra:5.0
+    environment:
+      MAX_HEAP_SIZE: 768M
+      HEAP_NEWSIZE: 128M
+      CASSANDRA_NUM_TOKENS: "4"
+    # 开口令认证(测认证失败要用);keyspace 由脚本建
+    entrypoint: ["bash", "-c", "sed -i 's/^authenticator: AllowAllAuthenticator/authenticator: PasswordAuthenticator/' /etc/cassandra/cassandra.yaml && exec docker-entrypoint.sh cassandra -f"]
+    ports: ["127.0.0.1:9042:9042"]
+
+  cosmos:
+    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-preview
+    command: ["--protocol", "http"]
+    ports: ["127.0.0.1:8081:8081"]
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Aegis_Test1
+    ports: ["127.0.0.1:1433:1433"]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      CLICKHOUSE_USER: aegis
+      CLICKHOUSE_PASSWORD: aegis
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports: ["127.0.0.1:9000:9000"]
+
+  cockroach:
+    image: cockroachdb/cockroach:latest-v25.2
+    command: ["start-single-node", "--insecure"]
+    ports: ["127.0.0.1:26257:26257"]
+
+  trino:
+    image: trinodb/trino:470
+    ports: ["127.0.0.1:8080:8080"]
+
+  # 重启后会因残留的 PID 文件起不来:脚本每次都重建它
+  hive:
+    image: apache/hive:4.0.1
+    environment:
+      SERVICE_NAME: hiveserver2
+    ports: ["127.0.0.1:10000:10000", "127.0.0.1:10002:10002"]
+
+  spanner:
+    image: gcr.io/cloud-spanner-emulator/emulator:latest
+    ports: ["127.0.0.1:9010:9010", "127.0.0.1:9020:9020"]
+
+  # 中断的运行会弄坏它的内部状态(之后的请求一直重试):脚本每次都重建它
+  bigquery:
+    image: ${AEGIS_IT_BIGQUERY_IMAGE:-ghcr.io/goccy/bigquery-emulator:latest}
+    command: ["--project=aegis-test", "--port=9050", "--grpc-port=9060"]
+    ports: ["127.0.0.1:9050:9050", "127.0.0.1:9060:9060"]
+
+  # Snowflake 的本地替身:fakesnow(DuckDB 上模拟 Snowflake 的 REST 协议)
+  snowflake:
+    build: ./fakesnow
+    ports: ["127.0.0.1:8085:8085"]
+
+  # Databricks 的本地替身:Spark Thrift Server 的 HTTP 模式,带 Delta(ADR 0041)
+  spark:
+    build: ./spark
+    environment:
+      SPARK_NO_DAEMONIZE: "1"
+    command:
+      - /opt/spark/sbin/start-thriftserver.sh
+      - --master
+      - local[2]
+      - --jars
+      - /opt/delta/delta-spark_2.12-3.2.1.jar,/opt/delta/delta-storage-3.2.1.jar
+      - --conf
+      - spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension
+      - --conf
+      - spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog
+      - --conf
+      - spark.sql.warehouse.dir=/tmp/wh
+      - --conf
+      - spark.driver.extraJavaOptions=-Dderby.system.home=/tmp/derby
+      - --hiveconf
+      - hive.server2.transport.mode=http
+      - --hiveconf
+      - hive.server2.thrift.http.port=10001
+      - --hiveconf
+      - hive.server2.thrift.http.path=cliservice
+    ports: ["127.0.0.1:10011:10001"]
+
+  # ---------------------------------------------------------------- MySQL 家族与巡检用例
+
+  # 目标库,同时也是 MySQL 存储库测试用的实例(AEGISDB_TEST_STORE_MYSQL)
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: aegis
+    ports: ["127.0.0.1:3306:3306"]
+
+  # 结构对比要两台 MySQL(AEGISDB_TEST_MYSQL_REPLICA)
+  mysql-replica:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: aegis
+    ports: ["127.0.0.1:3307:3306"]
+
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: aegis
+    ports: ["127.0.0.1:3308:3306"]
+
+  tidb:
+    image: pingcap/tidb:v8.5.1
+    ports: ["127.0.0.1:4000:4000"]
+
+  # 巡检用例要无认证的副本集与无密码的 Redis(AEGISDB_TEST_MONGO_INSPECT / AEGISDB_TEST_REDIS_INSPECT)
+  mongo-rs:
+    image: mongo:8.0
+    # 成员地址写宿主上能连到的 127.0.0.1:27018,容器里外端口一致,驱动发现的成员才连得上
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--port", "27018"]
+    ports: ["127.0.0.1:27018:27018"]
+
+  redis-inspect:
+    image: redis:7.4
+    ports: ["127.0.0.1:6380:6379"]
+
+  # ---------------------------------------------------------------- profile heavy(各要几 GB 内存)
+
+  # 宿主的 max user processes 低于 120000 时部署工具拒绝启动;改不了 ulimit 的机器上把这项预检降为告警(ADR 0029)
+  oceanbase:
+    profiles: ["heavy"]
+    image: oceanbase/oceanbase-ce:4.2.1-lts
+    environment:
+      MODE: slim
+      OB_TENANT_PASSWORD: aegis
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        obd cluster list >/dev/null 2>&1;
+        for f in $$(grep -rl "critical(server, 'ulimit'" /usr/obd/plugins /root/.obd/plugins); do
+        sed -i "s/critical(server, 'ulimit'/alert(server, 'ulimit'/" $$f; done;
+        cd /root && exec /root/boot/start.sh
+    ports: ["127.0.0.1:2881:2881"]
+
+  # 文件句柄上限低时 BE 起不来:把它要求的下限调低
+  starrocks:
+    profiles: ["heavy"]
+    image: starrocks/allin1-ubuntu:3.3-latest
+    entrypoint:
+      - bash
+      - -c
+      - echo min_file_descriptor_number=10000 >> /data/deploy/starrocks/be/conf/be.conf; exec ./entrypoint.sh
+    ports: ["127.0.0.1:9030:9030"]
+
+  doris:
+    profiles: ["heavy"]
+    image: apache/doris:all-in-one-4.1.5
+    ports: ["127.0.0.1:9031:9030"]
+
+  oracle:
+    profiles: ["heavy"]
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: aegis
+      APP_USER: aegis
+      APP_USER_PASSWORD: aegis
+    ports: ["127.0.0.1:1521:1521"]
