@@ -54,6 +54,8 @@ func (s *Services) OnClick(_ context.Context, c chat.Click) chat.ClickResult {
 	switch c.Action {
 	case chat.ActTest:
 		return chat.ClickResult{OK: true, Toast: chat.Tr(lang, "click.test")}
+	case chat.ActAck:
+		return s.onAckClick(c, lang) // 诊断单的值班通知(#289)
 	case chat.ActApprove, chat.ActConfirm, chat.ActBack, chat.ActReject:
 	default:
 		return say("click.invalid")

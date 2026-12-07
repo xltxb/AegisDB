@@ -245,6 +245,7 @@ export const api = {
   incidentCreate: (instanceId: number, question: string) => http.post<any, Envelope<Incident>>('/incidents', { instanceId, question }).then(ok),
   incident: (id: number) => http.get<any, Envelope<Incident>>(`/incidents/${id}`).then(ok),
   incidentRediagnose: (id: number) => http.post<any, Envelope<Incident>>(`/incidents/${id}/rediagnose`).then(ok),
+  incidentAck: (id: number) => http.post<any, Envelope<Incident>>(`/incidents/${id}/ack`).then(ok),
   incidentClose: (id: number, kind: 'resolved' | 'ignored', note: string) =>
     http.post<any, Envelope<Incident>>(`/incidents/${id}/close`, { kind, note }).then(ok),
   incidentExplain: (id: number, digest: string) =>

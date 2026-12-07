@@ -131,6 +131,8 @@ func buttons(c chat.Card, tr func(string) string) []obj {
 	switch {
 	case c.Test:
 		row = append(row, press("title.test", "primary", chat.ActTest))
+	case c.Ack && c.Token != "":
+		row = append(row, press("btn.ack", "primary", chat.ActAck))
 	case c.Token != "":
 		ask := tr("confirm.approve")
 		if c.Partial {
@@ -146,7 +148,7 @@ func buttons(c chat.Card, tr func(string) string) []obj {
 	if len(row) > 0 {
 		els = append(els, obj{"tag": "action", "actions": row})
 	}
-	if c.Token != "" && !c.Test {
+	if c.Token != "" && !c.Test && !c.Ack {
 		reject := press("btn.reject", "danger", chat.ActReject)
 		reject["action_type"], reject["name"] = "form_submit", rejectName(c.Token)
 		els = append(els, obj{"tag": "form", "name": "reject_form", "elements": []obj{

@@ -320,6 +320,8 @@ var settingSchema = map[string]settingCheck{
 
 	// 值班排班(#289):PagerDuty REST API token,加密存储
 	service.SettingPagerDutyToken: trimmedSecret,
+	service.SettingPageEnabled:     boolean,
+	service.SettingEscalateMinutes: intIn(1, 120),
 
 	// 安全
 	"security.sessionTTL":          oneOf("4h", "8h", "24h"),

@@ -43,6 +43,7 @@ const (
 	ActBack    Action = "back"    // 从二次确认退回
 	ActReject  Action = "reject"
 	ActTest    Action = "test" // 测试卡片的按钮:只回提示,不碰任何单子
+	ActAck     Action = "ack"  // 诊断单通知卡片的「认领」(#289):停止升级
 )
 
 // Ref 是平台上一条已发出的消息,更新卡片时用。

@@ -149,10 +149,10 @@ func icon(c chat.Card) string {
 
 // actions 是动作在 callback_data 里的短码:整个串最多 64 字节,令牌占了 32。
 var actions = map[string]chat.Action{
-	"a": chat.ActApprove, "c": chat.ActConfirm, "b": chat.ActBack, "r": chat.ActReject, "t": chat.ActTest,
+	"a": chat.ActApprove, "c": chat.ActConfirm, "b": chat.ActBack, "r": chat.ActReject, "t": chat.ActTest, "k": chat.ActAck,
 }
 
-var dataShape = regexp.MustCompile(`\A([acbrt]):([A-Za-z0-9_-]{1,62})\z`)
+var dataShape = regexp.MustCompile(`\A([acbrtk]):([A-Za-z0-9_-]{1,62})\z`)
 
 // keyboard 是卡片下面的按钮。「通过」只进入二次确认;「拒绝」没有原因可填,直接决定。
 func keyboard(c chat.Card) [][]button {
@@ -166,6 +166,8 @@ func keyboard(c chat.Card) [][]button {
 		switch {
 		case c.Test:
 			rows = append(rows, []button{press("title.test", "t")})
+		case c.Ack:
+			rows = append(rows, []button{press("btn.ack", "k")})
 		case c.Confirming:
 			rows = append(rows, []button{press("btn.confirm", "c"), press("btn.back", "b")})
 		default:

@@ -313,6 +313,8 @@ function IncidentDetail({ id }: { id: number }) {
         </div>
       </div>
 
+      <OnCallStrip inc={inc} onChange={setInc} />
+
       <div className="cols">
         <div className="left">
           {/* AI 根因结论卡 */}
@@ -843,6 +845,54 @@ function IncidentAlertList({ id }: { id: number }) {
           {a.summary && <div className="chgcmd">{a.summary}</div>}
         </div>
       ))}
+    </div>
+  )
+}
+
+// 值班通知(#289):此刻谁值班、通知到了哪一级、谁认领了;没人认领时可以在这里认领(停止超时升级)。
+function OnCallStrip({ inc, onChange }: { inc: Incident; onChange: (i: Incident) => void }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (!inc.pagedAt && !inc.onCall) return null
+  const level = (n?: number) => t('incPageLevel_' + (n ?? 0))
+  async function ack() {
+    setBusy(true)
+    try { onChange(await api.incidentAck(inc.id)) } catch (e) { useUIStore.getState().notifyError(e, t('actionFailed')) } finally { setBusy(false) }
+  }
+  const pages = inc.pages || []
+  return (
+    <div className="card oncall" data-testid="inc-oncall">
+      <div className="oc-row">
+        {inc.onCall && (
+          <span className="oc-now">{t('incOnCallNow')}
+            <b>{inc.onCall.primary?.name || t('ocNobody')}</b>
+            <span className="muted"> / {t('ocSecondary')} </span><b>{inc.onCall.secondary?.name || t('ocNobody')}</b>
+          </span>
+        )}
+        {inc.pagedAt && <span className="oc-paged" data-testid="inc-paged">{t('incPagedTo', { level: level(inc.pageLevel) })} · {new Date(inc.pagedAt).toLocaleTimeString()}</span>}
+        <span className="grow" />
+        {inc.ackedAt
+          ? <span className="oc-acked" data-testid="inc-acked">✓ {t('incAckedBy', { name: inc.ackedByName || '' })} · {new Date(inc.ackedAt).toLocaleTimeString()}</span>
+          : inc.pagedAt && inc.status !== 'closed' && (
+            <VButton height="30px" disabled={busy} onClick={ack} data-testid="inc-ack">{t('incAck')}</VButton>
+          )}
+        {!!pages.length && (
+          <button className="oc-more" onClick={() => setOpen(!open)} data-testid="inc-pages-toggle">{t('incPagesN', { n: pages.length })}</button>
+        )}
+      </div>
+      {open && (
+        <div className="oc-pages" data-testid="inc-pages">
+          {pages.map((p) => (
+            <div key={p.id} className={clsx('oc-page', !p.ok && 'fail')}>
+              <span className="mono">{new Date(p.createdAt).toLocaleTimeString()}</span>
+              <span>{level(p.level)}</span>
+              <span>{p.channel === 'lark-group' ? t('incPageGroup') : `${p.userName} · ${p.channel === 'lark' ? 'Lark' : 'Telegram'}`}</span>
+              <span>{p.ok ? t('incPageOk') : t('incPageFail') + (p.error ? ' · ' + p.error : '')}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

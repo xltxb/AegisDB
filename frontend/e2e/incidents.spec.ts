@@ -315,3 +315,32 @@ test('自动复检通过后自动闭环:时间轴两步都完成,处置台写明
   await page.getByTestId('tl-recheck').click()
   await expect(page.getByTestId('tl-note')).toContainText('阻塞 0 个')
 })
+
+test('值班通知(#289):此刻值班人、已通知到哪一级、通知记录;在控制台认领', async ({ page }) => {
+  const paged = {
+    pageLevel: 1, pagedAt: AT,
+    onCall: { scheduleId: 1, scheduleName: '生产值班', primary: { userId: 2, name: '张伟', email: '', source: 'rotation' }, secondary: { userId: 5, name: '李娜', email: '', source: 'rotation' } },
+    pages: [
+      { id: 1, incidentId: 12, level: 0, reason: 'ready', userId: 2, userName: '张伟', channel: 'lark', ok: true, createdAt: AT },
+      { id: 2, incidentId: 12, level: 0, reason: 'ready', userId: 0, userName: '', channel: 'lark-group', ok: true, createdAt: AT },
+      { id: 3, incidentId: 12, level: 1, reason: 'escalate', userId: 5, userName: '李娜', channel: 'telegram', ok: false, error: 'blocked', createdAt: AT },
+    ],
+  }
+  await stub(page, detail(paged))
+  let acked = 0
+  await page.route('**/api/v1/incidents/12/ack', (r) => { acked++; return r.fulfill(envelope(detail({ ...paged, ackedByName: '林伟', ackedAt: AT }))) })
+  await page.goto('/#/incidents?id=12')
+  const strip = page.getByTestId('inc-oncall')
+  await expect(strip).toContainText('张伟')
+  await expect(strip).toContainText('李娜')
+  await expect(page.getByTestId('inc-paged')).toContainText('已通知二线')
+  await page.getByTestId('inc-pages-toggle').click()
+  const rows = page.getByTestId('inc-pages').locator('.oc-page')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toContainText('飞书群')
+  await expect(rows.nth(2)).toHaveClass(/fail/)
+  await page.getByTestId('inc-ack').click()
+  await expect(page.getByTestId('inc-acked')).toContainText('林伟 已认领')
+  await expect(page.getByTestId('inc-ack')).toHaveCount(0)
+  expect(acked).toBe(1)
+})

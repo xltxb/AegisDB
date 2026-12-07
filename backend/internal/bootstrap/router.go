@@ -275,6 +275,7 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/incidents/:id", menu("inspection"), inspection, h.GetIncident)
 		a.POST("/incidents/:id/rediagnose", menu("inspection"), inspection, h.RediagnoseIncident)
 		a.POST("/incidents/:id/close", menu("inspection"), inspection, h.CloseIncident)
+		a.POST("/incidents/:id/ack", menu("inspection"), inspection, h.AckIncident)
 		a.POST("/incidents/:id/explain", menu("inspection"), inspection, h.ExplainIncidentStmt)
 		a.GET("/incidents/:id/changes", menu("inspection"), inspection, h.IncidentChanges)
 		// 二期:止血(DBA 自己确认,生产分层另需 MFA)、转发布单

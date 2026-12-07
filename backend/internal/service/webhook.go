@@ -12,12 +12,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"aegisdb/internal/apimsg"
+	"aegisdb/internal/chat"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -635,3 +637,51 @@ func larkCard(title string, ap *model.Approval, consoleURL, brand string) map[st
 		"elements": elements,
 	}
 }
+
+// SendLarkIncident 往飞书群机器人发一张诊断单的值班通知(#289),@ 这一级的人(atOpenIDs 是他们绑定的飞书 open_id)。
+// 同步发送(调用方在后台);沿用审批卡片的群机器人开关与地址。没配返回 ("", false) 的空消息。
+func (d *Dispatcher) SendLarkIncident(title string, fields []chat.Field, url string, atOpenIDs []string) (bool, string) {
+	if !d.setBool("notify.lark", true) {
+		return false, ""
+	}
+	webhook := d.setStr("notify.larkWebhook")
+	if webhook == "" {
+		return false, ""
+	}
+	secret := d.setStr("notify.larkSecret")
+	var fs []any
+	for _, f := range fields {
+		fs = append(fs, map[string]any{"is_short": true, "text": map[string]any{"tag": "lark_md", "content": "**" + larkSafe(f.Label) + "**\n" + larkSafe(f.Value)}})
+	}
+	elements := []any{map[string]any{"tag": "div", "fields": fs}}
+	if len(atOpenIDs) > 0 {
+		var at strings.Builder
+		for _, id := range atOpenIDs {
+			if larkOpenIDRe.MatchString(id) {
+				at.WriteString("<at id=" + id + "></at> ")
+			}
+		}
+		if at.Len() > 0 {
+			elements = append(elements, map[string]any{"tag": "div", "text": map[string]any{"tag": "lark_md", "content": at.String() + "请认领(私信卡片或控制台)"}})
+		}
+	}
+	if url != "" {
+		elements = append(elements, map[string]any{"tag": "action", "actions": []any{
+			map[string]any{"tag": "button", "type": "primary", "text": map[string]any{"tag": "plain_text", "content": "打开诊断单"}, "url": url},
+		}})
+	}
+	card := map[string]any{
+		"config":   map[string]any{"wide_screen_mode": true},
+		"header":   map[string]any{"title": map[string]any{"tag": "plain_text", "content": title}, "template": "red"},
+		"elements": elements,
+	}
+	ok, msg := d.postLark(webhook, secret, card)
+	d.record("lark-incident", webhook, ok, msg, 1)
+	if msg == "" {
+		msg = "ok"
+	}
+	return ok, msg
+}
+
+// larkOpenIDRe:飞书 open_id 的样子(拼进 <at> 标记前校验,不让绑定表里的值夹带标记)
+var larkOpenIDRe = regexp.MustCompile(`^ou_[A-Za-z0-9]{1,64}$`)

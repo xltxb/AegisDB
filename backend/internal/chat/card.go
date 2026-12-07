@@ -23,4 +23,6 @@ type Card struct {
 	Confirming bool   // 正在二次确认
 	Outcome    string // 非空 = 已结束,没有按钮
 	Test       bool   // 测试卡片
+	// Ack:诊断单的值班通知(#289):只有「认领」一个按钮(加查看详情),没有通过 / 拒绝。
+	Ack bool
 }

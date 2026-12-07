@@ -3195,6 +3195,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Incident' }
+  /incidents/{id}/ack:
+    post:
+      tags: [incident]
+      summary: '[incident] 认领:停止值班通知的超时升级(#289)'
+      description: 只在还没人认领时生效;已发出的私信卡片随之改成"已由 X 认领"。执行止血也会让执行人自动认领。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { $ref: '#/components/responses/Ok' } }
   /incidents/{id}/close:
     post:
       tags: [incident]
