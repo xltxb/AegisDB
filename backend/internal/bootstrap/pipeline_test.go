@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -493,5 +494,56 @@ func TestPipeline_LegacyNoExecuteTemplateStaysEditable(t *testing.T) {
 		"name": "老流程", "enabled": true, "stages": []map[string]any{{"type": "approve"}, {"type": "execute"}, {"type": "execute"}},
 	}); r.Code == 0 {
 		t.Error("两个执行阶段仍应被拒")
+	}
+}
+
+// 非 SQL 引擎的发布(#323):收单按判定能力归变更类型(Redis 的读写归 DML),规范审查阶段因引擎不支持
+// SQL 审查而跳过并写明,不拿 SQL 规则去审 Redis 命令。
+func TestRelease_NonSQLEngineSkipsReviewAndClassifiesByCapability(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	redis := app.addConn(token, "cache-dev", "Redis", "dev", "redis.example.com", "0", "", "pw")
+	pid := app.createPipeline(token, "缓存变更", "", []map[string]any{
+		{"name": "规范审查", "type": "review", "config": `{"failOn":"error"}`},
+		{"name": "执行变更", "type": "execute"},
+	})
+	r := app.submitRelease(token, map[string]any{
+		"title": "预热缓存", "pipelineId": pid, "connectionId": redis,
+		"sql": "SET cfg:feature on\nHSET cfg:limits rps 100\nGET cfg:feature", "reason": "回归测试",
+	})
+	eq(t, r.Code, 0, "submit release: "+r.Msg)
+	var rel struct {
+		ID         int64  `json:"id"`
+		ChangeType string `json:"changeType"`
+	}
+	_ = json.Unmarshal(r.Data, &rel)
+	eq(t, rel.ChangeType, model.ChangeDML, "Redis 的读写归 DML")
+
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		v := app.getRelease(token, rel.ID)
+		if st := stageByType(v, "review"); st != nil && st.Status != "pending" && st.Status != "running" {
+			eq(t, st.Status, "skipped", "审查阶段: "+st.Log)
+			if st.Findings != "" {
+				t.Errorf("没有审查就不该有审查结果: %s", st.Findings)
+			}
+			if !strings.Contains(st.Log, "未审查") || !strings.Contains(st.Log, "Redis") {
+				t.Errorf("跳过要写明原因: %q", st.Log)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("审查阶段没有结束: %+v", v)
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+
+	// DML 与 DDL 同单照样拒(CONFIG SET 是结构)
+	r = app.submitRelease(token, map[string]any{
+		"title": "混合", "pipelineId": pid, "connectionId": redis,
+		"sql": "SET cfg:feature on\nCONFIG SET maxmemory 1gb", "reason": "回归测试",
+	})
+	if r.Code == 0 {
+		t.Error("Redis 的写与结构同单应被拒")
 	}
 }

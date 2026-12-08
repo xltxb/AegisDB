@@ -1096,6 +1096,7 @@
     waitManual: '· 等待人工确认',
     waitManualWho: '· 等待「{who}」人工确认',
     reviewHead: '· 方言 {dialect} · 共 {n} 条语句',
+    reviewSkipped: '· 未审查:{engine} 不支持规范审查(审查规则是 SQL 的)',
     reviewCounts: '· 命中 {e} 错误 / {w} 警告 / {i} 提示',
     reviewFinding: '  [{level}] 第{stmt}条 {name}: {msg}',
     reviewMore: '  …另有 {n} 条,详见审查结果',

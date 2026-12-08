@@ -1058,6 +1058,7 @@
     waitManual: '· Waiting for a manual confirmation',
     waitManualWho: '· Waiting for {names} to confirm',
     reviewHead: '· Dialect {dialect} · {n} statement(s)',
+    reviewSkipped: '· Not reviewed: {engine} has no SQL review (the rules are for SQL)',
     reviewCounts: '· {e} error(s) / {w} warning(s) / {i} note(s)',
     reviewFinding: '  [{level}] stmt {stmt} {name}: {msg}',
     reviewMore: '  … {n} more, see the review results',
