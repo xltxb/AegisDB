@@ -342,3 +342,23 @@ func TestWritesServerFile_CopyAndUtlFile(t *testing.T) {
 		}
 	}
 }
+
+// 整段送判的多条命令(#345):结论和逐条判取最严一致,后面的命令不会被读成前一条的参数或请求体。
+func TestNonSQLMultiCommandJudgedPerUnit(t *testing.T) {
+	prod := NewRiskEngine(&fakeStore{caps: map[string]string{
+		"select|prod": model.LevelAllow, "write|prod": model.LevelDeny,
+		"ddl|prod": model.LevelDeny, "grant|prod": model.LevelDeny,
+	}, strict: true})
+	for _, c := range [][3]string{
+		{"Redis", "GET k\nFLUSHALL", "FLUSHALL"},
+		{"Redis", "GET k\nCONFIG SET maxmemory 1", "CONFIG SET maxmemory 1"},
+		{"Elasticsearch", "SELECT 1\nDELETE /orders", "DELETE /orders"},
+		{"MongoDB", "db.a.find({})\ndb.a.drop()", "db.a.drop()"},
+	} {
+		whole := prod.EvaluateFor([]int64{1}, c[0], "PROD", c[1])
+		worst := prod.EvaluateFor([]int64{1}, c[0], "PROD", c[2])
+		if whole.Action != worst.Action || whole.Action == ActionAllow {
+			t.Errorf("%s %q:整段 %s,其中 %q 单独 %s", c[0], c[1], whole.Action, c[2], worst.Action)
+		}
+	}
+}
