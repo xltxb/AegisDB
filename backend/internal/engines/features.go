@@ -13,7 +13,8 @@ import "sync"
 type Feature string
 
 const (
-	// FeatExec:执行命令(终端、审批单、脚本、后台任务)。
+	// FeatExec:执行命令(终端、审批单、脚本、后台任务;发布流水线的执行阶段)。非 SQL 引擎在这些流程里的
+	// 拆分、备份点、执行后校验等边界见 ADR 0053。
 	FeatExec Feature = "exec"
 	// FeatCancel:执行中的命令能被叫停(终端 Ctrl+C、超时)。不支持的引擎只能等它自己跑完,
 	// 界面不显示"停止"。取消没有单独的服务端入口(它落在请求的 ctx 上),只在界面上体现。
