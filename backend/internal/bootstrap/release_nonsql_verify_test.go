@@ -14,7 +14,7 @@ import (
 // fakeRedisRunner 顶替真的 Redis 驱动:读命令返回一行,其余报影响 1 行。
 type fakeRedisRunner struct{}
 
-func (fakeRedisRunner) Caps() gateway.RunnerCaps    { return gateway.RunnerCaps{ReadOnly: true} }
+func (fakeRedisRunner) Caps() gateway.RunnerCaps   { return gateway.RunnerCaps{ReadOnly: true} }
 func (fakeRedisRunner) Ping(context.Context) error { return nil }
 func (fakeRedisRunner) Close() error               { return nil }
 func (fakeRedisRunner) Run(_ context.Context, cmd string, _ gateway.RunOptions) (gateway.RunResult, error) {
