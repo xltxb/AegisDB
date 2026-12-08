@@ -317,3 +317,16 @@ func TestRunner_AsyncSplitsNonSQLCommands(t *testing.T) {
 		t.Fatalf("SQL 引擎的后台任务应整段发出: %q", g.ran)
 	}
 }
+
+// 后台任务报出数据库没有报影响行数的命令条数,不计入行数(#317)。
+func TestRunner_AsyncCountsUnknownRows(t *testing.T) {
+	f := &fakeRunner{}
+	engines.MarkDrivableForTest(t, engines.Redis)
+	RegisterRunnerForTest(t, engines.Redis, func(*model.Connection) (Runner, error) { return f, nil })
+	pw, _ := crypto.EncryptSecret("pw")
+	conn := &model.Connection{ID: 3, Name: "r", Engine: "Redis", Host: "127.0.0.1", Port: 6379, Password: pw}
+	r, err := RealRunAsyncRows(conn, "rows 2\nunknown\naffect 3", time.Second, nil, false)
+	if err != nil || r.N != 5 || r.Unknown != 1 {
+		t.Fatalf("行数与未知条数: %+v %v", r, err)
+	}
+}

@@ -94,14 +94,16 @@ const (
 	OutBatchDone           = "batchDone"           // 批量执行完成(args: n = 语句数, rows)
 	// 批量执行完成,但其中有写语句影响了 0 行(args: n, rows, z = 条数, zero = 第几条,逗号分隔,
 	// 超过 10 条只列前 10 条并以 … 结尾)。
-	OutBatchDoneZero  = "batchDoneZero"
-	OutBatchFailed    = "batchFailed"    // · 批量停在第几条(args: done, total, pos, err)
-	OutMaintenance    = "maintenance"    // · 目标实例处于维护态,操作受限
-	OutApWindowLive   = "apWindowLive"   // · 已批准,执行窗口已生效
-	OutApExportQueued = "apExportQueued" // · 已批准,导出任务已进入队列
-	OutApGrantLive    = "apGrantLive"    // · 已批准,查询授权已生效
-	OutApPipeline     = "apPipeline"     // · 已批准,由发布流水线继续执行
-	OutApAwaitingExec = "apAwaitingExec" // · 已批准,等待发起人执行
+	OutBatchDoneZero = "batchDoneZero"
+	// 批量执行完成,其中有写语句数据库没有报告影响行数(args: n, rows, u = 条数,#317)
+	OutBatchDoneUnknown = "batchDoneUnknown"
+	OutBatchFailed      = "batchFailed"    // · 批量停在第几条(args: done, total, pos, err)
+	OutMaintenance      = "maintenance"    // · 目标实例处于维护态,操作受限
+	OutApWindowLive     = "apWindowLive"   // · 已批准,执行窗口已生效
+	OutApExportQueued   = "apExportQueued" // · 已批准,导出任务已进入队列
+	OutApGrantLive      = "apGrantLive"    // · 已批准,查询授权已生效
+	OutApPipeline       = "apPipeline"     // · 已批准,由发布流水线继续执行
+	OutApAwaitingExec   = "apAwaitingExec" // · 已批准,等待发起人执行
 )
 
 // 业务方数据查询的拒绝原因 —— 同一套机制的第三处应用(前端命名空间 bizText.)。

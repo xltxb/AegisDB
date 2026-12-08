@@ -1205,6 +1205,25 @@ func RealRunAsync(conn *model.Connection, query string, timeout time.Duration, o
 // RealRunAsyncGuarded 是 RealRunAsync,readOnly 时在数据库层面只读执行(只读用户提交的后台任务,
 // 见 readonly_guard.go)。
 func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Duration, onNotice func(string), readOnly bool) (int64, error) {
+	return realRunAsync(conn, query, timeout, onNotice, readOnly, nil)
+}
+
+// AsyncRows 是后台任务的行数:N 是读到或影响的行数之和;Unknown 是数据库没有报影响行数的命令条数
+// (它们不计入 N,汇总时要说"未知",不能说成 0 行,#317)。
+type AsyncRows struct {
+	N       int64
+	Unknown int
+}
+
+// RealRunAsyncRows 同 RealRunAsyncGuarded,另外报出没有影响行数的命令条数。
+func RealRunAsyncRows(conn *model.Connection, query string, timeout time.Duration, onNotice func(string), readOnly bool) (AsyncRows, error) {
+	var unknown int
+	n, err := realRunAsync(conn, query, timeout, onNotice, readOnly, &unknown)
+	return AsyncRows{N: n, Unknown: unknown}, err
+}
+
+// realRunAsync:unknown 不为 nil 时记下没有影响行数的命令条数(只有经 Runner 执行的引擎报得出来)。
+func realRunAsync(conn *model.Connection, query string, timeout time.Duration, onNotice func(string), readOnly bool, unknown *int) (int64, error) {
 	if err := UnsupportedEngineErr(conn.Engine); err != nil {
 		return 0, err
 	}
@@ -1215,7 +1234,11 @@ func RealRunAsyncGuarded(conn *model.Connection, query string, timeout time.Dura
 		if !RealExecSupported(conn) {
 			return 0, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
 		}
-		return runAsyncViaRunner(conn, query, timeout, readOnly)
+		r, err := runAsyncViaRunner(conn, query, timeout, readOnly)
+		if unknown != nil {
+			*unknown = r.Unknown
+		}
+		return r.N, err
 	}
 	if isSnowflake(conn.Engine) {
 		if err := sfRefuse(query); err != nil {

@@ -58,12 +58,13 @@ const (
 	RelLogRecheckDeny  = "recheckDeny"    // args: rule;parts[0] 裁决的 RuleRef(ns=ruleText)
 	RelLogRecheckAppr  = "recheckApprove" // 同上
 	RelLogOSCNeedAppr  = "oscNeedApproval"
-	RelLogHalted       = "haltedAt"      // args: done, total
-	RelLogHaltedFail   = "haltedAtFail"  // args: done, total, pos, out
-	RelLogExecDone     = "execDone"      // args: n, rows
-	RelLogExecNote     = "execNote"      // 接在执行完成后面(args: note;parts[0] 尾注 ref,ns=outText)
-	RelLogPrevTrunc    = "previewTrunc"  // args: n
-	RelLogPrevElided   = "previewElided" // args: n, max
+	RelLogHalted       = "haltedAt"        // args: done, total
+	RelLogHaltedFail   = "haltedAtFail"    // args: done, total, pos, out
+	RelLogExecDone     = "execDone"        // args: n, rows
+	RelLogExecDoneUnk  = "execDoneUnknown" // args: n, rows, u:另有 u 条数据库没有报告影响行数(#317)
+	RelLogExecNote     = "execNote"        // 接在执行完成后面(args: note;parts[0] 尾注 ref,ns=outText)
+	RelLogPrevTrunc    = "previewTrunc"    // args: n
+	RelLogPrevElided   = "previewElided"   // args: n, max
 
 	RelLogOSCHead       = "oscHead"       // args: pos, total, table, rows, size
 	RelLogOSCPreFail    = "oscPreFail"    // args: err
@@ -126,7 +127,7 @@ var RelLogCodes = []string{
 	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkFail, RelLogBkDone,
 	RelLogStmtOk, RelLogStmtFail, RelLogStmtFailCont, RelLogAutoOn, RelLogAutoOff, RelLogWaitExec, RelLogWaitExecBy,
 	RelLogNoCreator, RelLogMaint, RelLogTierFail, RelLogNoStmts, RelLogRecheckDeny, RelLogRecheckAppr, RelLogOSCNeedAppr,
-	RelLogHalted, RelLogHaltedFail, RelLogExecDone, RelLogExecNote, RelLogPrevTrunc, RelLogPrevElided,
+	RelLogHalted, RelLogHaltedFail, RelLogExecDone, RelLogExecDoneUnk, RelLogExecNote, RelLogPrevTrunc, RelLogPrevElided,
 	RelLogOSCHead, RelLogOSCPreFail, RelLogOSCBlocked, RelLogOSCWarn, RelLogOSCCreateFail, RelLogOSCLost, RelLogOSCDone,
 	RelLogOSCAborted, RelLogOSCFailed, RelLogOSCProgress, RelLogOSCProgPct, RelLogOSCCut, RelLogOSCThrottled, RelLogOSCPaused, RelLogOSCItem,
 	"oscPh_preparing", "oscPh_copying", "oscPh_catching_up", "oscPh_cutting_over", "oscPh_done", "oscPh_failed", "oscPh_aborted",
@@ -234,6 +235,8 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 已执行 " + a["done"] + "/" + a["total"] + " 条后中止 · 第 " + a["pos"] + " 条失败: " + a["out"]
 	case RelLogExecDone:
 		return "· 执行完成 · " + a["n"] + " 条语句 · 影响 " + a["rows"] + " 行"
+	case RelLogExecDoneUnk:
+		return "· 执行完成 · " + a["n"] + " 条语句 · 影响 " + a["rows"] + " 行(另有 " + a["u"] + " 条数据库没有报告影响行数)"
 	case RelLogExecNote:
 		return " · " + a["note"]
 	case RelLogPrevTrunc:

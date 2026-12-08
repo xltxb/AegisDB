@@ -341,15 +341,15 @@ func openRunnerSession(conn *model.Connection) (*ExecSession, error) {
 
 // runAsyncViaRunner 是 RealRunAsyncGuarded 的 Runner 分支:专为这个任务开一个 Runner,跑完关掉。
 // 有结果集时读完它,返回读到的行数。
-func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Duration, readOnly bool) (int64, error) {
+func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Duration, readOnly bool) (AsyncRows, error) {
 	f, _ := runnerFactoryFor(conn)
 	r, err := f(conn)
 	if err != nil {
-		return 0, err
+		return AsyncRows{}, err
 	}
 	defer r.Close()
 	if readOnly && !r.Caps().ReadOnly {
-		return 0, errReadOnlyUnavailable(conn)
+		return AsyncRows{}, errReadOnlyUnavailable(conn)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -362,22 +362,26 @@ func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Durati
 			units = execs
 		}
 	}
-	var total int64
+	var total AsyncRows
 	for i, u := range units {
-		n, err := runAsyncUnit(ctx, r, u, readOnly)
+		n, unknown, err := runAsyncUnit(ctx, r, u, readOnly)
 		if err != nil {
 			if len(units) > 1 {
 				err = apimsg.Errorf("第 %d / %d 条命令失败:%w", i+1, len(units), err)
 			}
 			return total, err
 		}
-		total += n
+		total.N += n
+		if unknown {
+			total.Unknown++
+		}
 	}
 	return total, nil
 }
 
-// runAsyncUnit 执行后台任务里的一条命令:有结果集时读完它、返回读到的行数,否则返回影响的行数。
-func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (int64, error) {
+// runAsyncUnit 执行后台任务里的一条命令:有结果集时读完它、返回读到的行数,否则返回影响的行数;
+// 数据库没有报影响行数时(CQL、PartiQL、Cosmos 的写 …)unknown 为真,行数记 0(#317)。
+func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (int64, bool, error) {
 	rr, err := r.Run(ctx, query, RunOptions{ReadOnly: readOnly})
 	if err == nil && len(rr.Columns) > 0 && rr.Rows != nil {
 		var n int64
@@ -389,16 +393,16 @@ func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (i
 			n++
 		}
 		if err == nil {
-			return n, nil
+			return n, false, nil
 		}
 	}
 	if err != nil {
 		if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
 		}
-		return 0, err
+		return 0, false, err
 	}
-	return rr.Affected, nil
+	return rr.Affected, rr.AffectedUnknown, nil
 }
 
 // ErrRunnerAuth 包住认证失败(错误的口令、过期的 token),连通性检查据此归为"认证失败"

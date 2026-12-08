@@ -858,6 +858,7 @@
     flowContinued: '⚠ {f} statement(s) failed under WHENEVER SQLERROR CONTINUE: statement {failed}',
     flowExitedContinued: 'ended at EXIT (statement {pos}) · ⚠ {f} statement(s) failed under WHENEVER SQLERROR CONTINUE: statement {failed}',
     batchDone: 'Batch complete · {n} statements · {rows} row(s) affected',
+    batchDoneUnknown: 'Batch complete · {n} statements · {rows} row(s) affected ({u} more did not report a row count)',
     batchDoneZero: 'Batch complete · {n} statements · {rows} row(s) affected · ⚠ {z} of them affected 0 rows: statement {zero}',
     batchFailed: '· Stopped after {done}/{total} · statement {pos}: {inner}',
     maintenance: '· Target instance is in maintenance — operations are restricted',
@@ -1091,6 +1092,7 @@
     haltedAt: '· Stopped after {done}/{total} statement(s)',
     haltedAtFail: '· Stopped after {done}/{total} statement(s) · statement {pos} failed: {inner}',
     execDone: '· Done · {n} statement(s) · {rows} row(s) affected',
+    execDoneUnknown: '· Done · {n} statement(s) · {rows} row(s) affected ({u} more did not report a row count)',
     execNote: ' · {inner}',
     previewTrunc: '    … the result set hit the return limit and was cut; the log previews the first {n} row(s)',
     previewElided: '    … {n} row(s) omitted (the log previews only the first {max}; use Export for the full data)',
@@ -2136,6 +2138,8 @@
     m2caa077b: '· Execution failed: {0}',
     // · 执行完成 @ %s · 影响 %d 行
     m4b336c05: '· Completed {\'@\'} {0} · {1} rows affected',
+    // · 执行完成 @ %s · 影响 %d 行(另有 %d 条数据库没有报告影响行数)
+    mcc3c7963: '· Completed {\'@\'} {0} · {1} rows affected ({2} more did not report a row count)',
     // · 脚本文件不可读,未执行: %s
     mc34af048: '· The script file is unreadable; not executed: {0}',
     // 「%s」是内置或系统角色,不能删除

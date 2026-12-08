@@ -461,6 +461,7 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 	// 影响了 0 行的写语句是第几条。批量只回一个总数,"应为 8 行、实际 7 行"时人看不出是哪一条
 	// 的 where 没匹配上 —— 而那正是要去查的那一条。
 	var zero []string
+	unknown := 0                  // 数据库没有报影响行数的写语句条数(#317)
 	var notice gateway.ExecResult // 批里任一条带了提示(如 EXPLAIN 改成只取计划),整批也要说
 	// WHENEVER SQLERROR CONTINUE / EXIT 与 EXIT(SQL*Plus 脚本):见 gateway.ScriptFlow
 	flow := gateway.NewScriptFlowCtx(ctx, conn.Engine)
@@ -508,7 +509,10 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 		if len(res.Columns) == 0 {
 			rows += res.Rows
 		}
-		if res.Rows == 0 && len(res.Columns) == 0 && !res.Simulated && rowWritingVerb[gateway.ParseVerb(one)] {
+		if res.RowsUnknown && len(res.Columns) == 0 {
+			unknown++
+		}
+		if res.Rows == 0 && len(res.Columns) == 0 && !res.Simulated && !res.RowsUnknown && rowWritingVerb[gateway.ParseVerb(one)] {
 			zero = append(zero, model.Itoa(i+1))
 		}
 		if flow.IsExit(one) {
@@ -521,6 +525,10 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 	}
 	output := fmt.Sprintf("批量执行完成 · 共 %d 条语句 · %d 行受影响", total, rows)
 	ref := model.NewRuleRef(model.OutBatchDone, "n", model.Itoa(total), "rows", model.Itoa(rows))
+	if unknown > 0 { // 行数未知的不能算成 0 行;流程说明与零行警告比它要紧,出现时替换掉它
+		output = fmt.Sprintf("批量执行完成 · 共 %d 条语句 · %d 行受影响(另有 %d 条数据库没有报告影响行数)", total, rows, unknown)
+		ref = model.NewRuleRef(model.OutBatchDoneUnknown, "n", model.Itoa(total), "rows", model.Itoa(rows), "u", model.Itoa(unknown))
+	}
 	if text, note := flowNote(exitPos, failed); note != nil {
 		// 流程被 WHENEVER / EXIT 改过:这句话比"几条影响 0 行"要紧,替换掉它
 		output += " · " + text

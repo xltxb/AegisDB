@@ -172,12 +172,15 @@ func (s *Services) runAsyncJob(id int64) {
 
 	timeout := s.asyncExecTimeout()
 	var rows int64
+	var unknown int // 数据库没有报影响行数的命令条数(#317)
 	var runErr error
 	if gateway.RealExecSupported(conn) {
 		// 只读用户提交的后台任务同样在数据库层面只读跑(见 readOnlyExec)
-		rows, runErr = gateway.RealRunAsyncGuarded(conn, job.SQL, timeout, func(msg string) {
+		var r gateway.AsyncRows
+		r, runErr = gateway.RealRunAsyncRows(conn, job.SQL, timeout, func(msg string) {
 			writeLine("NOTICE: " + msg)
 		}, s.readOnlyExec(u, conn, job.SQL))
+		rows, unknown = r.N, r.Unknown
 	} else {
 		// Simulated connection (no credentials): no real DB, so no live NOTICEs.
 		res := s.Executor.Run(context.Background(), conn, job.SQL, timeout)
@@ -199,6 +202,9 @@ func (s *Services) runAsyncJob(id int64) {
 		return
 	}
 	done := apimsg.Sprintf("· 执行完成 @ %s · 影响 %d 行", fin.Format("2006-01-02 15:04:05"), rows)
+	if unknown > 0 { // 行数未知的不能说成 0 行
+		done = apimsg.Sprintf("· 执行完成 @ %s · 影响 %d 行(另有 %d 条数据库没有报告影响行数)", fin.Format("2006-01-02 15:04:05"), rows, unknown)
+	}
 	final += done.S + "\n"
 	_ = s.Repo.FinishAsyncJob(id, model.AsyncDone, final, apimsg.LinesJSON(append(lines, done)), "", "", int(rows), fin)
 	s.recordAuditSrc(model.AuditSourceTerminal, u, conn, "ASYNC "+job.SQL, asyncAuditRisk(job), model.ResultExecuted, "", "exec")
