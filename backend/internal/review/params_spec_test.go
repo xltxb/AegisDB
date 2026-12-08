@@ -123,7 +123,7 @@ func TestTiDBTableNameLengthOnlyMeasuresTheTable(t *testing.T) {
 // 有专属规则的库上,通用规则让位:同一件事不报两次,也不拿别的库的标准来判。
 func TestGenericRulesYieldToDialectSpecificOnes(t *testing.T) {
 	yield := map[string][]string{
-		DialectDWS: {"ddl.varchar.max.length", "naming.table.pattern", "naming.identifier.length", "ddl.forbid.column.type"},
+		DialectDWS:  {"ddl.varchar.max.length", "naming.table.pattern", "naming.identifier.length", "ddl.forbid.column.type"},
 		DialectTiDB: {"naming.table.pattern"},
 	}
 	byCode := map[string]Builtin{}

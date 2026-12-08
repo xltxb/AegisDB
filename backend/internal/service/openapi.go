@@ -203,7 +203,7 @@ func (s *Services) CreateAPIClient(actor *model.User, req dto.APIClientReq) (*mo
 		UserID: svcUser.ID, UserName: svcUser.Name,
 		AllowIPs: allowIPs, Scopes: strings.Join(scopes, ","),
 		PipelineID: pipelineID,
-		Enabled: true, CreatedBy: actor.ID,
+		Enabled:    true, CreatedBy: actor.ID,
 	}
 	if err := s.Repo.CreateAPIClient(cl); err != nil {
 		return nil, "", err
@@ -660,7 +660,7 @@ func (s *Services) OpenReleaseResp(rel *model.Release, withLog bool) dto.OpenRel
 	out := dto.OpenReleaseResp{
 		RelNo: v.RelNo, Title: v.Title, Status: v.Status, Risk: v.Risk,
 		ChangeType: v.ChangeType,
-		Instance: v.Instance, Database: v.Database, Env: v.Env, Pipeline: v.PipelineName,
+		Instance:   v.Instance, Database: v.Database, Env: v.Env, Pipeline: v.PipelineName,
 		ExternalRef: v.ExternalRef, Error: v.Error,
 		CreatedAt: v.CreatedAt.Format(time.RFC3339),
 		Stages:    make([]dto.OpenStage, 0, len(v.Stages)),

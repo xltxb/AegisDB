@@ -319,14 +319,12 @@ func TestDWSDistributeKeyCountAndType(t *testing.T) {
 		"CREATE TABLE s.t_a (b INT) DISTRIBUTE BY HASH(zzz);")
 }
 
-
 func TestDWSPrecisionIsRequiredOnlyWhereTheTypeTakesOne(t *testing.T) {
 	hits(t, "dws.require.precision", DialectDWS,
 		"CREATE TABLE s.t_a (amt NUMERIC);", "amt")
 	quiet(t, "dws.require.precision", DialectDWS,
 		"CREATE TABLE s.t_a (name VARCHAR(64), amt NUMERIC(18,2), n BIGINT, flag BOOLEAN);")
 }
-
 
 func TestDWSViewRules(t *testing.T) {
 	hits(t, "dws.view.forbid.orderby", DialectDWS,
@@ -343,7 +341,6 @@ func TestDWSSQLWritingRules(t *testing.T) {
 		"SELECT a FROM s.t_a WHERE id NOT IN (SELECT id FROM s.t_b);", "NOT EXISTS")
 	// NOT IN 接常量列表是合法写法,规范禁的是子查询。
 	quiet(t, "dws.forbid.not.in.subquery", DialectDWS, "SELECT a FROM s.t_a WHERE id NOT IN (1,2,3);")
-
 
 	hits(t, "dws.forbid.with.recursive", DialectDWS,
 		"WITH RECURSIVE r AS (SELECT 1) SELECT * FROM r;", "")
@@ -406,5 +403,3 @@ func TestSensitiveColumnsAreRefused(t *testing.T) {
 	quiet(t, "security.forbid.sensitive.column", DialectMySQL,
 		"CREATE TABLE t_a (id BIGINT, card_type TINYINT, user_name VARCHAR(45));")
 }
-
-

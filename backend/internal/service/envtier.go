@@ -81,19 +81,19 @@ func (s *Services) CreateEnvTier(req dto.EnvTierCreateReq) (*model.EnvTier, erro
 	}
 
 	t := &model.EnvTier{
-		Code:            code,
-		DisplayName:     strings.TrimSpace(req.DisplayName),
-		SortOrder:       req.SortOrder,
-		RequireMFA:      req.RequireMFA,
-		DangerBanner:    req.DangerBanner,
-		CountsInPending: req.CountsInPending,
-		ScanBaseline:    req.ScanBaseline,
-		StrictNoWhere:   req.StrictNoWhere,
+		Code:              code,
+		DisplayName:       strings.TrimSpace(req.DisplayName),
+		SortOrder:         req.SortOrder,
+		RequireMFA:        req.RequireMFA,
+		DangerBanner:      req.DangerBanner,
+		CountsInPending:   req.CountsInPending,
+		ScanBaseline:      req.ScanBaseline,
+		StrictNoWhere:     req.StrictNoWhere,
 		MaskSensitive:     mask,
 		BizExportRestrict: export,
 		AutoExecute:       auto,
-		ConnLayer:       strings.TrimSpace(req.ConnLayer),
-		DefaultRole:     strings.TrimSpace(req.DefaultRole),
+		ConnLayer:         strings.TrimSpace(req.ConnLayer),
+		DefaultRole:       strings.TrimSpace(req.DefaultRole),
 	}
 	if err := s.Repo.CreateEnvTierFrom(t, tmpl); err != nil {
 		return nil, err

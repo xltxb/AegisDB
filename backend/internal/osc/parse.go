@@ -63,7 +63,7 @@ type Parsed struct {
 	renames map[string]string
 }
 
-// 标识符:反引号括起(内部 `` 转义)或裸的。
+// 标识符:反引号括起(内部连写两个反引号表示一个反引号)或裸的。
 const identPat = "(`(?:[^`]|``)+`|[A-Za-z0-9_$\u0080-￿]+)"
 const qualPat = identPat + `(?:\s*\.\s*` + identPat + `)?`
 

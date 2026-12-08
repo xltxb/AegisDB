@@ -32,8 +32,8 @@ func TestBizTimedOut(t *testing.T) {
 		context.DeadlineExceeded,
 		fmt.Errorf("wrapped: %w", context.DeadlineExceeded),
 		errors.New("Error 3024 (HY000): Query execution was interrupted, maximum statement execution time exceeded"), // MySQL
-		errors.New("Error 1969 (70100): Query execution was interrupted (max_statement_time exceeded)"),               // MariaDB
-		errors.New("pq: canceling statement due to statement timeout"),                                                // PostgreSQL
+		errors.New("Error 1969 (70100): Query execution was interrupted (max_statement_time exceeded)"),              // MariaDB
+		errors.New("pq: canceling statement due to statement timeout"),                                               // PostgreSQL
 	}
 	for _, err := range timedOut {
 		if !bizTimedOut(err) {

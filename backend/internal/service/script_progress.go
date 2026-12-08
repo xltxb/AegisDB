@@ -21,9 +21,9 @@ import (
 
 // ScriptProgress 是一次扫描 / 执行此刻的进度快照。
 type ScriptProgress struct {
-	Phase     string    `json:"phase"` // scan(字典扫描)| judge(逐条判定)| run(逐条执行)
-	Done      int       `json:"done"`  // 本阶段已完成的条数
-	Total     int       `json:"total"` // 本阶段总条数
+	Phase     string    `json:"phase"`             // scan(字典扫描)| judge(逐条判定)| run(逐条执行)
+	Done      int       `json:"done"`              // 本阶段已完成的条数
+	Total     int       `json:"total"`             // 本阶段总条数
 	Current   string    `json:"current,omitempty"` // 正在处理的那条语句的开头
 	StartedAt time.Time `json:"startedAt"`
 	Finished  bool      `json:"finished"`

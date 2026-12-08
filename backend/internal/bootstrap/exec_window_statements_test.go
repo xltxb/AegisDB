@@ -58,8 +58,8 @@ func TestWindowStatements_ListsWhatRanAndMarksWhatTheWindowRelaxed(t *testing.T)
 	token := app.login("linwei@aegisdb.io", "aegisdb123")
 	prod := app.connIDByEnv(token, "prod")
 	const targetDB = "orders_db"
-	const risky = "DROP TABLE orders_2024_q3"        // 本来要审批,窗口放行
-	const plain = "SELECT id FROM orders LIMIT 1"    // 本来就不用审批
+	const risky = "DROP TABLE orders_2024_q3"     // 本来要审批,窗口放行
+	const plain = "SELECT id FROM orders LIMIT 1" // 本来就不用审批
 
 	id := app.openWindow(token, prod, targetDB, time.Now().Add(-time.Minute), time.Now().Add(time.Hour))
 	for _, sql := range []string{risky, plain} {

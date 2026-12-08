@@ -108,11 +108,11 @@ type Finding struct {
 
 // Result is the whole review of one script.
 type Result struct {
-	Dialect    string    `json:"dialect"`
-	Statements int       `json:"statements"`
-	Errors     int       `json:"errors"`
-	Warnings   int       `json:"warnings"`
-	Infos      int       `json:"infos"`
+	Dialect    string `json:"dialect"`
+	Statements int    `json:"statements"`
+	Errors     int    `json:"errors"`
+	Warnings   int    `json:"warnings"`
+	Infos      int    `json:"infos"`
 	// Findings 只是**示例**:每条规则最多 MaxExamplesPerRule 条(脚本里最前面的那几条)。
 	// 命中总数看 Rules / Total / Errors·Warnings·Infos,它们按全部命中算。
 	Findings []Finding `json:"findings"`
@@ -349,7 +349,7 @@ type stmt struct {
 	verb   string // SELECT / INSERT / CREATE / …
 	// inner:这条是从 PL/SQL 块体里拆出来的,不是脚本里独立的一条。
 	// 规则照跑,但不计入"这段脚本有几条语句" —— 那个数字是给人看的。
-	inner  bool
+	inner bool
 }
 
 func splitWithLines(sql string) []*stmt {

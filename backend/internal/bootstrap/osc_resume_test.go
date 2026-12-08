@@ -52,7 +52,7 @@ func (a *testApp) oscInterruptedTicket() (admin string, ap model.Approval, raw *
 func bigChecksum(t *testing.T, raw *sql.DB, table string) string {
 	t.Helper()
 	var n, h sql.NullString
-	if err := raw.QueryRow("SELECT COUNT(*), SUM(CRC32(CONCAT_WS('|', id, IFNULL(a, '<n>'), IFNULL(b, '<n>')))) FROM " + table).Scan(&n, &h); err != nil {
+	if err := raw.QueryRow("SELECT COUNT(*), SUM(CRC32(CONCAT_WS('|', id, IFNULL(a, '<n>'), IFNULL(b, '<n>')))) FROM "+table).Scan(&n, &h); err != nil {
 		t.Fatal(err)
 	}
 	return n.String + "/" + h.String

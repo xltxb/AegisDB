@@ -81,17 +81,17 @@ type PrecheckIssue struct {
 
 // PrecheckResult 是整份结果。
 type PrecheckResult struct {
-	Statements    int             `json:"statements"`
-	Errors        int             `json:"errors"`
-	Warnings      int             `json:"warnings"`
-	Infos         int             `json:"infos"`
-	SyntaxChecked int             `json:"syntaxChecked"`
-	SyntaxSkipped int             `json:"syntaxSkipped"`
-	ObjectSource  string          `json:"objectSource"`
-	CacheSyncedAt string          `json:"cacheSyncedAt,omitempty"`
-	Note          string          `json:"note,omitempty"`
+	Statements    int    `json:"statements"`
+	Errors        int    `json:"errors"`
+	Warnings      int    `json:"warnings"`
+	Infos         int    `json:"infos"`
+	SyntaxChecked int    `json:"syntaxChecked"`
+	SyntaxSkipped int    `json:"syntaxSkipped"`
+	ObjectSource  string `json:"objectSource"`
+	CacheSyncedAt string `json:"cacheSyncedAt,omitempty"`
+	Note          string `json:"note,omitempty"`
 	// NoteRefs 是 Note 的机器可读形式(一条附注一项);Note 是它们按原写法拼成的一行。
-	NoteRefs []model.RuleRef  `json:"noteRefs,omitempty"`
+	NoteRefs []model.RuleRef `json:"noteRefs,omitempty"`
 	Issues   []PrecheckIssue `json:"issues"`
 }
 

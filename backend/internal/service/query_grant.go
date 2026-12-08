@@ -63,30 +63,30 @@ const (
 
 // BizQueryLimits 是一份全局上限的快照。
 type BizQueryLimits struct {
-	DefaultMaxRows int  `json:"defaultMaxRows"`
-	MaxRowsCap     int  `json:"maxRowsCap"`
-	DefaultTimeout int  `json:"defaultTimeoutSec"`
-	TimeoutCap     int  `json:"timeoutCapSec"`
-	MaxGrantDays   int  `json:"maxGrantDays"`
-	MaxPerUser     int  `json:"maxConcurrentPerUser"`
-	MaxPerSource   int  `json:"maxConcurrentPerSource"`
-	ExportEnabled  bool `json:"exportEnabled"`
-	MaxDailyPerUser int `json:"maxDailyPerUser"` // 0 = 不限
-	ApplyMode       string `json:"applyMode"` // internal | external
-	ApplyURL        string `json:"applyUrl"`  // 外部申请页;空 = 不给链接(只在 external 时有意义)
+	DefaultMaxRows  int    `json:"defaultMaxRows"`
+	MaxRowsCap      int    `json:"maxRowsCap"`
+	DefaultTimeout  int    `json:"defaultTimeoutSec"`
+	TimeoutCap      int    `json:"timeoutCapSec"`
+	MaxGrantDays    int    `json:"maxGrantDays"`
+	MaxPerUser      int    `json:"maxConcurrentPerUser"`
+	MaxPerSource    int    `json:"maxConcurrentPerSource"`
+	ExportEnabled   bool   `json:"exportEnabled"`
+	MaxDailyPerUser int    `json:"maxDailyPerUser"` // 0 = 不限
+	ApplyMode       string `json:"applyMode"`       // internal | external
+	ApplyURL        string `json:"applyUrl"`        // 外部申请页;空 = 不给链接(只在 external 时有意义)
 }
 
 // BizQueryLimits 读全局上限,并把明显不合理的值拉回来:默认值不能超过上限。
 func (s *Services) BizQueryLimits() BizQueryLimits {
 	l := BizQueryLimits{
-		DefaultMaxRows: s.settingInt(SettingBizDefaultMaxRows, 1000),
-		MaxRowsCap:     s.settingInt(SettingBizMaxRowsCap, 10000),
-		DefaultTimeout: s.settingInt(SettingBizDefaultTimeout, 30),
-		TimeoutCap:     s.settingInt(SettingBizTimeoutCap, 300),
-		MaxGrantDays:   s.settingInt(SettingBizMaxGrantDays, 90),
-		MaxPerUser:     s.settingInt(SettingBizMaxPerUser, 2),
-		MaxPerSource:   s.settingInt(SettingBizMaxPerSource, 5),
-		ExportEnabled:  s.settingBool(SettingBizExportEnabled, false),
+		DefaultMaxRows:  s.settingInt(SettingBizDefaultMaxRows, 1000),
+		MaxRowsCap:      s.settingInt(SettingBizMaxRowsCap, 10000),
+		DefaultTimeout:  s.settingInt(SettingBizDefaultTimeout, 30),
+		TimeoutCap:      s.settingInt(SettingBizTimeoutCap, 300),
+		MaxGrantDays:    s.settingInt(SettingBizMaxGrantDays, 90),
+		MaxPerUser:      s.settingInt(SettingBizMaxPerUser, 2),
+		MaxPerSource:    s.settingInt(SettingBizMaxPerSource, 5),
+		ExportEnabled:   s.settingBool(SettingBizExportEnabled, false),
 		MaxDailyPerUser: s.settingInt(SettingBizMaxDailyPerUser, 0),
 		ApplyMode:       s.settingString(SettingBizApplyMode, BizApplyInternal),
 		ApplyURL:        strings.TrimSpace(s.settingString(SettingBizApplyURL, "")),
@@ -803,4 +803,6 @@ func (s *Services) SetConnectionBizQuery(actor *model.User, id int64, on bool) e
 }
 
 // AuditSettingsChange 记一条设置变更的管理审计(例如数据查询的全局上限)。
-func (s *Services) AuditSettingsChange(actor *model.User, detail string) { s.auditAdminAction(actor, detail) }
+func (s *Services) AuditSettingsChange(actor *model.User, detail string) {
+	s.auditAdminAction(actor, detail)
+}

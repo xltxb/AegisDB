@@ -113,10 +113,10 @@ func TestInspectionUpload_RejectsBadRequests(t *testing.T) {
 	}
 
 	for name, body := range map[string]map[string]any{
-		"level 非法":  inspectionBody("order-cluster", today, "bad", ok),
-		"日期格式错":     inspectionBody("order-cluster", "2026/10/15", "ok", ok),
-		"日期在很远的未来":  inspectionBody("order-cluster", time.Now().AddDate(0, 0, 5).Format("2006-01-02"), "ok", ok),
-		"html 为空":    inspectionBody("order-cluster", today, "ok", "  "),
+		"level 非法":    inspectionBody("order-cluster", today, "bad", ok),
+		"日期格式错":       inspectionBody("order-cluster", "2026/10/15", "ok", ok),
+		"日期在很远的未来":    inspectionBody("order-cluster", time.Now().AddDate(0, 0, 5).Format("2006-01-02"), "ok", ok),
+		"html 为空":     inspectionBody("order-cluster", today, "ok", "  "),
 		"instance 为空": inspectionBody("", today, "ok", ok),
 	} {
 		if r := app.openDo(http.MethodPost, inspectionPath, client, body); r.Code != 40001 {

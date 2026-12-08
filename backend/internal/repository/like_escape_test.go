@@ -16,12 +16,12 @@ import (
 
 func TestEscapeLike_UsesNonBackslashEscape(t *testing.T) {
 	cases := map[string]string{
-		"t_order":  "t!_order",  // 下划线不再是通配符:搜 t_order 不该连 tXorder 一起命中
-		"100%":     "100!%",     // 百分号同理
-		"a!b":      "a!!b",      // 转义字符自己要加倍
-		`a\b`:      `a\b`,       // 反斜杠现在只是个普通字符,原样保留
-		"Lin Wei":  "Lin Wei",   // 普通文本不动
-		"!_%":      "!!!_!%",    // 三个都出现:每个各自转义,顺序不互相干扰
+		"t_order": "t!_order", // 下划线不再是通配符:搜 t_order 不该连 tXorder 一起命中
+		"100%":    "100!%",    // 百分号同理
+		"a!b":     "a!!b",     // 转义字符自己要加倍
+		`a\b`:     `a\b`,      // 反斜杠现在只是个普通字符,原样保留
+		"Lin Wei": "Lin Wei",  // 普通文本不动
+		"!_%":     "!!!_!%",   // 三个都出现:每个各自转义,顺序不互相干扰
 	}
 	for in, want := range cases {
 		if got := escapeLike(in); got != want {

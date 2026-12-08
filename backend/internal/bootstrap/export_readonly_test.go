@@ -2,8 +2,8 @@ package bootstrap
 
 import (
 	"encoding/json"
-	"strings"
 	"net/http"
+	"strings"
 	"testing"
 
 	"aegisdb/pkg/resp"
@@ -28,7 +28,7 @@ func TestExport_RejectsNonReadOnlySQL(t *testing.T) {
 		"DROP TABLE orders",
 		"TRUNCATE TABLE sessions",
 		"GRANT ALL ON *.* TO 'x'@'%'",
-		"SELECT 1; DROP TABLE orders",                       // stacked
+		"SELECT 1; DROP TABLE orders",                           // stacked
 		"WITH d AS (DELETE FROM y RETURNING *) SELECT * FROM d", // data-modifying CTE
 	}
 	for _, sql := range blocked {
@@ -150,7 +150,7 @@ func TestExport_MultiStatementSaysHowMany(t *testing.T) {
 
 	for sql, want := range map[string]string{
 		"select id ,name from users where id = 1;select id name from users where id = 1;": "当前检测到 2 条",
-		"SELECT 1; SELECT 2; DROP TABLE orders":                                          "当前检测到 3 条",
+		"SELECT 1; SELECT 2; DROP TABLE orders":                                           "当前检测到 3 条",
 	} {
 		r := app.do(http.MethodPost, "/api/v1/export", token, map[string]any{"connectionId": dev, "sql": sql, "name": "two"})
 		if r.Code != resp.CodeForbidden || !strings.Contains(r.Msg, want) {

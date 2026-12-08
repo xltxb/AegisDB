@@ -107,7 +107,7 @@ func TestAlterOps_MultipleClauses(t *testing.T) {
 func TestAlterOps_UnsureShapesAreNotGuessed(t *testing.T) {
 	cases := []string{
 		`ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p(id)`, // 外键:探测代价另说
-		`ALTER TABLE t ADD INDEX idx_a (a)`,                               // 普通索引不会因数据失败
+		`ALTER TABLE t ADD INDEX idx_a (a)`,                                // 普通索引不会因数据失败
 		`ALTER TABLE t ADD PRIMARY KEY (a)`,
 		`ALTER TABLE t ADD COLUMN IF NOT EXISTS a INT`, // 幂等写法,已存在也不报错
 		`ALTER TABLE t DROP COLUMN IF EXISTS a`,        // 同上

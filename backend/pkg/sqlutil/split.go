@@ -16,17 +16,22 @@ import "strings"
 // judge sees one benign statement while the server runs a stacked one. Every
 // rule below is chosen for that asymmetry:
 //
-//   - Quote termination follows the SQL standard: only a doubled quote ('' / ""
-//     / ``) escapes; backslash is an ordinary character. Honoring MySQL's
+//   - Quote termination follows the SQL standard: only a doubled quote (the
+//     quote character written twice) escapes; backslash is an ordinary
+//     character. Honoring MySQL's
 //     backslash escapes would desync against a PostgreSQL/NO_BACKSLASH_ESCAPES
 //     target and merge a hidden statement into what looks like one literal.
+//
 //   - PostgreSQL dollar quotes and E'...' escape strings ARE honored, because
-//     NOT honoring them merges: a quote inside $$'$$ (or the trailing '' of
-//     E'\'') would otherwise open a literal that swallows the separator (ER1).
+//     NOT honoring them merges: a quote inside $$'$$ (or the last two quotes
+//     of an escape string holding one escaped quote) would otherwise open a
+//     literal that swallows the separator (ER1).
+//
 //   - '#' is deliberately NOT a comment even though MySQL treats it as one: in
 //     PostgreSQL it is an operator, so skipping to end-of-line would delete a
 //     real stacked statement from the judged text while the server still ran it
 //     (ER2). Splitting there over-splits on MySQL, which is the safe direction.
+//
 //   - MySQL's DELIMITER directive IS honoured. It is a CLIENT directive — the
 //     server rejects it — and it exists precisely so a routine body's semicolons
 //     stop being separators. Ignoring it split every stored-procedure script mid

@@ -101,7 +101,7 @@ func TestDynamo_HighRiskAndDict(t *testing.T) {
 		`DeleteItem {"TableName": "t"}`:                                            "DELETE",
 		`BatchWriteItem {"RequestItems": {"t": [{"DeleteRequest": {"Key": {}}}]}}`: "DELETE",
 		`BatchWriteItem {"RequestItems": {"t": [{"PutRequest": {"Item": {}}}]}}`:   "",
-		`PutResourcePolicy {}`:                                                     "GRANT", `SELECT * FROM t WHERE pk = 'a'`: "",
+		`PutResourcePolicy {}`: "GRANT", `SELECT * FROM t WHERE pk = 'a'`: "",
 	} {
 		if got := dynamoDictText(cmd); got != w {
 			t.Errorf("dynamoDictText(%s) = %q,应为 %q", cmd, got, w)

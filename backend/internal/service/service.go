@@ -23,10 +23,10 @@ import (
 
 // Services is the application service container wired in bootstrap.
 type Services struct {
-	Repo       *repository.Repo
+	Repo *repository.Repo
 	// mfaFails:MFA 验证码失败计数(按用户)。见 mfa_guard.go。
 	// 挂在实例上而不是包级变量:每个 Services 各算各的。
-	mfaFails      *failBook[int64]
+	mfaFails *failBook[int64]
 	// oidc:SSO 身份服务的发现文档与 JWKS 缓存(sso_oidc.go)。零值可用。
 	oidc oidcProviderCache
 	// ai:建好的模型提供方与 AI 判定的缓存(ai.go)。零值可用。
@@ -50,15 +50,15 @@ type Services struct {
 	chatPauses     sync.Map               // chatBot → 平台要求等到什么时候(chat_cards.go)
 	chatSeen       sync.Map               // Telegram 机器人标识 → 处理过的 update(chat_runtime.go)
 	chatRefusals   *failBook[chatRefusal] // 被拒点击的日志的频控(chat_click.go)
-	Engine     *gateway.RiskEngine
-	Executor   *gateway.Executor
-	JWT        *jwt.Manager
-	Webhook    *Dispatcher
+	Engine         *gateway.RiskEngine
+	Executor       *gateway.Executor
+	JWT            *jwt.Manager
+	Webhook        *Dispatcher
 
 	apCounter    atomic.Int64
 	auditCounter atomic.Int64
 	relCounter   atomic.Int64 // REL-<n> release numbers
-	auditMu      sync.Mutex // serialize audit-chain writes (prev-read + insert must be atomic)
+	auditMu      sync.Mutex   // serialize audit-chain writes (prev-read + insert must be atomic)
 	// 敏感字段规则的短缓存。挂在实例上而不是做成包级变量:包级的那一份会在
 	// 多个 Services 之间串味(测试里一个用例的规则漏进另一个用例),而一个
 	// "有时候用的是别人的规则"的脱敏开关,比没有还危险。
@@ -81,9 +81,9 @@ type Services struct {
 	// bizSlots 是业务查询的并发名额(每人 / 每实例),见 bizquery_exec.go。
 	bizSlots bizSlots
 	// replicas 缓存从库的探测结果,见 bizquery_replica.go。
-	replicas replicaHealth
-	exportQueue  chan int64 // async export-job ids, drained by a worker pool
-	asyncQueue   chan int64 // async SQL-exec-job ids, drained by a worker pool
+	replicas    replicaHealth
+	exportQueue chan int64 // async export-job ids, drained by a worker pool
+	asyncQueue  chan int64 // async SQL-exec-job ids, drained by a worker pool
 	// releaseQueue carries release ids for the CI/CD runner. A negative id means
 	// "resume an already-claimed run" — see dispatchReleaseJob.
 	releaseQueue chan int64
@@ -225,16 +225,17 @@ func (s *Services) nextAuditID() string {
 //
 //  1. 它可以被直接测:"把某个字段改掉,哈希必须跟着变"是一句能当场验证的话,而写在
 //     appendAudit 里面就只能靠黑盒去推。
+//
 //  2. 键集是**分代**的。任何离线重算这条链的工具,都得按行的年代选对键集,否则算出来
 //     的哈希对不上,看起来像链被篡改过。三代分别是:
 //
-//        第一代  time / actor / instance / database / command / risk / result / ap / operator
-//        第二代  ＋ env / tier                （加 env-tier 模型那次）
-//        第三代  ＋ event                     （迁移 0039,审计行记下自己是哪一类事件）
-//        第四代  ＋ action                    （迁移 0040,再记它对数据做了什么）
-//        第五代  ＋ ip                        （迁移 0041,这一下从哪台机器发出来的）
-//        第六代  ＋ source                    （迁移 0063,这一下从网关哪个入口进来的）
-//        第七代  ＋ trace                     （迁移 0068,这一下属于哪条处置链路）
+//     第一代  time / actor / instance / database / command / risk / result / ap / operator
+//     第二代  ＋ env / tier                （加 env-tier 模型那次）
+//     第三代  ＋ event                     （迁移 0039,审计行记下自己是哪一类事件）
+//     第四代  ＋ action                    （迁移 0040,再记它对数据做了什么）
+//     第五代  ＋ ip                        （迁移 0041,这一下从哪台机器发出来的）
+//     第六代  ＋ source                    （迁移 0063,这一下从网关哪个入口进来的）
+//     第七代  ＋ trace                     （迁移 0068,这一下属于哪条处置链路）
 //
 //     老行的哈希**不重算**,它们仍然按写下那天的键集成立。
 //
@@ -318,8 +319,8 @@ func AuditDataAction(command string) string { return auditDataAction(command) }
 // 它比 gateway.DataAction 多做一件事:剥掉审计自己加的前缀。这些前缀是服务层为了让人看懂
 // 而拼上去的,不是 SQL —— 留着它们会让两类真实的数据操作被判成 other:
 //
-//   ASYNC <sql>                     后台执行,里面是一条真语句
-//   EXPORT [含敏感字段(原值)] <sql>  导出,里面是一条 SELECT(它确实是在读数据)
+//	ASYNC <sql>                     后台执行,里面是一条真语句
+//	EXPORT [含敏感字段(原值)] <sql>  导出,里面是一条 SELECT(它确实是在读数据)
 //
 // 其余前缀(\i 脚本、COMPILE、RELEASE-*、开启执行窗口「…」、admin.*)**不剥**:它们后面
 // 跟的不是 SQL,而是文件名或一句描述,判成 other 正是对的。
@@ -446,7 +447,7 @@ func (s *Services) appendAudit(actor *model.User, conn *model.Connection, comman
 			// 发起的。
 			ClientIP: actor.ClientIP,
 			// 入口(迁移 0063)。由 recordAuditFrom 定:显式给的优先,否则取请求上盖的。
-			Source:   source,
+			Source: source,
 			// 处置链路(迁移 0068):诊断单在 User 副本上盖的,其余调用都是空
 			TraceID:  actor.AuditTrace,
 			PrevHash: prev,
@@ -598,12 +599,12 @@ var (
 	ErrBadRequest         = fmt.Errorf("bad request")
 	ErrScriptPathUnset    = fmt.Errorf("script save path not configured")
 	// ErrTooManyJobs:这个人排队 / 执行中的导出或后台执行已达上限(maxActiveJobsPerUser,L-API2)。
-	ErrTooManyJobs = fmt.Errorf("too many active jobs")
-	ErrScriptReferenced   = fmt.Errorf("script upload referenced by an approval or release") // 被单据引用,不许删
-	ErrExportPathUnset    = fmt.Errorf("export save path not configured")
-	ErrAlreadyDecided     = fmt.Errorf("approval already decided") // lost the decide race / not pending
-	ErrNoDatabase         = fmt.Errorf("no target database selected")
-	ErrExportNotReadOnly  = fmt.Errorf("export query must be a single read-only statement")
+	ErrTooManyJobs       = fmt.Errorf("too many active jobs")
+	ErrScriptReferenced  = fmt.Errorf("script upload referenced by an approval or release") // 被单据引用,不许删
+	ErrExportPathUnset   = fmt.Errorf("export save path not configured")
+	ErrAlreadyDecided    = fmt.Errorf("approval already decided") // lost the decide race / not pending
+	ErrNoDatabase        = fmt.Errorf("no target database selected")
+	ErrExportNotReadOnly = fmt.Errorf("export query must be a single read-only statement")
 )
 
 // ExportMultiStmtError:导出 SQL 里不止一条语句(N 条)。导出一次只出一份结果。

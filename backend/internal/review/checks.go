@@ -61,33 +61,33 @@ var registry = map[string]checker{
 	"perf.forbid.func.on.column":     chkFunctionOnColumn,
 
 	// ---- 由公司规范派生(实现见 checks_spec.go)----
-	"mysql.alter.require.algorithm":    chkAlterAlgorithm,
-	"oracle.index.require.online":      chkOracleIndexOnline,
-	"tidb.require.col.not.null":        chkColumnNotNull,
-	"tidb.forbid.timestamp":            chkTiDBTimestamp,
-	"tidb.avoid.partition":             chkTiDBPartition,
-	"tidb.table.prefix":                chkTableNaming,
-	"tidb.table.max.length":            chkTableNameLength,
-	"dws.require.col.not.null":         chkColumnNotNull,
-	"dws.forbid.select.star":           chkSelectStar,
-	"dws.delete.use.truncate":          chkDeleteWholeTable,
-	"dws.avoid.column.type":            chkForbidColumnType,
-	"dws.forbid.column.type":           chkForbidColumnType,
-	"dws.require.precision":            chkDWSPrecision,
-	"dws.distribute.key.max":           chkDWSDistributeKeyCount,
-	"dws.distribute.key.type":          chkDWSDistributeKeyType,
-	"dws.replication.confirm":          chkDWSReplication,
-	"dws.partition.max":                chkDWSPartitionCount,
-	"dws.view.forbid.orderby":          chkViewOrderBy,
-	"dws.view.max.nesting":             chkViewNesting,
-	"dws.forbid.not.in.subquery":       chkNotInSubquery,
-	"dws.forbid.scalar.subquery":       chkScalarSubquery,
-	"dws.subquery.forbid.orderby":      chkSubqueryOrderBy,
-	"dws.forbid.volatile.in.subquery":  chkVolatileInSubquery,
-	"dws.forbid.with.recursive":        chkWithRecursive,
-	"dws.require.schema.qualified":     chkSchemaQualified,
-	"dws.max.join.tables":              chkJoinCount,
-	codeSQLTag:                         nil,
+	"mysql.alter.require.algorithm":   chkAlterAlgorithm,
+	"oracle.index.require.online":     chkOracleIndexOnline,
+	"tidb.require.col.not.null":       chkColumnNotNull,
+	"tidb.forbid.timestamp":           chkTiDBTimestamp,
+	"tidb.avoid.partition":            chkTiDBPartition,
+	"tidb.table.prefix":               chkTableNaming,
+	"tidb.table.max.length":           chkTableNameLength,
+	"dws.require.col.not.null":        chkColumnNotNull,
+	"dws.forbid.select.star":          chkSelectStar,
+	"dws.delete.use.truncate":         chkDeleteWholeTable,
+	"dws.avoid.column.type":           chkForbidColumnType,
+	"dws.forbid.column.type":          chkForbidColumnType,
+	"dws.require.precision":           chkDWSPrecision,
+	"dws.distribute.key.max":          chkDWSDistributeKeyCount,
+	"dws.distribute.key.type":         chkDWSDistributeKeyType,
+	"dws.replication.confirm":         chkDWSReplication,
+	"dws.partition.max":               chkDWSPartitionCount,
+	"dws.view.forbid.orderby":         chkViewOrderBy,
+	"dws.view.max.nesting":            chkViewNesting,
+	"dws.forbid.not.in.subquery":      chkNotInSubquery,
+	"dws.forbid.scalar.subquery":      chkScalarSubquery,
+	"dws.subquery.forbid.orderby":     chkSubqueryOrderBy,
+	"dws.forbid.volatile.in.subquery": chkVolatileInSubquery,
+	"dws.forbid.with.recursive":       chkWithRecursive,
+	"dws.require.schema.qualified":    chkSchemaQualified,
+	"dws.max.join.tables":             chkJoinCount,
+	codeSQLTag:                        nil,
 	"dws.forbid.func.on.column":       chkFunctionOnColumn,
 
 	// ---- 新版 DWS 规范 RULE 1..62(实现见 checks_dws.go)----
@@ -116,8 +116,8 @@ var registry = map[string]checker{
 	"dws.forbid.orderby.in.aggregate":    chkDWSAggregateOrderBy,
 	"dws.forbid.query.dop":               chkDWSQueryDop,
 	"dws.prefer.join.over.exists":        chkDWSPreferJoin,
-	"naming.index.max.length":          chkIndexNameLength,
-	"security.forbid.sensitive.column": chkSensitiveColumn,
+	"naming.index.max.length":            chkIndexNameLength,
+	"security.forbid.sensitive.column":   chkSensitiveColumn,
 	// ddl.alter.merge is a SCRIPT-level rule (it compares statements to each
 	// other), handled by scriptFindings rather than by a per-statement checker.
 	codeAlterMerge: nil,
@@ -899,7 +899,6 @@ func chkDWSDistributeBy(st *stmt, _ params, _ string) []apimsg.M {
 	}
 	return []apimsg.M{msgf("表 %s 未指定 DISTRIBUTE BY,DWS 将按默认策略分布,易造成数据倾斜", identName(m[1]))}
 }
-
 
 // ---------------------------------------------------------------- Oracle
 

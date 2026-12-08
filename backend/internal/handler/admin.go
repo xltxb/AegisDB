@@ -1,14 +1,14 @@
 package handler
 
 import (
-	"fmt"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -678,7 +678,7 @@ func (h *Handler) ListApprovals(c *gin.Context) {
 		BlockReason string               `json:"blockReason"`
 		// BlockReasonRef:BlockReason 的机器可读身份(apiMsg),界面按读者语言显示
 		BlockReasonRef *model.RuleRef `json:"blockReasonRef,omitempty"`
-		CanExecute  bool                 `json:"canExecute"`
+		CanExecute     bool           `json:"canExecute"`
 		// canCancel:发起人自己撤回。与 canDecide 分开算 —— 撤回不是"决定",
 		// 审批人手里的动作是驳回(见 service.canCancel 的注释)。
 		CanCancel bool `json:"canCancel"`
@@ -749,11 +749,11 @@ func (h *Handler) TodoApprovals(c *gin.Context) {
 		// 界面要按"这张单是不是我自己提的"分出一档(登录提示音只对发起人响),而按姓名比
 		// 在同名的两个人身上会悄悄比错 —— 那种错不会报任何东西,只是某个人莫名其妙地听
 		// 不到、或者莫名其妙地听到。
-		InitiatorID int64 `json:"initiatorId"`
-		Instance  string `json:"instance"`
-		Database  string `json:"database"`
-		RiskLevel string `json:"riskLevel"`
-		Command   string `json:"command"`
+		InitiatorID int64  `json:"initiatorId"`
+		Instance    string `json:"instance"`
+		Database    string `json:"database"`
+		RiskLevel   string `json:"riskLevel"`
+		Command     string `json:"command"`
 		// CommandRef 是描述类单子(执行窗口)的机器可读描述,界面按读者语言显示,见 model.RenderApText。
 		CommandRef *model.RuleRef `json:"commandRef,omitempty"`
 		// Stage 只在 confirm 那一类有值:停在**哪一道闸**上(manual / execute)。没有它,

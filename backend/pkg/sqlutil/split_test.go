@@ -1,8 +1,8 @@
 package sqlutil
 
 import (
-	"strings"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -40,8 +40,9 @@ func TestSplitStatements_DollarQuoteDoesNotMergeStatements(t *testing.T) {
 }
 
 // In a PostgreSQL escape string (E'...') a backslash escapes the next byte, so
-// E'\'' is a complete literal holding one quote. Applying the standard
-// doubled-quote rule instead treats the trailing '' as an escaped quote, leaving
+// E, quote, backslash, quote, quote is a complete literal holding one quote.
+// Applying the standard doubled-quote rule instead treats the last two quotes as
+// an escaped quote, leaving
 // the literal open so it swallows the separator and hides a stacked DROP (ER1).
 func TestSplitStatements_EscapeStringDoesNotMergeStatements(t *testing.T) {
 	got := SplitStatements(`SELECT E'\'' ; DROP TABLE t`)

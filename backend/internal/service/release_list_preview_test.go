@@ -14,9 +14,9 @@ func TestListSQLPreviewMatchesFullRedactThenClip(t *testing.T) {
 	old := func(s string) string { return clip(sqlutil.RedactSecrets(s), listSQLPreviewRunes) }
 	insert := "INSERT INTO t_account_config (account_info_id, account_type, account_name) VALUES (1001, 'viber', '中文账号名');\n"
 	cases := map[string]string{
-		"空":                 "",
-		"短脚本":               "SELECT 1;",
-		"开头就有口令":            "CREATE USER 'app'@'%' IDENTIFIED BY 'S3cret!pw';\n" + strings.Repeat(insert, 50),
+		"空":      "",
+		"短脚本":    "SELECT 1;",
+		"开头就有口令": "CREATE USER 'app'@'%' IDENTIFIED BY 'S3cret!pw';\n" + strings.Repeat(insert, 50),
 		"口令在 380 字附近跨过预览边界": strings.Repeat("-", 380) + "\nALTER USER 'a'@'%' IDENTIFIED BY 'TopSecretValue';\n" + strings.Repeat(insert, 20),
 		"口令在窗口边界附近":         strings.Repeat("x", 990) + " IDENTIFIED BY 'cutAtWindowEdge';",
 		"介于预览和窗口之间":         strings.Repeat("中", 700),

@@ -297,7 +297,11 @@ func TestQueryGrant_Refusals(t *testing.T) {
 // 已经被新单取代的旧单再发过来,拒绝 —— 否则一次延迟到达的重试就能把新批的条件改回旧的。
 func TestQueryGrant_ExternalIDIsIdempotent(t *testing.T) {
 	e := newGrantEnv(t)
-	with := func(ext string, rows int) map[string]any { b := e.body("idem@corp.io", ext); b["maxRows"] = rows; return b }
+	with := func(ext string, rows int) map[string]any {
+		b := e.body("idem@corp.io", ext)
+		b["maxRows"] = rows
+		return b
+	}
 
 	g, created := grantOf(t, e.put(with("OA-1", 100)))
 	if !created || g.MaxRows != 100 {
@@ -335,8 +339,8 @@ func TestQueryGrant_ExternalIDIsIdempotent(t *testing.T) {
 // 不只是它绑定的服务账号。控制台管理员的操作 operator 为空。
 func TestQueryGrant_AuditOperatorNamesTheClient(t *testing.T) {
 	e := newGrantEnv(t)
-	g, _ := grantOf(t, e.put(e.body("aud@corp.io", "OA-AUD")))                 // 下发 + 自动建号
-	grantOf(t, e.put(e.body("chenhao@aegisdb.io", "OA-AUD2")))                    // 已有账号追加角色
+	g, _ := grantOf(t, e.put(e.body("aud@corp.io", "OA-AUD")))                         // 下发 + 自动建号
+	grantOf(t, e.put(e.body("chenhao@aegisdb.io", "OA-AUD2")))                         // 已有账号追加角色
 	e.app.do(http.MethodDelete, "/api/v1/open/query-grants/"+itoa(g.ID), e.token, nil) // 外部撤销
 	g2, _ := grantOf(t, e.put(e.body("aud2@corp.io", "OA-AUD3")))
 	e.app.do(http.MethodPost, "/api/v1/query-grants/"+itoa(g2.ID)+"/revoke", e.admin, map[string]any{"reason": "x"})

@@ -340,7 +340,7 @@ func TestMigrateStore_Throughput(t *testing.T) {
 		for j := i; j < i+batch && j < n; j++ {
 			a := &model.AuditLog{
 				OccurredAt: base.Add(time.Duration(j) * 3 * time.Second).Add(time.Duration(j%1000) * time.Millisecond),
-				ActorID: int64(j%50 + 1), ActorName: fmt.Sprintf("用户%02d", j%50), ConnectionID: int64(j%7 + 1),
+				ActorID:    int64(j%50 + 1), ActorName: fmt.Sprintf("用户%02d", j%50), ConnectionID: int64(j%7 + 1),
 				Instance: "orders-prod", Env: "prod-hk", TierCode: "prod", Database: "orders",
 				Command: cmds[j%len(cmds)] + fmt.Sprintf(" /* %d */", j), Risk: "low", Result: "executed",
 				EventType: "exec", DataAction: "read", ClientIP: "10.1.2.3", Source: "terminal", PrevHash: prev,

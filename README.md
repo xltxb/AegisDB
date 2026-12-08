@@ -405,6 +405,8 @@ cd frontend && npm run test:e2e
 | 前端单测 | 55 个文件、408 个用例 | `src/lib` 纯逻辑、词条一致性 |
 | 前端 e2e | 108 个文件、449 个用例 | 真实浏览器，接口打桩，使用独立端口 5174 |
 
+- 后端的 Go 文件要经过 gofmt（`third_party/` 除外），`go test ./...` 里的 `TestGofmt` 会检查。以 `go.mod` 指定的工具链为准：
+  PATH 里的 `gofmt` 可能是更老的版本，格式规则不同，用 `go fmt ./...` 或 `$(go env GOROOT)/bin/gofmt`。
 - `-timeout 30m` 不能省：`internal/bootstrap` 整包耗时较长，慢机器会超过 Go 默认的 10 分钟。
 - 后端测试需要本机装有 PostgreSQL ≥ 13 的程序（`initdb` / `pg_ctl` / `postgres`）：macOS `brew install postgresql@18`，
   Linux 用发行版软件包，Windows 用官方安装包。测试会自己在 127.0.0.1 上启动临时实例；找不到程序时**失败**而不是跳过，
