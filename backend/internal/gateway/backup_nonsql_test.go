@@ -28,7 +28,7 @@ func TestNonSQLBackupCheck_Mongo(t *testing.T) {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}
-	if _, err := NonSQLBackupCheck("DynamoDB", `CreateBackup {"TableName": "t", "BackupName": "b"}`); err == nil {
+	if _, err := NonSQLBackupCheck("Cassandra", `SELECT * FROM t`); err == nil {
 		t.Error("还没接的引擎应明确报暂不支持")
 	}
 }
@@ -82,6 +82,25 @@ func TestNonSQLBackupCheck_ES(t *testing.T) {
 		`POST /_reindex`,
 	} {
 		if target, err := NonSQLBackupCheck("Elasticsearch", cmd); err == nil {
+			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
+		}
+	}
+}
+
+// DynamoDB 只收 CreateBackup,只许 TableName 与 BackupName(#333)。
+func TestNonSQLBackupCheck_Dynamo(t *testing.T) {
+	if got, err := NonSQLBackupCheck("DynamoDB", `CreateBackup {"TableName": "orders", "BackupName": "orders-1208"}`); err != nil || got != "orders-1208" {
+		t.Fatalf("CreateBackup: %q %v", got, err)
+	}
+	for _, cmd := range []string{
+		`CreateBackup {"TableName": "orders"}`,
+		`CreateBackup {"TableName": "orders", "BackupName": "b", "Extra": 1}`,
+		`RestoreTableFromBackup {"TargetTableName": "orders", "BackupArn": "arn"}`,
+		`ExportTableToPointInTime {"TableArn": "arn", "S3Bucket": "b"}`,
+		`DeleteBackup {"BackupArn": "arn"}`,
+		`SELECT * FROM "orders"`,
+	} {
+		if target, err := NonSQLBackupCheck("DynamoDB", cmd); err == nil {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}

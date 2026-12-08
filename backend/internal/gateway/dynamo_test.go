@@ -293,3 +293,25 @@ func TestDynamo_Cancel(t *testing.T) {
 		t.Fatalf("取消之后照常: %+v %v", r, err)
 	}
 }
+
+// 发布备份点(#333):CreateBackup 在白名单里、目标检查恒为"不存在"(备份按 ARN 区分,同名不覆盖);
+// DynamoDB Local 不一定支持按需备份,不支持时跳过执行那一半,并写明。
+func TestDynamo_BackupCommand(t *testing.T) {
+	conn := dynamoConnT(t)
+	cmd := `CreateBackup {"TableName": "aegis_orders", "BackupName": "aegis_orders_bak"}`
+	target, err := NonSQLBackupCheck(conn.Engine, cmd)
+	if err != nil || target != "aegis_orders_bak" {
+		t.Fatalf("白名单: %q %v", target, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
+		t.Fatalf("目标检查: %v %v", exists, err)
+	}
+	r, err := RealRun(context.Background(), conn, cmd, time.Minute)
+	if err != nil {
+		if strings.Contains(err.Error(), "UnknownOperation") || strings.Contains(strings.ToLower(err.Error()), "not supported") {
+			t.Skipf("DynamoDB Local 不支持按需备份: %v", err)
+		}
+		t.Fatalf("备份: %v", err)
+	}
+	t.Logf("备份: %+v", r)
+}
