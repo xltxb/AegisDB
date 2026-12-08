@@ -262,3 +262,46 @@ func TestCosmos_Cancel(t *testing.T) {
 		t.Fatalf("取消之后照常: %+v %v", r, err)
 	}
 }
+
+// 发布备份点(#337):网关按条件读出源容器、按分区键建备份容器、逐条写入(去掉系统字段);超过上限时不建容器。
+func TestCosmos_BackupCopy(t *testing.T) {
+	conn := cosmosConnT(t)
+	ctx := context.Background()
+	drop := func() {
+		_, _ = RealRun(context.Background(), conn, `DeleteContainer {"container": "aegis_orders_bak"}`, time.Minute)
+	}
+	drop()
+	t.Cleanup(drop)
+
+	cmd := `INSERT INTO aegis_orders_bak SELECT * FROM aegis_orders o WHERE o.userId = 'u1'`
+	target, err := NonSQLBackupCheck(conn.Engine, cmd)
+	if err != nil || target != "aegis_orders_bak" {
+		t.Fatalf("白名单: %q %v", target, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
+		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
+	}
+	if _, err := NonSQLBackupRun(ctx, conn, cmd, 1); err == nil || !strings.Contains(err.Error(), "上限") {
+		t.Fatalf("超过上限应失败: %v", err)
+	}
+	if exists, _ := NonSQLBackupTargetExists(conn, target); exists {
+		t.Fatal("超过上限时不该建备份容器")
+	}
+	n, err := NonSQLBackupRun(ctx, conn, cmd, 100)
+	if err != nil || n != 2 {
+		t.Fatalf("备份: %d %v", n, err)
+	}
+	q := func(c string) [][]string {
+		r, err := RealRun(ctx, conn, `SELECT o.id, o.userId, o.name, o.amount, o.addr, o.tags, o.note FROM `+c+` o WHERE o.userId = 'u1' ORDER BY o.id`, time.Minute)
+		if err != nil {
+			t.Fatalf("%s: %v", c, err)
+		}
+		return r.Data
+	}
+	if got, want := q("aegis_orders_bak"), q("aegis_orders"); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Fatalf("备份与源不一致:\n%q\n%q", got, want)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || !exists {
+		t.Fatalf("备份后目标应存在: %v %v", exists, err)
+	}
+}

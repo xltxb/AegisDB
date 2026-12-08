@@ -1825,6 +1825,8 @@
     m3907998f: 'The Cosmos DB tls option must be true or false',
     // Cosmos DB 的命令写 SELECT 查询,或「操作名 + JSON 参数」,例如 ReadItem {"container": "orders", "id": "1", "partitionKey": "u1"}
     mf7b179a5: 'A Cosmos DB command is a SELECT query, or "operation name + JSON parameters", e.g. ReadItem {\'{\'}"container": "orders", "id": "1", "partitionKey": "u1"{\'}\'}',
+    // Cosmos DB 的备份只收 INSERT INTO 备份容器 SELECT * FROM 源容器 [WHERE …](由网关读出再写入)
+    m1e5b272f: 'A Cosmos DB backup must be INSERT INTO backup_container SELECT * FROM source_container [WHERE …] (the gateway reads the documents and writes them)',
     // Cosmos DB 的数据库名写法不对:%s
     m42ece264: 'Invalid Cosmos DB database name: {0}',
     // Cosmos DB 的查询只能是 SELECT
@@ -2323,6 +2325,8 @@
     mac43b72f: 'Built-in rules cannot be deleted; disable them instead',
     // 写入出错(已生效 %d 条):%s
     macc7a5fb: 'Write failed ({0} already applied): {1}',
+    // 写备份容器失败,已删掉不完整的备份容器 %s:%w
+    m4ced01eb: 'Writing the backup container failed; the incomplete backup container {0} was deleted: {1}',
     // 写备份表失败,已删掉不完整的备份表 %s:%w
     m15e0e55f: 'Writing the backup table failed; the incomplete backup table {0} was dropped: {1}',
     // 凭据名称不能为空
@@ -2575,6 +2579,8 @@
     maa8efc10: 'Port {0} in the address does not match port {1}',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
+    // 备份不能写回源容器 %s
+    md9960534: 'A backup cannot write back to the source container {0}',
     // 备份不能写回源索引 %s
     mca614af6: 'A backup cannot write back to the source index {0}',
     // 备份不能写回源表 %s
@@ -3481,6 +3487,8 @@
     mc39bfcd0: 'partitionKey (the partition key value) is required',
     // 要写 throughput(手动,RU/s)或 autoscaleMax(自动伸缩的上限)
     m4b54586c: 'Set throughput (manual, RU/s) or autoscaleMax (the autoscale ceiling)',
+    // 要备份的文档超过上限 %d 条,未建备份容器;请缩小条件,或在备份点上调高 maxRows
+    m0a4eb652: 'More documents to back up than the limit of {0}; no backup container was created. Narrow the condition, or raise maxRows on the backup point',
     // 要备份的行超过上限 %d 行,未建备份表;请缩小条件,或在备份点上调高 maxRows
     mf5ed5874: 'More rows to back up than the limit of {0}; no backup table was created. Narrow the condition, or raise maxRows on the backup point',
     // 规则不存在
