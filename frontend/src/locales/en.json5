@@ -797,7 +797,7 @@
     dictApprove: 'High-risk dictionary · approval required',
     strictNoWhere: 'Strict mode · DELETE / UPDATE without a WHERE clause',
     sqliteFileOp: 'SQLite ATTACH / DETACH / VACUUM INTO touches files on the gateway host · forbidden',
-    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET, file: / local: locations, INSERT OVERWRITE DIRECTORY, dfs commands that change files) · forbidden",
+    writesFile: "Writes out files (INTO OUTFILE / DUMPFILE, EXPORT, UNLOAD, CHANGEFEED INTO, INSERT INTO a file table function, BACKUP … TO DISK / S3, COPY INTO {'@'}stage, PUT / GET, file: / local: locations, INSERT OVERWRITE DIRECTORY, dfs commands that change files, COPY … TO a file / PROGRAM, UTL_FILE writes) · forbidden",
     tsqlHighRisk: 'SQL Server high-risk operation {op} (reaches outside the database: OS commands, server files, linked servers, instance configuration) · needs approval',
     chHighRisk: 'ClickHouse high-risk operation {op} (reaches outside the database: external URLs, server files, other databases, server scripts, server shutdown) · needs approval',
     sfHighRisk: 'Snowflake high-risk operation {op} (reaches outside the database: external storage URLs, external functions, functions with network access, integrations, sharing or replicating to other accounts, account changes) · needs approval',

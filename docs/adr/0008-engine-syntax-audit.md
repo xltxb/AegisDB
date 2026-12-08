@@ -189,7 +189,7 @@ DECLARE v NUMBER; BEGIN DELETE FROM t_orders; END;    -- 曾经:通过
    日常要用的,得让 `ParseVerb` 或方言读得出来,否则只读用户用不了。
 
 对应的回归在 `internal/gateway/dialect_audit_test.go` 与 `pkg/sqlutil/plsql_begin_test.go`,
-按引擎分组,新引擎往里加一行即可。
+按引擎分组,新引擎往里加一行即可。另外,新引擎要登记进 `internal/gateway/engine_matrix_test.go` 的判定矩阵(见文末)。
 
 ## 读不出动词(2026-12-06)
 
@@ -208,3 +208,18 @@ DECLARE v NUMBER; BEGIN DELETE FROM t_orders; END;    -- 曾经:通过
 
 取三者最严,而不是直接拒绝:合法的带标签 PL/SQL 块,全权角色仍然可以执行;只读角色不行。字典与严格模式
 照常生效。`ReadOnlyStatements` 与导出的只读检查用同一个函数,所以它们也不再把这类语句当成只读。
+
+## 全引擎判定矩阵(2026-12-08,#301)
+
+`engine_matrix_test.go` 对目录里每个提供的引擎,在八类语句上各放至少一条,走真实的判定入口:读、写、结构、
+授权、无 WHERE 的写、写出文件、有副作用的调用、会话级设置。每一类的期望跨引擎统一(生产只放读、开发全放并开
+严格模式两种环境下的裁决),同一类语句在两个引擎上给出不同答案时测试会报出来;某个引擎没有这一类语句时
+写明原因。新引擎进目录而矩阵没登记,测试失败。
+
+第一次跑矩阵时对出两处与 MySQL `INTO OUTFILE` 不一致的归类,已统一为"写出文件 · 禁止":
+
+- PostgreSQL / DWS 的 `COPY … TO '文件'`、`COPY … TO / FROM PROGRAM`(`PROGRAM` 在服务器上执行程序,写什么文件都写得出)。
+- Oracle 的 `UTL_FILE` 写、改名、删文件,`DBMS_XSLPROCESSOR.CLOB2FILE`、`DBMS_ADVISOR.CREATE_FILE`。
+
+`COPY … TO STDOUT` / `FROM STDIN` 走客户端,仍按写判(见上文"明确不支持的");`COPY … FROM '文件'` 读服务器
+文件,与 `pg_read_file` 一样按写判,不归写出文件。
