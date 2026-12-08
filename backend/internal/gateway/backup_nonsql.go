@@ -9,6 +9,7 @@ package gateway
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
 		return mongoBackupCheck(cmd)
 	case familyRedis:
 		return redisBackupCheck(cmd)
+	case familyES:
+		return esBackupCheck(cmd)
 	}
 	return "", apimsg.Errorf("%s 的备份点暂不支持", engine)
 }
@@ -49,6 +52,17 @@ func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, erro
 	case *redisRunner:
 		n, err := rr.client.Exists(ctx, target).Result()
 		return n > 0, err
+	case *esRunner:
+		status, body, err := rr.do(ctx, "HEAD", "/"+target, nil, nil, "")
+		switch {
+		case err != nil:
+			return false, err
+		case status == 404:
+			return false, nil
+		case status < 300:
+			return true, nil // 索引或同名的别名
+		}
+		return false, apimsg.Errorf("确认索引 %s 是否存在时 Elasticsearch 回了 %d:%s", target, status, clipText(string(body), 200))
 	}
 	return false, apimsg.Errorf("%s 的备份点暂不支持", conn.Engine)
 }
@@ -120,4 +134,60 @@ func redisBackupCheck(line string) (string, error) {
 		return "", apimsg.Errorf("备份不能写回源键 %s", c.Args[0])
 	}
 	return c.Args[1], nil
+}
+
+// esBackupIndexRe:单个具体的索引名(小写,不是通配、多个索引或 _ / - / + 起头的保留写法)。
+var esBackupIndexRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,254}$`)
+
+// esBackupCheck:`POST /_reindex {"source": {"index": "源索引", "query": …}, "dest": {"index": "新索引"}}`。
+// 源是本集群的单个索引(可带 query 与 _source),目标是另一个新索引;不许 remote(从别的集群搬)、
+// script、ingest pipeline(管道里可以跑脚本)、路径参数,也不许命中 ES 的高危规则。
+func esBackupCheck(text string) (string, error) {
+	c, err := esParse(text)
+	if err != nil {
+		return "", err
+	}
+	usage := apimsg.Errorf("Elasticsearch 的备份只收 POST /_reindex {\"source\": {\"index\": \"源索引\"}, \"dest\": {\"index\": \"新索引\"}}")
+	if c.Method != "POST" || c.Path != "/_reindex" || c.NDJSON || len(c.Docs) != 1 {
+		return "", usage
+	}
+	if len(c.Query) > 0 {
+		return "", apimsg.Errorf("备份的 _reindex 不带路径参数")
+	}
+	if op := ElasticsearchHighRisk(text); op != "" && op != "_reindex" {
+		return "", apimsg.Errorf("备份命令不能用 %s", op)
+	}
+	body, ok := c.Docs[0].(map[string]any)
+	if !ok {
+		return "", usage
+	}
+	for k := range body {
+		if k != "source" && k != "dest" {
+			return "", apimsg.Errorf("备份的 _reindex 只许 source 与 dest,不许 %s", k)
+		}
+	}
+	src, _ := body["source"].(map[string]any)
+	dst, _ := body["dest"].(map[string]any)
+	if src == nil || dst == nil {
+		return "", usage
+	}
+	for k := range src {
+		if k != "index" && k != "query" && k != "_source" {
+			return "", apimsg.Errorf("备份的 source 只许 index、query、_source,不许 %s", k)
+		}
+	}
+	for k := range dst {
+		if k != "index" {
+			return "", apimsg.Errorf("备份的 dest 只许 index,不许 %s", k)
+		}
+	}
+	from, _ := src["index"].(string)
+	to, _ := dst["index"].(string)
+	if !esBackupIndexRe.MatchString(from) || !esBackupIndexRe.MatchString(to) {
+		return "", apimsg.Errorf("备份的源与目标各是一个具体的索引名(不是通配、多个索引或别的集群)")
+	}
+	if from == to {
+		return "", apimsg.Errorf("备份不能写回源索引 %s", from)
+	}
+	return to, nil
 }

@@ -28,7 +28,7 @@ func TestNonSQLBackupCheck_Mongo(t *testing.T) {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}
-	if _, err := NonSQLBackupCheck("Elasticsearch", `POST /_reindex`); err == nil {
+	if _, err := NonSQLBackupCheck("DynamoDB", `CreateBackup {"TableName": "t", "BackupName": "b"}`); err == nil {
 		t.Error("还没接的引擎应明确报暂不支持")
 	}
 }
@@ -52,6 +52,36 @@ func TestNonSQLBackupCheck_Redis(t *testing.T) {
 		`COPY "a b`, // 引号没合上
 	} {
 		if target, err := NonSQLBackupCheck("Redis", cmd); err == nil {
+			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
+		}
+	}
+}
+
+// Elasticsearch 只收本集群单个索引到新索引的 _reindex(#331)。
+func TestNonSQLBackupCheck_ES(t *testing.T) {
+	ok := map[string]string{
+		`POST /_reindex {"source": {"index": "orders"}, "dest": {"index": "orders_bak_1208"}}`:                                                                              "orders_bak_1208",
+		"POST /_reindex\n{\"source\": {\"index\": \"orders\", \"query\": {\"term\": {\"status\": \"new\"}}, \"_source\": [\"id\"]}, \"dest\": {\"index\": \"orders.bak\"}}": "orders.bak",
+	}
+	for cmd, want := range ok {
+		if got, err := NonSQLBackupCheck("Elasticsearch", cmd); err != nil || got != want {
+			t.Errorf("%s:目标 %q %v,应为 %q", cmd, got, err, want)
+		}
+	}
+	for _, cmd := range []string{
+		`POST /_reindex {"source": {"index": "orders", "remote": {"host": "http://x:9200"}}, "dest": {"index": "b"}}`, // 别的集群
+		`POST /_reindex {"source": {"index": "orders"}, "dest": {"index": "b"}, "script": {"source": "ctx._source.a = 1"}}`,
+		`POST /_reindex {"source": {"index": "orders"}, "dest": {"index": "b", "pipeline": "p"}}`, // ingest 管道
+		`POST /_reindex {"source": {"index": "orders"}, "dest": {"index": "orders"}}`,             // 写回源索引
+		`POST /_reindex {"source": {"index": "orders-*"}, "dest": {"index": "b"}}`,                // 通配
+		`POST /_reindex {"source": {"index": "a,b"}, "dest": {"index": "c"}}`,                     // 多个索引
+		`POST /_reindex {"source": {"index": "orders", "query": {"script": {"script": "true"}}}, "dest": {"index": "b"}}`,
+		`POST /_reindex?slices=auto {"source": {"index": "orders"}, "dest": {"index": "b"}}`,
+		`POST /orders/_doc {"a": 1}`,
+		`PUT /orders_bak`,
+		`POST /_reindex`,
+	} {
+		if target, err := NonSQLBackupCheck("Elasticsearch", cmd); err == nil {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}

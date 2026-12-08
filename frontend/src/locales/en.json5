@@ -1863,6 +1863,8 @@
     ma007ecbb: 'Invalid Elasticsearch address: {0}',
     // Elasticsearch 的 tls 只能填 true 或 false
     mc1c06e26: 'The Elasticsearch tls option must be true or false',
+    // Elasticsearch 的备份只收 POST /_reindex {"source": {"index": "源索引"}, "dest": {"index": "新索引"}}
+    ma6569fbf: 'An Elasticsearch backup must be POST /_reindex {\'{\'}"source": {\'{\'}"index": "source_index"{\'}\'}, "dest": {\'{\'}"index": "new_index"{\'}\'}{\'}\'}',
     // GRANT ALL 授权范围过大,应按最小权限逐项授予
     m2856344b: 'GRANT ALL is too broad; grant privileges individually following least privilege',
     // Hive 一次只能执行一条语句
@@ -2563,12 +2565,24 @@
     maa8efc10: 'Port {0} in the address does not match port {1}',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
+    // 备份不能写回源索引 %s
+    mca614af6: 'A backup cannot write back to the source index {0}',
     // 备份不能写回源键 %s
     mf02f82b4: 'A backup cannot write back to the source key {0}',
     // 备份不能写回源集合 %s
     m3052e130: 'A backup cannot write back to the source collection {0}',
     // 备份命令不能用 %s
     mb5430215: 'A backup command cannot use {0}',
+    // 备份的 _reindex 不带路径参数
+    m61e4abd3: 'A backup _reindex takes no URL parameters',
+    // 备份的 _reindex 只许 source 与 dest,不许 %s
+    m71862087: 'A backup _reindex may only have source and dest, not {0}',
+    // 备份的 dest 只许 index,不许 %s
+    m71c7679d: 'The dest of a backup may only have index, not {0}',
+    // 备份的 source 只许 index、query、_source,不许 %s
+    m1c57a2f6: 'The source of a backup may only have index, query and _source, not {0}',
+    // 备份的源与目标各是一个具体的索引名(不是通配、多个索引或别的集群)
+    m0c684131: 'The source and the target of a backup must each be one concrete index (not a wildcard, several indices or another cluster)',
     // 备份目标 %s 写了不止一次
     m4d988c44: 'Backup target {0} is written more than once',
     // 备份管道只许 $match / $project,第 %d 步是 %s
@@ -3233,6 +3247,8 @@
     ma8b45e91: 'Confirmer account {0} is a service account or disabled and cannot confirm',
     // 确认人账号不存在: %s
     m9950a292: 'Confirmer account not found: {0}',
+    // 确认索引 %s 是否存在时 Elasticsearch 回了 %d:%s
+    m648d1bae: 'Elasticsearch answered {1} when checking whether index {0} exists: {2}',
     // 确认角色 %q 不存在
     mda00210f: 'Confirmer role {0} does not exist',
     // 确认角色 %q 不存在,请修正发布流程的阶段配置
