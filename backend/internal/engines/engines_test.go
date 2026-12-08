@@ -189,6 +189,7 @@ type catalogueEntry struct {
 	Credential  string    `json:"credential"`
 	Fields      []Field   `json:"fields"`
 	Features    []Feature `json:"features"`
+	ScriptExts  []string  `json:"scriptExts"`
 }
 
 type resolveSample struct {
@@ -209,7 +210,7 @@ func frontendCatalogue() []byte {
 				fs = append(fs, f)
 			}
 		}
-		out.Engines = append(out.Engines, catalogueEntry{e.ID, e.Label, e.Family, e.DefaultPort, e.Offered(), e.CredentialKey(), e.FieldList(), fs})
+		out.Engines = append(out.Engines, catalogueEntry{e.ID, e.Label, e.Family, e.DefaultPort, e.Offered(), e.CredentialKey(), e.FieldList(), fs, e.ScriptExts()})
 		labels = append(labels, e.ID)
 		if e.Label != "" {
 			labels = append(labels, e.Label)

@@ -57,6 +57,27 @@ export const catalogue = {
         "readOnly",
         "osc",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -110,6 +131,27 @@ export const catalogue = {
         "readOnly",
         "osc",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -163,6 +205,27 @@ export const catalogue = {
         "readOnly",
         "osc",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -215,6 +278,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -267,6 +351,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -319,6 +424,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -370,6 +496,27 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -421,6 +568,27 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -473,6 +641,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -524,6 +713,27 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -575,6 +785,27 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -626,6 +857,27 @@ export const catalogue = {
         "review",
         "execWindow",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -678,6 +930,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -727,6 +1000,27 @@ export const catalogue = {
         "review",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -775,6 +1069,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -828,6 +1143,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -877,6 +1213,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -926,6 +1283,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -972,6 +1350,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -1020,6 +1419,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -1081,6 +1501,10 @@ export const catalogue = {
         "browse",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".js",
+        ".txt"
       ]
     },
     {
@@ -1132,6 +1556,10 @@ export const catalogue = {
         "browse",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".redis",
+        ".txt"
       ]
     },
     {
@@ -1177,6 +1605,10 @@ export const catalogue = {
         "cancel",
         "browse",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".http",
+        ".txt"
       ]
     },
     {
@@ -1237,6 +1669,10 @@ export const catalogue = {
         "cancel",
         "browse",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".cql",
+        ".txt"
       ]
     },
     {
@@ -1284,6 +1720,10 @@ export const catalogue = {
         "cancel",
         "browse",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".json",
+        ".txt"
       ]
     },
     {
@@ -1336,6 +1776,27 @@ export const catalogue = {
         "execWindow",
         "readOnly",
         "inspect"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     },
     {
@@ -1377,6 +1838,10 @@ export const catalogue = {
         "cancel",
         "browse",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".json",
+        ".txt"
       ]
     },
     {
@@ -1427,6 +1892,27 @@ export const catalogue = {
         "export",
         "review",
         "readOnly"
+      ],
+      "scriptExts": [
+        ".sql",
+        ".txt",
+        ".pck",
+        ".pkg",
+        ".pks",
+        ".pkb",
+        ".spc",
+        ".bdy",
+        ".prc",
+        ".fnc",
+        ".trg",
+        ".typ",
+        ".tps",
+        ".tpb",
+        ".pls",
+        ".plsql",
+        ".ddl",
+        ".dml",
+        ".vw"
       ]
     }
   ],

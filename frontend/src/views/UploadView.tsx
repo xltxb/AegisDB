@@ -11,6 +11,7 @@ import { useMountEffect } from '@/hooks/effects'
 import { useI18n } from '@/hooks/useI18n'
 import { nav } from '@/hooks/useNav'
 import type { ScriptUpload } from '@/types'
+import { acceptFor, allScriptExts } from '@/lib/engines'
 import './UploadView.scoped.css'
 
 const kb = (n: number) => (n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB')
@@ -112,7 +113,7 @@ export default function UploadView() {
               <div className="dt">{busy ? t('uploadRunning') : t('uploadDrop')}</div>
               <div className="dh">{t('uploadHint')}</div>
             </div>
-            <input ref={fileRef} type="file" accept=".sql,text/plain" className="hidden" onChange={onPick} />
+            <input ref={fileRef} type="file" accept={acceptFor(allScriptExts())} className="hidden" onChange={onPick} />
             {err && <div className="err">{err}</div>}
           </div>
         </section>

@@ -21,7 +21,8 @@ import { oscItemText } from '@/lib/oscText'
 import { reviewRuleName } from '@/lib/builtinNames'
 import { renderRelLog, renderRelErr } from '@/lib/relLogText'
 import { copyText } from '@/lib/clipboard'
-import { highlightSqlHtml } from '@/lib/sqlHighlight'
+import { escapeHtml, highlightSqlHtml } from '@/lib/sqlHighlight'
+import { isSqlEngine } from '@/lib/engines'
 import { reviewGroups } from '@/lib/reviewGroups'
 import { releaseExecutor, type ReleaseExecutor } from '@/lib/releaseExecutor'
 import { useUIStore } from '@/stores/ui'
@@ -192,7 +193,8 @@ export default function ReleaseDetailPane({ open, openStage, codeTab, onCodeTab,
   // 大脚本只渲染开头一段(#161):整段高亮是几百万个节点,打开就卡十几秒,执行中状态灯的动画还会
   // 每一帧重绘整块代码。行数统计与「复制」仍用完整脚本。
   const sqlView = useMemo(() => scriptHead(sqlText), [sqlText])
-  const sqlHtml = useMemo(() => highlightSqlHtml(sqlView.text), [sqlView])
+  // 非 SQL 引擎的命令不按 SQL 高亮(Redis 的 GET、ES 的请求体会被当成 SQL 关键字染色,#319)
+  const sqlHtml = useMemo(() => (isSqlEngine(open.engine || '') ? highlightSqlHtml(sqlView.text) : escapeHtml(sqlView.text)), [sqlView, open.engine])
   const logText = useMemo(
     () => (stageObj?.log ? renderRelLog(stageObj.logRefs, stageObj.log, logI18n) : ''),
     // logI18n 只依赖语言,t 随语言换引用

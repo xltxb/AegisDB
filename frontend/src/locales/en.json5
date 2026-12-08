@@ -1301,7 +1301,7 @@
   rlPickRelease: 'Select a release on the left',
   rlContent: 'Change', rlScriptRef: '(body lives in an uploaded script, re-read and digest-checked at execute time)',
   rlTitle: 'Title', rlTitlePh: 'e.g. add a memo column to orders',
-  rlPipeline: 'Flow', rlSqlPh: 'SQL to release; separate statements with semicolons',
+  rlPipeline: 'Flow', rlCmdPh: 'Commands to release; start each command on a new line (end Cassandra statements with a semicolon)', rlSqlPh: 'SQL to release; separate statements with semicolons',
   rlReasonPh: 'Reason / ticket number', rlPreflight: 'Pre-check', rlSubmit: 'Submit',
   rlSubmitHint: 'Submission re-judges the change for your roles and this instance. A change that needs approval must run on a flow that has an approval stage.',
   rlFromApi: 'raised by {name}',
@@ -1602,6 +1602,8 @@
     m4a186ee6: '{0} does not support browsing tables and schemas',
     // %s 不支持结构对比
     m9c5ae1b4: '{0} does not support schema comparison',
+    // %s 不收 %s 文件,只收 %s
+    m9ac8ae59: '{0} does not take {1} files; it takes {2}',
     // %s 不是合法的 http(s) 地址:%s
     ma74d0dc7: '{0} is not a valid http(s) address: {1}',
     // %s 不用 %s 字段
@@ -2214,8 +2216,8 @@
     m4c18b2a5: 'Only platform admins can do this',
     // 仅平台管理员可查看所有人的执行窗口
     m5c97ce3e: 'Only platform admins can view everyone\'s execution windows',
-    // 仅支持 .sql / .txt 或 Oracle 程序包(.pck、.pkb、.pks 等)脚本文件
-    m3b9839dc: 'Only .sql / .txt files or Oracle package files (.pck, .pkb, .pks, etc.) are supported',
+    // 仅支持 .sql / .txt、Oracle 程序包(.pck、.pkb、.pks 等)或非 SQL 引擎的命令文件(.js、.redis、.http、.json、.cql)
+    m1dd1e51e: 'Only .sql / .txt, Oracle package files (.pck, .pkb, .pks, …) or command files of non-SQL engines (.js, .redis, .http, .json, .cql) are supported',
     // 仍有环境绑定该分层标签,请先迁移或删除这些环境
     m84da15ef: 'Environments are still bound to this tier label; move or delete them first',
     // 从库 %s 未配置真实执行凭据

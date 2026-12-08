@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { catalogue } from '../../src/lib/engineCatalogue'
-import { CATALOGUE, ENGINES, engineDefaultPort, engineDisplay, engineFamily, engineFields, engineLabels, engineSupports, isDrivable, resolveEngine } from '../../src/lib/engines'
+import { CATALOGUE, ENGINES, engineDefaultPort, engineDisplay, engineFamily, engineFields, engineLabels, engineSupports, isDrivable, resolveEngine, isSqlEngine, engineScriptExts, allScriptExts, acceptFor } from '../../src/lib/engines'
 
 // The console must not offer an engine the gateway cannot actually execute
 // against: such a connection saves fine and then silently behaves as a simulated
@@ -250,4 +250,22 @@ test('Databricks is drivable', () => {
   for (const f of ['exec', 'cancel', 'browse', 'explain', 'precheck', 'export', 'review', 'readOnly'] as const) {
     expect(engineSupports('Databricks', f), f).toBe(true)
   }
+})
+
+test('非 SQL 引擎不按 SQL 显示,脚本按引擎收扩展名(#319)', () => {
+  for (const e of ['MongoDB', 'Redis', 'Elasticsearch', 'DynamoDB', 'Cassandra', 'Azure Cosmos DB']) {
+    expect(isSqlEngine(e), e).toBe(false)
+  }
+  for (const e of ['MySQL', 'PostgreSQL', 'Oracle', 'SQL Server', 'BigQuery', '', 'SomethingNew']) {
+    expect(isSqlEngine(e), e).toBe(true)
+  }
+  expect(engineScriptExts('MongoDB')).toEqual(['.js', '.txt'])
+  expect(engineScriptExts('Cassandra')).toEqual(['.cql', '.txt'])
+  expect(engineScriptExts('MySQL')).toContain('.sql')
+  expect(engineScriptExts('MySQL')).not.toContain('.js')
+  expect(engineScriptExts('SomethingNew')).toContain('.sql')
+  const all = allScriptExts()
+  for (const x of ['.sql', '.pck', '.js', '.redis', '.http', '.json', '.cql', '.txt']) expect(all).toContain(x)
+  expect(new Set(all).size).toBe(all.length)
+  expect(acceptFor(['.js', '.txt'])).toBe('.js,.txt,text/plain')
 })

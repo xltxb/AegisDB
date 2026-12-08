@@ -11,8 +11,14 @@ import (
 // scanScript runs the script scanner against one connection.
 func (a *testApp) scanScript(token string, connID int64, content string) scriptScanResult {
 	a.t.Helper()
+	return a.scanScriptAs(token, connID, "t.sql", content)
+}
+
+// scanScriptAs 同 scanScript,文件名由调用方给(扩展名要是目标引擎的脚本,#319)。
+func (a *testApp) scanScriptAs(token string, connID int64, filename, content string) scriptScanResult {
+	a.t.Helper()
 	r := a.do(http.MethodPost, "/api/v1/scripts/scan", token, map[string]any{
-		"connectionId": connID, "content": content, "filename": "t.sql",
+		"connectionId": connID, "content": content, "filename": filename,
 	})
 	if r.Code != 0 {
 		a.t.Fatalf("scripts/scan: code=%d msg=%s", r.Code, r.Msg)
@@ -142,7 +148,7 @@ func TestScriptScan_NonSQLEngineUnits(t *testing.T) {
 	app := newTestApp(t)
 	token := app.login("linwei@aegisdb.io", "aegisdb123")
 	redis := app.addConn(token, "cache-prod", "Redis", "prod", "redis.example.com", "0", "", "pw")
-	r := app.scanScript(token, redis, "GET user:1\nSET user:2 x\nKEYS user:*\nFLUSHDB\n")
+	r := app.scanScriptAs(token, redis, "t.redis", "GET user:1\nSET user:2 x\nKEYS user:*\nFLUSHDB\n")
 	eq(t, r.Total, 4, "Redis 一行一条")
 	// KEYS 是 Redis 专属的高危规则,FLUSHDB 是不带条件的清库(生产开着严格模式),两条都至少报 high
 	if r.High < 2 || !r.HasRisky {
@@ -150,9 +156,50 @@ func TestScriptScan_NonSQLEngineUnits(t *testing.T) {
 	}
 
 	mongo := app.addConn(token, "docs-prod", "MongoDB", "prod", "mongo.example.com", "app", "u", "pw")
-	m := app.scanScript(token, mongo, "db.users.find({a: 1})\ndb.users.deleteMany({})\n")
+	m := app.scanScriptAs(token, mongo, "t.js", "db.users.find({a: 1})\ndb.users.deleteMany({})\n")
 	eq(t, m.Total, 2, "MongoDB 两条命令")
 	if m.High == 0 {
 		t.Errorf("deleteMany({}) 是不带条件的删除,生产上应报高危,实际 high=%d", m.High)
+	}
+}
+
+// 脚本按目标引擎收扩展名(#319):Mongo 收 .js、Cassandra 收 .cql,.txt 哪个都收;SQL 引擎不收 .js,
+// 非 SQL 引擎不收 .sql。上传通道收所有引擎的扩展名之和(上传时还不知道要拿到哪个引擎上跑)。
+func TestScriptScan_ExtensionFollowsEngine(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	mysql := app.connIDByEnv(token, "dev")
+	mongo := app.addConn(token, "docs-dev", "MongoDB", "dev", "mongo.example.com", "app", "u", "pw")
+	cql := app.addConn(token, "wide-dev", "Cassandra", "dev", "cas.example.com", "ks", "u", "pw")
+	scan := func(conn int64, filename, content string) int {
+		return app.do(http.MethodPost, "/api/v1/scripts/scan", token, map[string]any{
+			"connectionId": conn, "content": content, "filename": filename,
+		}).Code
+	}
+	for _, c := range []struct {
+		conn     int64
+		file     string
+		content  string
+		accepted bool
+	}{
+		{mongo, "fix.js", "db.users.find({a: 1})", true},
+		{mongo, "fix.txt", "db.users.find({a: 1})", true},
+		{mongo, "fix.sql", "db.users.find({a: 1})", false},
+		{cql, "fix.cql", "SELECT * FROM t WHERE k = 1;", true},
+		{cql, "fix.js", "SELECT * FROM t WHERE k = 1;", false},
+		{mysql, "fix.sql", "SELECT 1;", true},
+		{mysql, "fix.pck", "SELECT 1;", true},
+		{mysql, "fix.js", "SELECT 1;", false},
+	} {
+		if got := scan(c.conn, c.file, c.content) == 0; got != c.accepted {
+			t.Errorf("连接 %d 扫描 %s:接受=%v,应为 %v", c.conn, c.file, got, c.accepted)
+		}
+	}
+	// 上传通道:非 SQL 引擎的命令文件也收,不认识的扩展名照样拒
+	for file, ok := range map[string]bool{"fix.js": true, "fix.cql": true, "fix.redis": true, "fix.http": true, "fix.json": true, "fix.sql": true, "fix.exe": false} {
+		r := app.do(http.MethodPost, "/api/v1/scripts/upload", token, map[string]any{"filename": file, "content": "x"})
+		if (r.Code == 0) != ok {
+			t.Errorf("上传 %s:code=%d msg=%s,应%v", file, r.Code, r.Msg, map[bool]string{true: "接受", false: "拒绝"}[ok])
+		}
 	}
 }
