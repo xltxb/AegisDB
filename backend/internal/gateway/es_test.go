@@ -305,3 +305,50 @@ func TestES_BackupCommand(t *testing.T) {
 		t.Fatalf("备份后目标应存在: %v %v", exists, err)
 	}
 }
+
+// 结果脱敏覆盖更多写法(#349):目标写在请求体里、路径里没有索引、ES|QL、SQL 接口的完整写法里改名、terms enum;
+// 非 JSON 的响应格式与路径里的百分号编码不收。
+func TestES_MaskingCoversMoreShapes(t *testing.T) {
+	conn := esConnT(t)
+	ctx := context.Background()
+	prev := SensitiveRulesProvider
+	SensitiveRulesProvider = func() []SensitiveRule {
+		return []SensitiveRule{{Table: "aegis_orders", Column: "phone", Style: MaskFull}}
+	}
+	t.Cleanup(func() { SensitiveRulesProvider = prev })
+	rows := func(r ExecResult) []string {
+		out := []string{}
+		for _, row := range r.Data {
+			out = append(out, strings.Join(row, ","))
+		}
+		return out
+	}
+	for _, q := range []string{
+		`POST /_query {"query": "FROM aegis_orders | KEEP phone"}`,
+		`POST /_query {"query": "FROM aegis_orders | EVAL p = phone | KEEP p"}`,
+		`POST /_sql?format=json {"query": "SELECT phone AS p FROM aegis_orders"}`,
+		"POST /_msearch\n{\"index\": \"aegis_orders\"}\n{\"query\": {\"match_all\": {}}}\n",
+		`POST /_mget {"docs": [{"_index": "aegis_orders", "_id": "1"}]}`,
+		`GET /_search`,
+		`POST /aegis_orders/_terms_enum {"field": "phone", "string": "138"}`,
+	} {
+		r, err := RealRun(ctx, conn, q, time.Minute)
+		if err != nil {
+			t.Logf("%s: %v(这个版本不支持时跳过)", q, err)
+			continue
+		}
+		all := r.Output + strings.Join(rows(r), "|")
+		if strings.Contains(all, "13800138000") {
+			t.Errorf("%s 没有打码: %q", q, rows(r))
+		}
+	}
+	for q, frag := range map[string]string{
+		`POST /_sql?format=txt {"query": "SELECT phone FROM aegis_orders"}`: "JSON",
+		`GET /aegis_orders/_search?format=yaml`:                             "JSON",
+		`GET /%61egis_orders/_search`:                                       "百分号",
+	} {
+		if _, err := RealRun(ctx, conn, q, time.Minute); err == nil || !strings.Contains(err.Error(), frag) {
+			t.Errorf("%s 应被拒(含 %q): %v", q, frag, err)
+		}
+	}
+}

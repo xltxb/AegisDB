@@ -223,6 +223,12 @@ func (r *esRunner) Run(ctx context.Context, cmd string, opts RunOptions) (RunRes
 	for k, v := range c.Query {
 		q[k] = v
 	}
+	// 只收 JSON 的响应(#349):别的格式(txt、csv、yaml、cbor …)整块成一个值,按字段打码就无从下手
+	for _, f := range q["format"] {
+		if !strings.EqualFold(strings.TrimSpace(f), "json") {
+			return RunResult{}, apimsg.Errorf("网关只收 JSON 格式的响应,请去掉 format=%s", f)
+		}
+	}
 	if (c.API == "_cat" || c.API == "_sql") && q["format"] == nil {
 		q["format"] = []string{"json"} // 成表要 JSON
 	}
@@ -503,7 +509,7 @@ func esResult(c *esCmd, v any, maxRows int) RunResult {
 		}
 	}
 	switch {
-	case c.API == "_sql" && isObj:
+	case (c.API == "_sql" || c.API == "_query") && isObj: // ES|QL 的结果同形,行在 values 里(#349)
 		if cols, ok := o.get("columns"); ok {
 			t := &esTable{at: map[string]int{}}
 			names := []string{}
@@ -515,6 +521,9 @@ func esResult(c *esCmd, v any, maxRows int) RunResult {
 			}
 			t.cols = names
 			rowsV, _ := o.get("rows")
+			if c.API == "_query" {
+				rowsV, _ = o.get("values")
+			}
 			rows, _ := rowsV.([]any)
 			for _, rv := range rows {
 				ra, _ := rv.([]any)
