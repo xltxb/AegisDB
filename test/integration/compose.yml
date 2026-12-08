@@ -211,11 +211,10 @@ services:
     image: apache/doris:all-in-one-4.1.5
     ports: ["127.0.0.1:9031:9030"]
 
+  # 测试账号用 SYSTEM(用例要建公共同义词、建用户,也按 SYSTEM 的 schema 查)
   oracle:
     profiles: ["heavy"]
     image: gvenzl/oracle-free:23-slim
     environment:
       ORACLE_PASSWORD: aegis
-      APP_USER: aegis
-      APP_USER_PASSWORD: aegis
     ports: ["127.0.0.1:1521:1521"]
