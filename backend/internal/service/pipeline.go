@@ -337,7 +337,7 @@ func (s *Services) submitRelease(u *model.User, req dto.ReleaseReq, origin relea
 		sha = scriptDigest(content)
 		sql = "" // the file is the source of truth; the row keeps only the reference
 	}
-	stmts := sqlutil.SplitStatements(body)
+	stmts := scriptUnits(conn.Engine, body)
 	if len(stmts) == 0 {
 		return nil, apimsg.Errorf("发布内容中没有可执行的语句")
 	}

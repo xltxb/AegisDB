@@ -135,3 +135,24 @@ func TestScriptScan_RefusesWhenTheTargetTierCannotBeResolved(t *testing.T) {
 		t.Fatal("分层解析不出来时,脚本执行必须失败")
 	}
 }
+
+// 非 SQL 引擎的脚本按引擎拆分扫描:条数与执行时的单元一致,逐条风险与终端判定同一口径(#315)。
+// 从前按 SQL 的分号拆,Redis 一份没有分号的多行脚本扫成一条,而执行时是一行一条。
+func TestScriptScan_NonSQLEngineUnits(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	redis := app.addConn(token, "cache-prod", "Redis", "prod", "redis.example.com", "0", "", "pw")
+	r := app.scanScript(token, redis, "GET user:1\nSET user:2 x\nKEYS user:*\nFLUSHDB\n")
+	eq(t, r.Total, 4, "Redis 一行一条")
+	// KEYS 是 Redis 专属的高危规则,FLUSHDB 是不带条件的清库(生产开着严格模式),两条都至少报 high
+	if r.High < 2 || !r.HasRisky {
+		t.Errorf("KEYS 与 FLUSHDB 都应报高危,实际 high=%d mid=%d safe=%d", r.High, r.Mid, r.Safe)
+	}
+
+	mongo := app.addConn(token, "docs-prod", "MongoDB", "prod", "mongo.example.com", "app", "u", "pw")
+	m := app.scanScript(token, mongo, "db.users.find({a: 1})\ndb.users.deleteMany({})\n")
+	eq(t, m.Total, 2, "MongoDB 两条命令")
+	if m.High == 0 {
+		t.Errorf("deleteMany({}) 是不带条件的删除,生产上应报高危,实际 high=%d", m.High)
+	}
+}
