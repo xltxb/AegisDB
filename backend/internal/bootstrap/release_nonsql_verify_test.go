@@ -92,3 +92,26 @@ func TestRelease_NonSQLBackupRefusesNonCopyCommands(t *testing.T) {
 		t.Errorf("备份点失败后不该执行: %s", ex.Status)
 	}
 }
+
+// 同一段备份里目标重复(#329):Redis 的 COPY 遇到已存在的目标不报错、只是不复制,第二条会悄悄失效 ——
+// 在碰实例之前就整段拒绝。
+func TestRelease_NonSQLBackupRefusesDuplicateTargets(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	redis := app.addConn(token, "cache-dev", "Redis", "dev", "redis.example.com", "0", "", "pw")
+	pid := app.createPipeline(token, "缓存备份", "", []map[string]any{
+		{"name": "备份点", "type": "backup", "config": `{"sql":"COPY cfg:a cfg:bak\nCOPY cfg:b cfg:bak"}`},
+		{"name": "执行变更", "type": "execute"},
+	})
+	r := app.submitRelease(token, map[string]any{
+		"title": "开关", "pipelineId": pid, "connectionId": redis, "sql": "SET cfg:a on", "reason": "回归测试",
+	})
+	eq(t, r.Code, 0, "submit: "+r.Msg)
+	var rel releaseView
+	_ = json.Unmarshal(r.Data, &rel)
+	done := app.waitRelease(token, rel.ID, "failed", "success")
+	bk := stageByType(done, "backup")
+	if done.Status != "failed" || bk == nil || !strings.Contains(bk.Log, "cfg:bak") || !strings.Contains(bk.Log, "不止一次") {
+		t.Fatalf("目标重复应整段拒绝并写明: %s %+v", done.Status, bk)
+	}
+}

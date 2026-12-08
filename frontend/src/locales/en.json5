@@ -1939,6 +1939,10 @@
     m91311313: 'Invalid Redis address: {0}',
     // Redis 的 tls 只能填 true 或 false
     m7e6769bd: 'The Redis tls option must be true or false',
+    // Redis 的备份只收 COPY 源键 目标键,不带 REPLACE / DB 选项
+    m39718ad4: 'A Redis backup must be COPY source destination, without the REPLACE / DB options',
+    // Redis 的备份只收 COPY 源键 目标键,实际是 %s
+    mfc6e7adc: 'A Redis backup must be COPY source destination, got {0}',
     // Redis 的库是库号(0、1、2 …):%s
     m702964d1: 'A Redis database is a database number (0, 1, 2 …): {0}',
     // SELECT 不在网关执行:切库用终端的 \c 库号,或在连接上填库号
@@ -2559,10 +2563,14 @@
     maa8efc10: 'Port {0} in the address does not match port {1}',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
+    // 备份不能写回源键 %s
+    mf02f82b4: 'A backup cannot write back to the source key {0}',
     // 备份不能写回源集合 %s
     m3052e130: 'A backup cannot write back to the source collection {0}',
     // 备份命令不能用 %s
     mb5430215: 'A backup command cannot use {0}',
+    // 备份目标 %s 写了不止一次
+    m4d988c44: 'Backup target {0} is written more than once',
     // 备份管道只许 $match / $project,第 %d 步是 %s
     mc77f3064: 'A backup pipeline may only use {\'$\'}match / {\'$\'}project; step {0} is {1}',
     // 备份管道的最后一步要是 $out,实际是 %s

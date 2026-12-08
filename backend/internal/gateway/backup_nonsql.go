@@ -25,6 +25,8 @@ func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
 	switch engineFamily(engine) {
 	case familyMongo:
 		return mongoBackupCheck(cmd)
+	case familyRedis:
+		return redisBackupCheck(cmd)
 	}
 	return "", apimsg.Errorf("%s 的备份点暂不支持", engine)
 }
@@ -37,13 +39,16 @@ func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, erro
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	switch mr := r.(type) {
+	switch rr := r.(type) {
 	case *mongoRunner:
-		colls, err := mr.collections(ctx, mr.db)
+		colls, err := rr.collections(ctx, rr.db)
 		if err != nil {
 			return false, err
 		}
 		return slices.ContainsFunc(colls, func(c mongoCollInfo) bool { return c.Name == target }), nil
+	case *redisRunner:
+		n, err := rr.client.Exists(ctx, target).Result()
+		return n > 0, err
 	}
 	return false, apimsg.Errorf("%s 的备份点暂不支持", conn.Engine)
 }
@@ -96,4 +101,23 @@ func mongoBackupCheck(src string) (string, error) {
 		return target, nil
 	}
 	return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+}
+
+// redisBackupCheck:`COPY 源键 目标键`(Redis 6.2+),一行一个键。不许 REPLACE(会覆盖已有的键)、DB(复制到别的库);
+// 目标不能是源键本身。
+func redisBackupCheck(line string) (string, error) {
+	c, err := redisParse(line)
+	if err != nil {
+		return "", err
+	}
+	if c.Name != "COPY" {
+		return "", apimsg.Errorf("Redis 的备份只收 COPY 源键 目标键,实际是 %s", c.Name)
+	}
+	if len(c.Args) != 2 {
+		return "", apimsg.Errorf("Redis 的备份只收 COPY 源键 目标键,不带 REPLACE / DB 选项")
+	}
+	if c.Args[0] == c.Args[1] {
+		return "", apimsg.Errorf("备份不能写回源键 %s", c.Args[0])
+	}
+	return c.Args[1], nil
 }

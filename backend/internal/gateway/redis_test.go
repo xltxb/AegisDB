@@ -252,3 +252,27 @@ func TestRedis_Cancel(t *testing.T) {
 		t.Fatalf("取消之后照常: %+v %v", r, err)
 	}
 }
+
+// 发布备份点(#329):目标键不存在时 COPY 复制出一份;复制后目标就存在了。
+func TestRedis_BackupCommand(t *testing.T) {
+	conn := redisConnT(t)
+	ctx := context.Background()
+	_, _ = RealRun(ctx, conn, `DEL user:1:bak`, time.Minute)
+	t.Cleanup(func() { _, _ = RealRun(context.Background(), conn, `DEL user:1:bak`, time.Minute) })
+	target, err := NonSQLBackupCheck(conn.Engine, `COPY user:1 user:1:bak`)
+	if err != nil || target != "user:1:bak" {
+		t.Fatalf("白名单: %q %v", target, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
+		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
+	}
+	if _, err := RealRun(ctx, conn, `COPY user:1 user:1:bak`, time.Minute); err != nil {
+		t.Fatalf("备份: %v", err)
+	}
+	if r, err := RealRun(ctx, conn, `HGET user:1:bak name`, time.Minute); err != nil || r.Data[0][0] != "zhang" {
+		t.Fatalf("备份的内容: %+v %v", r, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || !exists {
+		t.Fatalf("备份后目标应存在: %v %v", exists, err)
+	}
+}
