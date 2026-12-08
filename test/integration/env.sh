@@ -45,6 +45,6 @@ if [ "${AEGIS_IT_HEAVY:-}" = 1 ]; then
   export AEGISDB_TEST_OCEANBASE='127.0.0.1:2881/root@test/aegis'
   export AEGISDB_TEST_STARROCKS='127.0.0.1:9030/root/'
   export AEGISDB_TEST_DORIS='127.0.0.1:9031/root/'
-  export AEGISDB_TEST_ORACLE='127.0.0.1:1521/aegis/aegis/FREEPDB1'
+  export AEGISDB_TEST_ORACLE='127.0.0.1:1521/system/aegis/FREEPDB1'
   export AEGISDB_TEST_ORACLE_INSPECT='127.0.0.1:1521/system/aegis'
 fi
