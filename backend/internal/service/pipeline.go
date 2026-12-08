@@ -1176,7 +1176,20 @@ func (s *Services) stageVerify(rel *model.Release, conn *model.Connection, cfg s
 	if sql == "" {
 		return outcome(model.RunSkipped, model.RelLogVfNoSQL)
 	}
-	if !gateway.IsRead(sql) {
+	if gateway.NonSQLEngine(conn.Engine) {
+		// 非 SQL 引擎没有 SQL 的读动词:按判定能力认读(db.x.find、GET k、GET /idx/_search …),一次一条
+		// (Runner 一次只收一条命令);引擎专属的高危规则(Mongo 的 $where、ES 的脚本 …)相当于 SQL 那边
+		// "有副作用的函数",同样不许(#325)。
+		if units, _ := gateway.SplitExec(conn.Engine, sql); len(units) != 1 {
+			return failStage(model.RelLogVfOne)
+		}
+		if gateway.StatementCapability(conn.Engine, sql) != "select" {
+			return failStage(model.RelLogVfNotRead)
+		}
+		if op := gateway.EngineHighRisk(conn.Engine, sql); op != "" {
+			return failStage(model.RelLogVfFunc, "fn", op)
+		}
+	} else if !gateway.IsRead(sql) {
 		// A verification that mutates is a second, unreviewed change.
 		return failStage(model.RelLogVfNotRead)
 	}

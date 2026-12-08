@@ -1159,6 +1159,7 @@
     oscPh_aborted: '已中止',
     vfNoSQL: '· 未配置校验语句,本阶段跳过',
     vfNotRead: '· 校验语句必须是只读查询',
+    vfOne: '· 校验只能是一条命令',
     vfFile: '· 校验语句不得写出文件(INTO OUTFILE / DUMPFILE)',
     vfFunc: '· 校验语句必须是只读查询,不得调用有副作用的函数 {fn}',
     vfFail: '· 校验执行失败: {out}',
