@@ -28,8 +28,8 @@ func TestNonSQLBackupCheck_Mongo(t *testing.T) {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}
-	if _, err := NonSQLBackupCheck("Azure Cosmos DB", `SELECT * FROM c`); err == nil {
-		t.Error("还没接的引擎应明确报暂不支持")
+	if _, err := NonSQLBackupCheck("SomethingElse", `x`); err == nil {
+		t.Error("认不出的引擎应明确报暂不支持")
 	}
 }
 
@@ -132,5 +132,30 @@ func TestNonSQLBackupCheck_Cassandra(t *testing.T) {
 	}
 	if !NonSQLBackupByGateway("Cassandra") || NonSQLBackupByGateway("MongoDB") {
 		t.Error("只有读出再写入的引擎由网关执行")
+	}
+}
+
+// Cosmos DB 的备份句由网关执行:INSERT INTO 备份容器 SELECT * FROM 源容器 [别名] [WHERE …](#337)。
+func TestNonSQLBackupCheck_Cosmos(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`INSERT INTO orders_bak SELECT * FROM orders`:                          "orders_bak",
+		`INSERT INTO orders-bak SELECT * FROM orders o WHERE o.status = 'new'`: "orders-bak",
+	} {
+		if got, err := NonSQLBackupCheck("Azure Cosmos DB", cmd); err != nil || got != want {
+			t.Errorf("%s:目标 %q %v,应为 %q", cmd, got, err, want)
+		}
+	}
+	for _, cmd := range []string{
+		`INSERT INTO orders SELECT * FROM orders`, // 写回源容器
+		`INSERT INTO b SELECT o.id FROM orders o`, // 只收 *
+		`UpsertItem {"container": "b", "partitionKey": "a", "item": {"id": "1"}}`,
+		`SELECT * FROM orders`,
+	} {
+		if target, err := NonSQLBackupCheck("Azure Cosmos DB", cmd); err == nil {
+			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
+		}
+	}
+	if !NonSQLBackupByGateway("Azure Cosmos DB") {
+		t.Error("Cosmos DB 的备份由网关执行")
 	}
 }

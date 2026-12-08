@@ -38,6 +38,12 @@ func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
 			return "", err
 		}
 		return p.dst, nil
+	case familyCosmos:
+		p, err := cosmosCopyParse(cmd)
+		if err != nil {
+			return "", err
+		}
+		return p.dst, nil
 	}
 	return "", apimsg.Errorf("%s 的备份点暂不支持", engine)
 }
@@ -45,13 +51,17 @@ func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
 // NonSQLBackupByGateway:这个引擎的备份句由网关执行(读出再写入),不发给服务器。Cassandra、Cosmos DB 在服务器上
 // 复制不了数据(#335)。
 func NonSQLBackupByGateway(engine string) bool {
-	return engineFamily(engine) == familyCassandra
+	f := engineFamily(engine)
+	return f == familyCassandra || f == familyCosmos
 }
 
 // NonSQLBackupRun 由网关执行一条备份句,返回复制的行数;maxRows 是行数上限,超过时整段失败、不建目标。
 func NonSQLBackupRun(ctx context.Context, conn *model.Connection, cmd string, maxRows int) (int64, error) {
-	if engineFamily(conn.Engine) == familyCassandra {
+	switch engineFamily(conn.Engine) {
+	case familyCassandra:
 		return cassandraBackupCopy(ctx, conn, cmd, maxRows)
+	case familyCosmos:
+		return cosmosBackupCopy(ctx, conn, cmd, maxRows)
 	}
 	return 0, apimsg.Errorf("%s 的备份点暂不支持", conn.Engine)
 }
@@ -84,6 +94,12 @@ func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, erro
 			return false, err
 		}
 		return slices.ContainsFunc(ts, func(x cqlTable) bool { return x.name == t }), nil
+	case *cosmosRunner:
+		names, err := rr.containers(ctx)
+		if err != nil {
+			return false, err
+		}
+		return slices.Contains(names, target), nil
 	case *dynamoRunner:
 		// DynamoDB 的按需备份按 ARN 区分,同名的备份可以并存,建备份不会覆盖任何已有的数据
 		return false, nil
