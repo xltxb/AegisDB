@@ -437,7 +437,7 @@ scripts/test-integration.sh -- -run Redis ./internal/gateway/
 scripts/test-integration.sh --down
 ```
 
-- `--heavy` 连同 OceanBase、StarRocks、Doris、Oracle 一起起（各要几 GB 内存，StarRocks 的 FE 还要求磁盘剩余 5GB 以上），
+- `--heavy` 连同 OceanBase、StarRocks、Doris、Oracle 一起起（各要几 GB 内存，StarRocks 的 FE 还要求磁盘剩余 5GB 以上，OceanBase 启动时预分配约 10GB 磁盘），
   并备好 StarRocks / Doris 自定义函数用例要的 jar；`--up-only` 只起环境，之后
   `source test/integration/env.sh` 再自己跑；`--` 之后的参数原样交给 `go test`。
 - 端口都只绑在 127.0.0.1；变量的取值见 `test/integration/env.sh`。
