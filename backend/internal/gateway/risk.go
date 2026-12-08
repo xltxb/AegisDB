@@ -1399,6 +1399,12 @@ var writesFileRe = regexp.MustCompile(`(?is)\binto\s+(outfile|dumpfile)\b` +
 	`^\s*export\s+into\b|^\s*create\s+changefeed\b.*\binto\s+'|` +
 	// Redshift:UNLOAD ('查询') TO 's3://…' 把结果写到 S3(ADR 0033)。
 	`^\s*unload\s*\(|` +
+	// PostgreSQL / DWS:COPY … TO '服务器上的文件',以及 COPY … TO / FROM PROGRAM(在服务器上执行程序,
+	// 它想写什么文件都写得出)。COPY … TO STDOUT / FROM STDIN 走客户端,不在此列(#301)。
+	`^\s*copy\b[^;]*?\bto\s+(?:program\b|e?')|^\s*copy\b[^;]*?\bfrom\s+program\b|` +
+	// Oracle:UTL_FILE 写、改名、删文件,DBMS_XSLPROCESSOR.CLOB2FILE、DBMS_ADVISOR.CREATE_FILE 落盘(#301)。
+	`\butl_file\s*\.\s*(?:put|put_line|putf|put_raw|put_nchar|put_line_nchar|putf_nchar|new_line|fflush|fcopy|frename|fremove)\b|` +
+	`\bdbms_xslprocessor\s*\.\s*clob2file\b|\bdbms_advisor\s*\.\s*create_file\b|` +
 	`\b(?:into|overwrite)\s+(?:table\s+)?(?:files|local|file|s3|hdfs)\s*\(\s*['"]`)
 
 // WritesServerFile reports whether a statement makes the database write a file on
