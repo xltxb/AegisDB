@@ -51,6 +51,8 @@ export interface EngineEntry {
   fields: EngineField[]
   /** What the gateway can do with it (backend engines.Feature, ADR 0028). */
   features: EngineFeature[]
+  /** Script file extensions this engine accepts (backend engines.ScriptExts, #319). */
+  scriptExts: string[]
 }
 
 /** A gateway feature an engine may or may not have (backend engines.Feature). */
@@ -172,3 +174,28 @@ export function engineDisplay(engine: string): string {
     || ENGINES.find((o) => engineFamily(engine) === o.family)
   return hit ? hit.label : engine || '—'
 }
+
+/** Families whose commands are not SQL (backend gateway.nonSQL). */
+const NON_SQL_FAMILIES = new Set(['mongo', 'redis', 'elasticsearch', 'dynamodb', 'cassandra', 'cosmosdb'])
+
+/** isSqlEngine: false for the non-SQL engines (MongoDB, Redis, Elasticsearch,
+ *  DynamoDB, Cassandra, Cosmos DB), whose commands get no SQL highlighting and
+ *  no "SQL" wording. An unknown label counts as SQL, as before. */
+export function isSqlEngine(engine: string): boolean {
+  return !NON_SQL_FAMILIES.has(resolveEngine(engine)?.family ?? '')
+}
+
+/** The script file extensions an engine accepts (#319); an unknown label gets
+ *  the SQL list. */
+export function engineScriptExts(engine: string): string[] {
+  return resolveEngine(engine)?.scriptExts ?? CATALOGUE.find((e) => e.id === 'mysql')?.scriptExts ?? ['.sql', '.txt']
+}
+
+/** Every extension any engine accepts: the upload page, which does not know the
+ *  target yet, takes these (the backend checks the engine at scan time). */
+export function allScriptExts(): string[] {
+  return [...new Set(CATALOGUE.flatMap((e) => e.scriptExts))].sort()
+}
+
+/** The accept= attribute for a file input taking these extensions. */
+export const acceptFor = (exts: string[]) => [...exts, 'text/plain'].join(',')

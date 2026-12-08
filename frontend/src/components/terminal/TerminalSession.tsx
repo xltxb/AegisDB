@@ -14,6 +14,7 @@ import { useObservable } from '@/hooks/useObservable'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { createSession, type SessionProps } from './sessionController'
+import { acceptFor, engineDisplay, engineScriptExts, isSqlEngine } from '@/lib/engines'
 import './TerminalSession.scoped.css'
 
 // 其余属性(父组件用来藏标签的 style、作用域属性等)落到根元素上
@@ -91,10 +92,10 @@ export default function TerminalSession({
   return (
     <div {...rest} className={clsx('session', className)}>
       <div className="actionbar">
-        <div className="host"><span className={clsx('online', wsStatus !== 'open' && 'off')} />{conn.name}{targetDb && <span className="curdb">· {targetDb}</span>} · SQL</div>
+        <div className="host"><span className={clsx('online', wsStatus !== 'open' && 'off')} />{conn.name}{targetDb && <span className="curdb">· {targetDb}</span>} · {isSqlEngine(conn.engine) ? 'SQL' : engineDisplay(conn.engine)}</div>
         <div className="actions">
           <div className="upload" title={enabled ? '' : t('scPathTitle')} onClick={s.onUploadClick}><Upload size={13} />{t('uploadScript')}</div>
-          <input ref={fileRef} type="file" accept=".sql,text/plain" className="hidden-file" onChange={(e) => s.onFile(e.currentTarget)} />
+          <input ref={fileRef} type="file" accept={acceptFor(engineScriptExts(conn.engine))} className="hidden-file" onChange={(e) => s.onFile(e.currentTarget)} />
           {/* SQL*Plus 的 @ / START:主脚本连同它引用的文件(可多选,或一个 zip) */}
           <input ref={getFileRef} type="file" accept=".sql,.txt,text/plain" className="get-file" onChange={(e) => { void s.onGetFile(e.currentTarget) }} />
           <input ref={startFileRef} type="file" multiple accept=".sql,.txt,.zip,text/plain,application/zip" className="start-files" onChange={(e) => { void s.onStartFiles(e.currentTarget) }} />

@@ -329,9 +329,12 @@ func (s *Services) submitRelease(u *model.User, req dto.ReleaseReq, origin relea
 	body := sql
 	sha := ""
 	if req.ScriptUploadID > 0 {
-		content, _, rerr := s.ReadUploadedScriptFor(u, req.ScriptUploadID)
+		content, fname, rerr := s.ReadUploadedScriptFor(u, req.ScriptUploadID)
 		if rerr != nil {
 			return nil, apimsg.Errorf("脚本文件不可读: %w", rerr)
+		}
+		if err := scriptExtFor(conn, fname); err != nil {
+			return nil, err
 		}
 		body = content
 		sha = scriptDigest(content)

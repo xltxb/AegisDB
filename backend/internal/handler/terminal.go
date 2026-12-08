@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/metrics"
 	"aegisdb/internal/middleware"
@@ -372,21 +374,15 @@ func readConsoleScriptFile(c *gin.Context, fh *multipart.FileHeader) (string, bo
 	return string(body), true
 }
 
-// consoleScriptExts 是上传通道接受的脚本扩展名:SQL 脚本、纯文本,以及 Oracle 程序包 / 存储过程的
-// 惯用扩展名(网关自己下载出来的程序包就是 .pck,拿回来 \i 执行是日常操作)。
-var consoleScriptExts = map[string]bool{
-	".sql": true, ".txt": true,
-	".pck": true, ".pkg": true, ".pks": true, ".pkb": true, ".spc": true, ".bdy": true,
-	".prc": true, ".fnc": true, ".trg": true, ".typ": true, ".tps": true, ".tpb": true,
-	".pls": true, ".plsql": true, ".ddl": true, ".dml": true, ".vw": true,
-}
+// 上传通道收的扩展名是所有引擎的脚本扩展名之和(engines.AllScriptExts):上传时还不知道要拿到哪个引擎上跑,
+// 扫描与执行时再按目标连接的引擎校验(#319)。
 
 // checkConsoleScript 是脚本上传两条通道(multipart 与 JSON)共用的校验:扩展名在白名单里、
 // 内容不超过 15MB。原先只有 multipart 有大小上限、哪条都不看类型,JSON 通道 .exe / .php /
 // 无扩展名、30MB 都照单全收(2026-10 黑盒测试)。不通过时拒绝已写进响应。
 func checkConsoleScript(c *gin.Context, filename string, size int) bool {
-	if !consoleScriptExts[strings.ToLower(filepath.Ext(filepath.Base(strings.TrimSpace(filename))))] {
-		resp.Fail(c, resp.CodeBadRequest, "仅支持 .sql / .txt 或 Oracle 程序包(.pck、.pkb、.pks 等)脚本文件")
+	if !slices.Contains(engines.AllScriptExts(), engines.ScriptExt(filename)) {
+		resp.Fail(c, resp.CodeBadRequest, "仅支持 .sql / .txt、Oracle 程序包(.pck、.pkb、.pks 等)或非 SQL 引擎的命令文件(.js、.redis、.http、.json、.cql)")
 		return false
 	}
 	if size > maxConsoleUploadBytes {
@@ -554,6 +550,10 @@ func (h *Handler) ScriptScan(c *gin.Context) {
 		resp.Fail(c, resp.CodeForbidden, "无权访问该实例")
 		return
 	}
+	if xe := (*service.ScriptExtError)(nil); errors.As(err, &xe) {
+		resp.FailErr(c, resp.CodeBadRequest, xe.Unwrap()) // 扩展名不是这个引擎的脚本(#319)
+		return
+	}
 	if err != nil {
 		// 目标实例或它的分层解析不出来:扫描无从判起,而空结果会被渲染成"脚本干净"。
 		resp.Fail(c, resp.CodeInternalError, "脚本扫描不可用:目标实例的分层标签解析失败")
@@ -629,6 +629,10 @@ func (h *Handler) ScriptExecute(c *gin.Context) {
 	scan, err := h.Svc.ScanScriptForCtx(service.WithScriptProgress(c.Request.Context(), prog), middleware.CurrentUser(c), req.ConnectionID, req.Filename, req.Content, req.Database)
 	if errors.Is(err, service.ErrForbidden) {
 		resp.Fail(c, resp.CodeForbidden, "无权访问该实例")
+		return
+	}
+	if xe := (*service.ScriptExtError)(nil); errors.As(err, &xe) {
+		resp.FailErr(c, resp.CodeBadRequest, xe.Unwrap()) // 扩展名不是这个引擎的脚本(#319)
 		return
 	}
 	if err != nil {

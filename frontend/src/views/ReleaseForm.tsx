@@ -13,7 +13,7 @@ import { useI18n } from '@/hooks/useI18n'
 import { useMountEffect } from '@/hooks/effects'
 import type { Connection, Pipeline, ReviewResult } from '@/types'
 import './ReleasesView.scoped.css'
-import { engineSupports } from '@/lib/engines'
+import { engineSupports, isSqlEngine } from '@/lib/engines'
 
 interface Props {
   conns: Connection[]
@@ -135,7 +135,7 @@ export default function ReleaseForm({ conns, pipelines, onClose, onCreated, init
             </div>
             <div className="hint">{t('rlChangeTypeHint')}</div>
           </div>
-          <div><div className="fl">{t('rlContent')}</div><textarea value={f.sql} onChange={(e) => patch({ sql: e.target.value })} className="sqlbox" spellCheck={false} placeholder={t('rlSqlPh')} /></div>
+          <div><div className="fl">{t('rlContent')}</div><textarea value={f.sql} onChange={(e) => patch({ sql: e.target.value })} className="sqlbox" spellCheck={false} placeholder={t(!conn || isSqlEngine(conn.engine) ? 'rlSqlPh' : 'rlCmdPh')} /></div>
           <div><div className="fl">{t('reason')}</div><input value={f.reason} onChange={(e) => patch({ reason: e.target.value })} className="in" placeholder={t('rlReasonPh')} /></div>
           {needMfa && <div><div className="fl">{t('loginMfaLabel')}</div><input value={f.mfaCode} onChange={(e) => patch({ mfaCode: e.target.value })} className="in" placeholder={t('loginMfaPh')} /></div>}
 

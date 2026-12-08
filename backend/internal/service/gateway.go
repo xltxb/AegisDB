@@ -14,6 +14,7 @@ import (
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/chat"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -1177,6 +1178,9 @@ func (s *Services) scanScriptFor(conn *model.Connection, filename, content strin
 	if len(prog) > 0 {
 		p = prog[0]
 	}
+	if err := scriptExtFor(conn, filename); err != nil {
+		return nil, err
+	}
 	tier, err := s.tierCodeOf(conn)
 	if err != nil {
 		return nil, fmt.Errorf("unresolvable tier for %s: %w", conn.Name, err)
@@ -1868,6 +1872,25 @@ func (s *Services) execTimeout() time.Duration {
 func splitStatements(text string) []string {
 	return sqlutil.SplitStatements(text)
 }
+
+// scriptExtFor:脚本文件的扩展名要是目标引擎的脚本(Mongo 收 .js、Cassandra 收 .cql …,.txt 哪个都收,#319)。
+// 文件名为空(终端里直接粘贴、接口传正文)不校验。
+func scriptExtFor(conn *model.Connection, filename string) error {
+	if strings.TrimSpace(filename) == "" {
+		return nil
+	}
+	e := engines.Resolve(conn.Engine)
+	if e.ScriptExtAllowed(filename) {
+		return nil
+	}
+	return &ScriptExtError{apimsg.Errorf("%s 不收 %s 文件,只收 %s", conn.Engine, engines.ScriptExt(filename), strings.Join(e.ScriptExts(), " / "))}
+}
+
+// ScriptExtError:脚本的扩展名不是目标引擎的脚本。接口据此回 400 并原样说明,而不是当成扫描不可用。
+type ScriptExtError struct{ err error }
+
+func (e *ScriptExtError) Error() string { return e.err.Error() }
+func (e *ScriptExtError) Unwrap() error { return e.err }
 
 // scriptUnits 是脚本与发布内容按引擎拆出的语句 / 命令:非 SQL 引擎用判定与执行共用的方言拆分
 // (SplitExec;Redis 一行一条、ES 以方法行起头 …),这样扫描的条数、逐条风险、"共 N 条"、执行前的
