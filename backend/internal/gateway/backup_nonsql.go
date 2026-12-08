@@ -1,0 +1,99 @@
+package gateway
+
+// 发布流水线的备份点:非 SQL 引擎的备份命令(#327,PRD 非 SQL 引擎接入审批与发布)。
+//
+// 备份点的命令写在流水线模板里,运行时打到发布选中的那台实例,这条通道不经风险引擎。SQL 引擎靠动词
+// 白名单(CREATE / INSERT / SELECT)把它限定成"复制数据";非 SQL 引擎没有这些动词,各引擎给一份自己的
+// 白名单,只放行原生的复制写法。备份写到新的目标(集合 / 键 / 索引 / 表),执行前确认目标还不存在:
+// 备份不能覆盖已有的数据(Mongo 的 $out 会整个替换目标集合,不像 CREATE TABLE 在表已存在时报错)。
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"aegisdb/internal/apimsg"
+	"aegisdb/internal/model"
+)
+
+// NonSQLBackupCheck 检查一条非 SQL 引擎的备份命令是否在白名单里,返回备份的目标名(执行前要确认它不存在)。
+// 不在白名单里时返回说明原因的错误。
+func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
+	switch engineFamily(engine) {
+	case familyMongo:
+		return mongoBackupCheck(cmd)
+	}
+	return "", apimsg.Errorf("%s 的备份点暂不支持", engine)
+}
+
+// NonSQLBackupTargetExists 报告备份目标在实例上是否已经存在。
+func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, error) {
+	r, err := sharedRunner(conn)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	switch mr := r.(type) {
+	case *mongoRunner:
+		colls, err := mr.collections(ctx, mr.db)
+		if err != nil {
+			return false, err
+		}
+		return slices.ContainsFunc(colls, func(c mongoCollInfo) bool { return c.Name == target }), nil
+	}
+	return false, apimsg.Errorf("%s 的备份点暂不支持", conn.Engine)
+}
+
+// mongoBackupCheck:`db.源集合.aggregate([{$match: …}, {$project: …}, {$out: "新集合"}])`。
+// 只许 $match / $project,最后一步是 $out 到同库的另一个集合;不许 getSiblingDB 换库、$out 到别的库、
+// 链式调用,也不许命中 Mongo 的高危规则($where / $function 等在服务器上执行代码)。
+// $merge 会写进已有的集合,不放行。
+func mongoBackupCheck(src string) (string, error) {
+	c, err := mongoParse(src)
+	if err != nil {
+		return "", err
+	}
+	if c.Shell != "" || c.DB != "" || c.Coll == "" || len(c.Calls) != 1 || c.Calls[0].Name != "aggregate" {
+		return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+	}
+	if op := MongoHighRisk(src); op != "" {
+		return "", apimsg.Errorf("备份命令不能用 %s", op)
+	}
+	args := c.Calls[0].Args
+	if len(args) == 0 {
+		return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+	}
+	stages, ok := args[0].(bson.A)
+	if !ok || len(stages) == 0 {
+		return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+	}
+	for i, st := range stages {
+		d, ok := st.(bson.D)
+		if !ok || len(d) != 1 {
+			return "", apimsg.Errorf("备份管道的第 %d 步写法认不出", i+1)
+		}
+		key := d[0].Key
+		if i < len(stages)-1 {
+			if key != "$match" && key != "$project" {
+				return "", apimsg.Errorf("备份管道只许 $match / $project,第 %d 步是 %s", i+1, key)
+			}
+			continue
+		}
+		if key != "$out" {
+			return "", apimsg.Errorf("备份管道的最后一步要是 $out,实际是 %s", key)
+		}
+		target, ok := d[0].Value.(string)
+		if !ok || strings.TrimSpace(target) == "" {
+			return "", apimsg.Errorf("$out 只能写同库的集合名")
+		}
+		if target == c.Coll {
+			return "", apimsg.Errorf("备份不能写回源集合 %s", target)
+		}
+		return target, nil
+	}
+	return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+}

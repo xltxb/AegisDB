@@ -837,6 +837,17 @@ func (s *Services) stageApprove(rel *model.Release, conn *model.Connection, st *
 // no matter who edits the template or where the release points it.
 var backupVerbs = map[string]bool{"CREATE": true, "INSERT": true, "SELECT": true}
 
+// bkCmdRefused:非 SQL 引擎的备份命令被拒,原因的中文与它的 apiMsg 身份都带上(界面按读者语言显示)。
+func bkCmdRefused(err error) stageOutcome {
+	var l relLog
+	r := l.add(model.RelLogBkCmd, "msg", err.Error())
+	if ref := apimsg.RefOf(err); ref != nil {
+		r.Args["ns"] = "apiMsg"
+		r.Parts = []model.RuleRef{*ref}
+	}
+	return stageOutcome{status: model.RunFailed, log: l}
+}
+
 // stageBackup runs the configured backup statement(s). With none configured the
 // stage is SKIPPED and says so — reporting a green "备份完成" for a step that did
 // nothing would be the most dangerous line in the whole run.
@@ -849,10 +860,34 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	if len(stmts) == 0 {
 		return outcome(model.RunSkipped, model.RelLogBkEmpty)
 	}
+	// 非 SQL 引擎没有 CREATE / INSERT / SELECT:各引擎一份复制数据的白名单,备份写到新的目标,
+	// 执行前确认目标还不存在(备份不能覆盖已有数据,#327)。同样是先全部检查、再执行任何一条。
+	if gateway.NonSQLEngine(conn.Engine) {
+		targets := make([]string, 0, len(stmts))
+		for _, one := range stmts { // 先把每一条都对过白名单,再去碰实例
+			target, err := gateway.NonSQLBackupCheck(conn.Engine, one)
+			if err != nil {
+				return bkCmdRefused(err)
+			}
+			targets = append(targets, target)
+		}
+		for _, target := range targets {
+			exists, err := gateway.NonSQLBackupTargetExists(conn, target)
+			if err != nil {
+				return failStage(model.RelLogBkCheckFail, "target", target, "err", err.Error())
+			}
+			if exists {
+				return failStage(model.RelLogBkExist, "target", target)
+			}
+		}
+	}
 	// Judge EVERY statement before running ANY: a mutation hidden behind a
 	// legitimate first statement must not get the first one executed.
 	// SQL Server 的一个批次里可以有好几条语句(不用分号),逐条看。
 	for _, one := range gateway.JudgeUnits(conn.Engine, stmts) {
+		if gateway.NonSQLEngine(conn.Engine) {
+			break // 上面按引擎的白名单查过了;SQL 的动词白名单对它们没有意义
+		}
 		if verb := gateway.ParseVerb(one); !backupVerbs[verb] {
 			return failStage(model.RelLogBkVerb, "verb", verb)
 		}

@@ -63,3 +63,32 @@ func TestRelease_NonSQLVerifyAcceptsDialectReads(t *testing.T) {
 		}
 	}
 }
+
+// 非 SQL 引擎的备份点(#327):不在引擎白名单里的命令,在执行任何一条之前整段拒绝,日志写明原因。
+func TestRelease_NonSQLBackupRefusesNonCopyCommands(t *testing.T) {
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	mongo := app.addConn(token, "docs-dev", "MongoDB", "dev", "mongo.example.com", "app", "u", "pw")
+	pid := app.createPipeline(token, "文档备份", "", []map[string]any{
+		{"name": "备份点", "type": "backup", "config": `{"sql":"db.orders.aggregate([{$out: \"orders_bak\"}])\ndb.orders.drop()"}`},
+		{"name": "执行变更", "type": "execute"},
+	})
+	r := app.submitRelease(token, map[string]any{
+		"title": "清理", "pipelineId": pid, "connectionId": mongo,
+		"sql": `db.orders.updateMany({status: "x"}, {$set: {status: "y"}})`, "reason": "回归测试",
+	})
+	eq(t, r.Code, 0, "submit: "+r.Msg)
+	var rel releaseView
+	_ = json.Unmarshal(r.Data, &rel)
+	done := app.waitRelease(token, rel.ID, "failed", "success")
+	bk := stageByType(done, "backup")
+	if done.Status != "failed" || bk == nil || bk.Status != "failed" {
+		t.Fatalf("备份点应失败: %s %+v", done.Status, bk)
+	}
+	if !strings.Contains(bk.Log, "只允许复制数据") || !strings.Contains(bk.Log, "aggregate") {
+		t.Errorf("要写明原因: %q", bk.Log)
+	}
+	if ex := stageByType(done, "execute"); ex != nil && ex.Status == "success" {
+		t.Errorf("备份点失败后不该执行: %s", ex.Status)
+	}
+}

@@ -1072,6 +1072,9 @@
     bkNoSQL: '· No backup statement configured; stage skipped (physical backups are the DBA side’s job)',
     bkEmpty: '· The backup config has no executable statement; stage skipped',
     bkVerb: '· Backup statements may only copy data (CREATE/INSERT/SELECT); refused {verb}. Put anything else in the release content so it is judged in full',
+    bkCmd: '· Backup commands may only copy data: {msg}. Put anything else in the release content for the full judgement',
+    bkExists: '· Backup target {target} already exists; a backup does not overwrite existing data. Use a new name',
+    bkCheckFail: '· Could not check whether backup target {target} already exists; nothing was backed up: {err}',
     bkFile: '· Backup statements may not write files (INTO OUTFILE / DUMPFILE); back up into a table, and leave on-disk copies to the DBA side’s physical backups',
     bkFunc: '· Backup statements may not call the side-effecting function {fn}',
     bkFail: '· Backup statement {pos}/{total} failed: {inner} ({ms}ms)',
@@ -1556,6 +1559,8 @@
     m3e96a2cd: ' clientSecret=changed',
     //  secret=已修改
     m82a58f89: ' secret=changed',
+    // $out 只能写同库的集合名
+    m219bb155: '{\'$\'}out may only name a collection in the same database',
     // %s %q 不是合法的 Oracle 标识符,拒绝拼入编译语句
     m345beea3: '{0} {1} is not a valid Oracle identifier; refusing to put it into a compile statement',
     // %s %s 已创建,但编译有 %d 个错误(对象为 INVALID):
@@ -1672,6 +1677,8 @@
     m04964da3: '{0} has no separate credential to save',
     // %s 的参数不对:%s
     m0a6bbfb2: 'Invalid arguments to {0}: {1}',
+    // %s 的备份点暂不支持
+    mad53aa42: 'Backup points are not supported on {0} yet',
     // %s 的结果里没有 name 列
     m875140ba: 'The result of {0} has no name column',
     // %s 的网关账号已停用,不能授权
@@ -1894,6 +1901,8 @@
     m42998f34: 'Invalid MongoDB database name: {0}',
     // MongoDB 的 tls 只能填 true 或 false
     mbd585a35: 'The MongoDB tls option must be true or false',
+    // MongoDB 的备份只收 db.集合.aggregate([… {$out: "新集合"}])
+    ma3ea1091: 'A MongoDB backup must be db.collection.aggregate([… {\'{\'}{\'$\'}out: "new_collection"{\'}\'}])',
     // MongoDB 认证库写法不对:%s
     md51f88d5: 'Invalid MongoDB authentication database: {0}',
     // NOT IN (子查询) 在有 NULL 时结果不符直觉且无法下推,应改写为 NOT EXISTS
@@ -2550,6 +2559,16 @@
     maa8efc10: 'Port {0} in the address does not match port {1}',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
+    // 备份不能写回源集合 %s
+    m3052e130: 'A backup cannot write back to the source collection {0}',
+    // 备份命令不能用 %s
+    mb5430215: 'A backup command cannot use {0}',
+    // 备份管道只许 $match / $project,第 %d 步是 %s
+    mc77f3064: 'A backup pipeline may only use {\'$\'}match / {\'$\'}project; step {0} is {1}',
+    // 备份管道的最后一步要是 $out,实际是 %s
+    me42a5309: 'The last step of a backup pipeline must be {\'$\'}out, got {0}',
+    // 备份管道的第 %d 步写法认不出
+    m09caee79: 'Step {0} of the backup pipeline cannot be read',
     // 备注不超过 200 个字
     m8e93377c: 'The note cannot exceed 200 characters',
     // 复制表会在每个 DN 上各存一份:请确认该表在百万行以下,且不是事实表或维表
