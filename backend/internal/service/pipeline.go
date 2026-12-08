@@ -966,6 +966,7 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 	timeout := s.asyncExecTimeout()
 	var b relLog
 	total := 0
+	unknown := 0
 	// 发布内容在一条专用连接上逐条跑,跑完断开(见 execSession):同一个会话,也不占终端的池
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
 	defer done()
@@ -1007,6 +1008,9 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 			return stageOutcome{status: model.RunFailed, rows: total, log: halt}
 		}
 		total += res.Rows
+		if res.RowsUnknown && len(res.Columns) == 0 {
+			unknown++ // 数据库没有报影响行数:汇总里说未知,不算成 0 行(#317)
+		}
 		withOut(b.add(model.RelLogStmtOk, "pos", model.Itoa(i+1), "total", model.Itoa(len(stmts)), "ms", msText(res.Ms)), res, 200)
 		b.raw(execLogText(stmts[i]))
 		// A statement that returned a result SET gets it echoed into the log:
@@ -1026,7 +1030,11 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 		n = exitPos
 	}
 	head := autoNote.clone()
-	head.add(model.RelLogExecDone, "n", model.Itoa(n), "rows", model.Itoa(total))
+	if unknown > 0 {
+		head.add(model.RelLogExecDoneUnk, "n", model.Itoa(n), "rows", model.Itoa(total), "u", model.Itoa(unknown))
+	} else {
+		head.add(model.RelLogExecDone, "n", model.Itoa(n), "rows", model.Itoa(total))
+	}
 	if text, ref := flowNote(exitPos, failed); text != "" {
 		r := head.cat(model.RelLogExecNote, "note", text)
 		if ref != nil {
