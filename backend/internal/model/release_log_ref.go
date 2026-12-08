@@ -37,13 +37,16 @@ const (
 	RelLogApExpired    = "apExpired"    // args: no
 	RelLogApVoided     = "apVoidedAborted"
 
-	RelLogBkNoSQL = "bkNoSQL"
-	RelLogBkEmpty = "bkEmpty"
-	RelLogBkVerb  = "bkVerb" // args: verb
-	RelLogBkFile  = "bkFile"
-	RelLogBkFunc  = "bkFunc" // args: fn
-	RelLogBkFail  = "bkFail" // args: pos, total, out, ms
-	RelLogBkDone  = "bkDone" // args: n
+	RelLogBkNoSQL     = "bkNoSQL"
+	RelLogBkEmpty     = "bkEmpty"
+	RelLogBkVerb      = "bkVerb" // args: verb
+	RelLogBkFile      = "bkFile"
+	RelLogBkFunc      = "bkFunc"      // args: fn
+	RelLogBkCmd       = "bkCmd"       // 非 SQL 引擎的备份命令不在白名单(args: msg;parts[0] 原因,ns=apiMsg,#327)
+	RelLogBkExist     = "bkExists"    // 备份目标已存在(args: target)
+	RelLogBkCheckFail = "bkCheckFail" // 无法确认备份目标是否已存在(args: target, err)
+	RelLogBkFail      = "bkFail"      // args: pos, total, out, ms
+	RelLogBkDone      = "bkDone"      // args: n
 
 	RelLogStmtOk       = "stmtOk"       // args: pos, total, out, ms
 	RelLogStmtFail     = "stmtFail"     // args: pos, total, out, ms
@@ -126,7 +129,7 @@ var RelLogCodes = []string{
 	RelLogRaw, RelLogStageErr, RelLogNote, RelLogUnknown, RelLogReadBody, RelLogWaitMan, RelLogWaitManBy,
 	RelLogRevHead, RelLogRevSkipped, RelLogRevCounts, RelLogRevFinding, RelLogRevMore,
 	RelLogApExists, RelLogApCreateFail, RelLogApCreated, RelLogApApproved, RelLogApRejected, RelLogApExpired, RelLogApVoided,
-	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkFail, RelLogBkDone,
+	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkCmd, RelLogBkExist, RelLogBkCheckFail, RelLogBkFail, RelLogBkDone,
 	RelLogStmtOk, RelLogStmtFail, RelLogStmtFailCont, RelLogAutoOn, RelLogAutoOff, RelLogWaitExec, RelLogWaitExecBy,
 	RelLogNoCreator, RelLogMaint, RelLogTierFail, RelLogNoStmts, RelLogRecheckDeny, RelLogRecheckAppr, RelLogOSCNeedAppr,
 	RelLogHalted, RelLogHaltedFail, RelLogExecDone, RelLogExecDoneUnk, RelLogExecNote, RelLogPrevTrunc, RelLogPrevElided,
@@ -199,6 +202,12 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 备份语句只允许复制数据(CREATE/INSERT/SELECT),拒绝执行 " + a["verb"] + ";如需其它操作请放入发布内容走完整判定"
 	case RelLogBkFile:
 		return "· 备份语句不得写出文件(INTO OUTFILE / DUMPFILE);备份应写回数据库表,落盘请交由 DBA 侧的物理备份完成"
+	case RelLogBkCmd:
+		return "· 备份命令只允许复制数据:" + a["msg"] + ";如需其它操作请放入发布内容走完整判定"
+	case RelLogBkCheckFail:
+		return "· 无法确认备份目标 " + a["target"] + " 是否已存在,未执行备份: " + a["err"]
+	case RelLogBkExist:
+		return "· 备份目标 " + a["target"] + " 已存在,备份不覆盖已有的数据;请换一个新的名字"
 	case RelLogBkFunc:
 		return "· 备份语句不得调用有副作用的函数 " + a["fn"]
 	case RelLogBkFail:
