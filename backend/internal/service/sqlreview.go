@@ -217,7 +217,11 @@ func (s *Services) CheckSQL(ctx context.Context, u *model.User, connID int64, di
 		dialect = review.DialectGeneric
 	}
 	res := review.Check(dialect, sql, s.Repo.ReviewRules())
-	conflict, at, err := changeTypeConflict(changeType, sqlutil.SplitStatements(sql))
+	engine := ""
+	if target != nil {
+		engine = target.Engine
+	}
+	conflict, at, err := changeTypeConflict(changeType, engine, sqlutil.SplitStatements(sql))
 	if err != nil {
 		return nil, err
 	}

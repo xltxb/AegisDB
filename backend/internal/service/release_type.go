@@ -38,7 +38,7 @@ var (
 // returns the effective type. declared is "", "dml" or "ddl"; anything else is
 // refused rather than ignored — a typo that silently meant "推断" would let a
 // caller believe they constrained something they didn't.
-func releaseChangeType(declared string, stmts []string) (string, error) {
+func releaseChangeType(declared, engine string, stmts []string) (string, error) {
 	declared = strings.ToLower(strings.TrimSpace(declared))
 	if declared != "" && declared != model.ChangeDML && declared != model.ChangeDDL {
 		return "", apimsg.Errorf("变更类型只能是 dml 或 ddl,收到 %q", declared)
@@ -47,7 +47,7 @@ func releaseChangeType(declared string, stmts []string) (string, error) {
 	// refusal can point at lines, not at a concept.
 	firstOf := map[string]int{} // kind → 1-based statement index
 	for i, one := range stmts {
-		verb, kind := changeKindOf(one)
+		verb, kind := changeKindOf(engine, one)
 		switch {
 		case kind == "" && neutralVerbs[verb]:
 			continue // transaction/session control belongs to either kind
@@ -78,7 +78,21 @@ func releaseChangeType(declared string, stmts []string) (string, error) {
 }
 
 // changeKindOf 返回语句的动词与它归属的变更类型(dml / ddl);中性或认不出的返回空类型。
-func changeKindOf(stmt string) (verb, kind string) {
+//
+// 非 SQL 引擎(MongoDB、Redis、Elasticsearch、DynamoDB、Cassandra、Cosmos DB)没有 SQL 的动词,按判定给出的
+// 能力归类(#323):读与写归 DML,结构与权限归 DDL —— 与 SQL 的口径一致(SELECT 归 DML,GRANT 归 DDL)。
+// 动词是方言读出的那个(GET、PutItem、db.x.drop …)。
+func changeKindOf(engine, stmt string) (verb, kind string) {
+	if gateway.NonSQLEngine(engine) {
+		verb, c := gateway.StatementVerbCapability(engine, stmt)
+		switch c {
+		case "select", "write":
+			return verb, model.ChangeDML
+		case "ddl", "grant":
+			return verb, model.ChangeDDL
+		}
+		return verb, ""
+	}
 	verb = strings.ToUpper(gateway.ParseVerb(stmt))
 	switch {
 	case dmlVerbs[verb]:
@@ -96,14 +110,14 @@ func changeKindOf(stmt string) (verb, kind string) {
 // ALGORITHM,DML/DDL 混单要等建单才说 —— 而预检一失败就走不到建单,用户以为没有这道检查。
 // 认不出的动词、全是中性语句不在这里报:审查不是建单,那些脚本也可能本就不打算进升级单。
 // 返回冲突(nil = 没有)、它落在第几条语句(1 起),以及参数本身的错误。
-func changeTypeConflict(declared string, stmts []string) (conflict error, stmt int, err error) {
+func changeTypeConflict(declared, engine string, stmts []string) (conflict error, stmt int, err error) {
 	declared = strings.ToLower(strings.TrimSpace(declared))
 	if declared != "" && declared != model.ChangeDML && declared != model.ChangeDDL {
 		return nil, 0, apimsg.Errorf("变更类型只能是 dml 或 ddl,收到 %q", declared)
 	}
 	firstOf := map[string]int{}
 	for i, one := range stmts {
-		verb, kind := changeKindOf(one)
+		verb, kind := changeKindOf(engine, one)
 		if kind == "" {
 			continue
 		}

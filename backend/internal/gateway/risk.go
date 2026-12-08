@@ -1500,6 +1500,12 @@ func statementCapability(d Dialect, stmt string) (verb, cap string) {
 	return verb, cap
 }
 
+// StatementVerbCapability 同 StatementCapability,另外给出方言读出的动词(发布按它归变更类型,#323)。
+func StatementVerbCapability(engine, stmt string) (verb, capability string) {
+	d := DialectFor(engine)
+	return statementCapability(d, judgedText(engine, d, stmt))
+}
+
 // StatementCapability is statementCapability for callers outside the package that
 // gate one statement without the full judgement (exports).
 func StatementCapability(engine, stmt string) string {

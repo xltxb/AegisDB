@@ -11,6 +11,7 @@ import (
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
+	"aegisdb/internal/engines"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 	"aegisdb/internal/repository"
@@ -346,7 +347,7 @@ func (s *Services) submitRelease(u *model.User, req dto.ReleaseReq, origin relea
 	}
 	// 变更类型:声明必须与内容一致,DML/DDL 不得同单;未声明则推断。内容一经
 	// 提交不可变(内联在行里,脚本按 SHA-256 校验),所以只需在这里判一次。
-	changeType, err := releaseChangeType(req.ChangeType, stmts)
+	changeType, err := releaseChangeType(req.ChangeType, conn.Engine, stmts)
 	if err != nil {
 		return nil, err
 	}
@@ -725,6 +726,11 @@ func (s *Services) stageReview(rel *model.Release, conn *model.Connection, cfg s
 	engine := rel.Engine
 	if engine == "" {
 		engine = conn.Engine
+	}
+	// 不做规范审查的引擎(非 SQL 引擎,功能矩阵):审查规则是 SQL 的,对它们的命令跑只会误报。
+	// 标为跳过并写明,不判失败,也不假装审过(#323)。
+	if !engines.Supports(engine, engines.FeatReview) {
+		return outcome(model.RunSkipped, model.RelLogRevSkipped, "engine", engine)
 	}
 	dialect := review.DialectFor(engine)
 	res := review.Check(dialect, body, s.Repo.ReviewRules())

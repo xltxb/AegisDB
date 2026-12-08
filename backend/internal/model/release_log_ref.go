@@ -24,6 +24,7 @@ const (
 	RelLogWaitManBy = "waitManualWho" // args: who(、分隔), names(, 分隔)
 
 	RelLogRevHead    = "reviewHead"    // args: dialect, n
+	RelLogRevSkipped = "reviewSkipped" // args: engine:引擎不支持规范审查,跳过(#323)
 	RelLogRevCounts  = "reviewCounts"  // args: e, w, i
 	RelLogRevFinding = "reviewFinding" // args: level(大写), stmt, rule(规则 code), name, msg
 	RelLogRevMore    = "reviewMore"    // args: n
@@ -122,7 +123,7 @@ var relLogOSCPhase = map[string]string{
 // 前端 zh.json5 的词条与之一字不差。
 var RelLogCodes = []string{
 	RelLogRaw, RelLogStageErr, RelLogNote, RelLogUnknown, RelLogReadBody, RelLogWaitMan, RelLogWaitManBy,
-	RelLogRevHead, RelLogRevCounts, RelLogRevFinding, RelLogRevMore,
+	RelLogRevHead, RelLogRevSkipped, RelLogRevCounts, RelLogRevFinding, RelLogRevMore,
 	RelLogApExists, RelLogApCreateFail, RelLogApCreated, RelLogApApproved, RelLogApRejected, RelLogApExpired, RelLogApVoided,
 	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkFail, RelLogBkDone,
 	RelLogStmtOk, RelLogStmtFail, RelLogStmtFailCont, RelLogAutoOn, RelLogAutoOff, RelLogWaitExec, RelLogWaitExecBy,
@@ -167,6 +168,8 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 等待「" + a["who"] + "」人工确认"
 	case RelLogRevHead:
 		return "· 方言 " + a["dialect"] + " · 共 " + a["n"] + " 条语句"
+	case RelLogRevSkipped:
+		return "· 未审查:" + a["engine"] + " 不支持规范审查(审查规则是 SQL 的)"
 	case RelLogRevCounts:
 		return "· 命中 " + a["e"] + " 错误 / " + a["w"] + " 警告 / " + a["i"] + " 提示"
 	case RelLogRevFinding:
