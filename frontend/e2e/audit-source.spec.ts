@@ -40,7 +40,8 @@ async function openAudit(page: Page) {
     return r.fulfill(envelope({ items, total: items.length, page: 1, pageSize: 50 }))
   })
   await page.goto('/#/admin/audit')
-  await expect(page.locator('.tr').first()).toBeVisible()
+  // 加载中先画 8 条 .tr.sk 骨架行:要等的是数据行,不是骨架(#321)
+  await expect(page.locator('.tr:not(.sk)').first()).toBeVisible()
   return urls
 }
 
