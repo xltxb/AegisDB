@@ -91,6 +91,7 @@ const (
 	RelLogVfDone      = "vfDone"      // args: out, ms
 	RelLogVfWantEmpty = "vfWantEmpty" // args: n
 	RelLogVfWantRows  = "vfWantRows"
+	RelLogVfOne       = "vfOne" // 非 SQL 引擎的校验只能是一条命令(#325)
 
 	RelLogNotified      = "notified"
 	RelLogConfirmedCont = "confirmedContinue" // args: who
@@ -132,7 +133,7 @@ var RelLogCodes = []string{
 	RelLogOSCHead, RelLogOSCPreFail, RelLogOSCBlocked, RelLogOSCWarn, RelLogOSCCreateFail, RelLogOSCLost, RelLogOSCDone,
 	RelLogOSCAborted, RelLogOSCFailed, RelLogOSCProgress, RelLogOSCProgPct, RelLogOSCCut, RelLogOSCThrottled, RelLogOSCPaused, RelLogOSCItem,
 	"oscPh_preparing", "oscPh_copying", "oscPh_catching_up", "oscPh_cutting_over", "oscPh_done", "oscPh_failed", "oscPh_aborted",
-	RelLogVfNoSQL, RelLogVfNotRead, RelLogVfFile, RelLogVfFunc, RelLogVfFail, RelLogVfDone, RelLogVfWantEmpty, RelLogVfWantRows,
+	RelLogVfNoSQL, RelLogVfNotRead, RelLogVfFile, RelLogVfFunc, RelLogVfFail, RelLogVfDone, RelLogVfWantEmpty, RelLogVfWantRows, RelLogVfOne,
 	RelLogNotified, RelLogConfirmedCont, RelLogConfirmedExec, RelLogOutOk, RelLogOutRows, RelLogOutRowsTrunc,
 	RelErrQueueFull, RelErrPanic, RelErrConnGone, RelErrStageFailed, RelErrApRejected, RelErrApExpired,
 	RelErrAbortedOSC, RelErrAborted, RelErrRestart,
@@ -280,6 +281,8 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 未配置校验语句,本阶段跳过"
 	case RelLogVfNotRead:
 		return "· 校验语句必须是只读查询"
+	case RelLogVfOne:
+		return "· 校验只能是一条命令"
 	case RelLogVfFile:
 		return "· 校验语句不得写出文件(INTO OUTFILE / DUMPFILE)"
 	case RelLogVfFunc:
