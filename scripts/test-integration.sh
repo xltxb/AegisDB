@@ -121,15 +121,18 @@ dc exec -T mongo-rs mongosh --port 27018 --quiet --eval \
   'try { rs.status().ok } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27018"}]}).ok }' >/dev/null
 wait_for mongo-rs "$WAIT" dc exec -T mongo-rs mongosh --port 27018 --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)'
 
-# 自定义函数的用例要一个 jar(类 x.Y,带 public Integer evaluate(Integer)):容器里自带 JDK,就地编。
-# StarRocks 的 FE 从 http 地址下载它;Doris 的 FE 与 BE 读本机文件。
-UDF_JAR_SH='mkdir -p /tmp/jar/x && cd /tmp/jar &&
-  echo "package x; public class Y { public Integer evaluate(Integer a) { return a; } }" > x/Y.java &&
-  javac --release 8 x/Y.java && jar cf u.jar x/Y.class'
+# 自定义函数的用例要一个 jar(类 x.Y,带 public Integer evaluate(Integer))。StarRocks 的容器自带 JDK,就地编;
+# 它的 FE 从 http 地址下载。Doris 的容器只有 JRE,把同一个 jar 拷过去,FE 与 BE 读本机文件。
 if [ "$HEAVY" = 1 ]; then
   log "初始化:StarRocks / Doris 的自定义函数 jar"
-  dc exec -T starrocks bash -c "$UDF_JAR_SH"' && (nohup python3 -m http.server 18080 >/dev/null 2>&1 &)'
-  dc exec -T doris bash -c "$UDF_JAR_SH"
+  dc exec -T starrocks bash -c 'mkdir -p /tmp/jar/x && cd /tmp/jar &&
+    echo "package x; public class Y { public Integer evaluate(Integer a) { return a; } }" > x/Y.java &&
+    javac --release 8 x/Y.java && jar cf u.jar x/Y.class && (nohup python3 -m http.server 18080 >/dev/null 2>&1 &)'
+  jar_tmp="$(mktemp -d)"
+  dc cp starrocks:/tmp/jar/u.jar "$jar_tmp/u.jar" >/dev/null
+  dc exec -T doris mkdir -p /tmp/jar
+  dc cp "$jar_tmp/u.jar" doris:/tmp/jar/u.jar >/dev/null
+  rm -rf "$jar_tmp"
 fi
 
 log "环境已就绪"
