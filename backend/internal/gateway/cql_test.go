@@ -258,3 +258,45 @@ func TestCassandra_Cancel(t *testing.T) {
 		t.Fatalf("取消之后照常: %+v %v", r, err)
 	}
 }
+
+// 发布备份点(#335):网关按条件读出源表、建备份表、逐行写入;null 照样是 null;超过行数上限时不建表。
+func TestCassandra_BackupCopy(t *testing.T) {
+	conn := cassandraConnT(t)
+	ctx := context.Background()
+	drop := func() {
+		_, _ = RealRun(context.Background(), conn, `DROP TABLE IF EXISTS aegis_orders_bak`, time.Minute)
+	}
+	drop()
+	t.Cleanup(drop)
+
+	cmd := `INSERT INTO aegis_orders_bak SELECT * FROM aegis_orders WHERE user_id = 1`
+	target, err := NonSQLBackupCheck(conn.Engine, cmd)
+	if err != nil || target != "aegis_orders_bak" {
+		t.Fatalf("白名单: %q %v", target, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
+		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
+	}
+	// 超过上限:整段失败,不建表
+	if _, err := NonSQLBackupRun(ctx, conn, cmd, 1); err == nil || !strings.Contains(err.Error(), "上限") {
+		t.Fatalf("超过上限应失败: %v", err)
+	}
+	if exists, _ := NonSQLBackupTargetExists(conn, target); exists {
+		t.Fatal("超过上限时不该建备份表")
+	}
+	n, err := NonSQLBackupRun(ctx, conn, cmd, 100)
+	if err != nil || n != 2 {
+		t.Fatalf("备份: %d %v", n, err)
+	}
+	r, err := RealRun(ctx, conn, `SELECT day, amount, name, phone, tags, addr, note FROM aegis_orders_bak WHERE user_id = 1`, time.Minute)
+	if err != nil || len(r.Data) != 2 {
+		t.Fatalf("备份表: %+v %v", r, err)
+	}
+	src, _ := RealRun(ctx, conn, `SELECT day, amount, name, phone, tags, addr, note FROM aegis_orders WHERE user_id = 1`, time.Minute)
+	if !slices.EqualFunc(r.Data, src.Data, slices.Equal) {
+		t.Fatalf("备份与源不一致:\n%q\n%q", r.Data, src.Data)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || !exists {
+		t.Fatalf("备份后目标应存在: %v %v", exists, err)
+	}
+}

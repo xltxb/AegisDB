@@ -1813,6 +1813,8 @@
     m17d97cf5: 'The Cassandra tls option must be true or false',
     // Cassandra 的一致性级别只能是 ONE、TWO、THREE、QUORUM、ALL、LOCAL_QUORUM、EACH_QUORUM、LOCAL_ONE、ANY 之一:%s
     mf579db28: 'The Cassandra consistency level must be one of ONE, TWO, THREE, QUORUM, ALL, LOCAL_QUORUM, EACH_QUORUM, LOCAL_ONE, ANY: {0}',
+    // Cassandra 的备份只收 INSERT INTO 备份表 SELECT * FROM 源表 [WHERE …](由网关读出再写入)
+    m25ec6a7f: 'A Cassandra backup must be INSERT INTO backup_table SELECT * FROM source_table [WHERE …] (the gateway reads the rows and writes them)',
     // Cassandra 的数据中心名写法不对:%s
     m0cbb7221: 'Invalid Cassandra data center name: {0}',
     // ClickHouse 一次只能执行一条语句
@@ -2321,6 +2323,8 @@
     mac43b72f: 'Built-in rules cannot be deleted; disable them instead',
     // 写入出错(已生效 %d 条):%s
     macc7a5fb: 'Write failed ({0} already applied): {1}',
+    // 写备份表失败,已删掉不完整的备份表 %s:%w
+    m15e0e55f: 'Writing the backup table failed; the incomplete backup table {0} was dropped: {1}',
     // 凭据名称不能为空
     m8cafeb08: 'The credential name cannot be empty',
     // 凭据绑定的账号 %s 已是平台管理员,不能启用:那会让一串密钥拥有管理员权限,且不经登录与 MFA。请改绑权限更小的服务账号,或先收回管理员角色
@@ -2573,6 +2577,8 @@
     mb7cc1e28: 'Backup point',
     // 备份不能写回源索引 %s
     mca614af6: 'A backup cannot write back to the source index {0}',
+    // 备份不能写回源表 %s
+    m1e28e254: 'A backup cannot write back to the source table {0}',
     // 备份不能写回源键 %s
     mf02f82b4: 'A backup cannot write back to the source key {0}',
     // 备份不能写回源集合 %s
@@ -2587,6 +2593,8 @@
     m71c7679d: 'The dest of a backup may only have index, not {0}',
     // 备份的 source 只许 index、query、_source,不许 %s
     m1c57a2f6: 'The source of a backup may only have index, query and _source, not {0}',
+    // 备份的条件只能是一条读的 WHERE
+    mb0682cec: 'The condition of a backup can only be one reading WHERE',
     // 备份的源与目标各是一个具体的索引名(不是通配、多个索引或别的集群)
     m0c684131: 'The source and the target of a backup must each be one concrete index (not a wildcard, several indices or another cluster)',
     // 备份目标 %s 写了不止一次
@@ -2597,6 +2605,8 @@
     me42a5309: 'The last step of a backup pipeline must be {\'$\'}out, got {0}',
     // 备份管道的第 %d 步写法认不出
     m09caee79: 'Step {0} of the backup pipeline cannot be read',
+    // 备份表要与源表在同一个 keyspace
+    m96e7b959: 'The backup table must be in the same keyspace as the source table',
     // 备注不超过 200 个字
     m8e93377c: 'The note cannot exceed 200 characters',
     // 复制表会在每个 DN 上各存一份:请确认该表在百万行以下,且不是事实表或维表
@@ -3471,6 +3481,8 @@
     mc39bfcd0: 'partitionKey (the partition key value) is required',
     // 要写 throughput(手动,RU/s)或 autoscaleMax(自动伸缩的上限)
     m4b54586c: 'Set throughput (manual, RU/s) or autoscaleMax (the autoscale ceiling)',
+    // 要备份的行超过上限 %d 行,未建备份表;请缩小条件,或在备份点上调高 maxRows
+    mf5ed5874: 'More rows to back up than the limit of {0}; no backup table was created. Narrow the condition, or raise maxRows on the backup point',
     // 规则不存在
     m3b1ed1cc: 'Rule not found',
     // 规则参数不是合法 JSON

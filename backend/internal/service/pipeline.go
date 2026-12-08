@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -838,6 +839,25 @@ func (s *Services) stageApprove(rel *model.Release, conn *model.Connection, st *
 // no matter who edits the template or where the release points it.
 var backupVerbs = map[string]bool{"CREATE": true, "INSERT": true, "SELECT": true}
 
+// defaultBackupMaxRows:网关读出再写入的备份(Cassandra、Cosmos DB)默认最多复制的行数;备份点配置 maxRows 可调。
+const defaultBackupMaxRows = 100000
+
+// gatewayBackupCopy 由网关执行一条备份句(读出再写入,#335),结果包成 ExecResult,日志与审计沿用下发执行的写法。
+func (s *Services) gatewayBackupCopy(ctx context.Context, conn *model.Connection, cmd string, maxRows int) gateway.ExecResult {
+	start := time.Now()
+	cctx, cancel := context.WithTimeout(ctx, s.asyncExecTimeout())
+	defer cancel()
+	n, err := gateway.NonSQLBackupRun(cctx, conn, cmd, maxRows)
+	ms := int(time.Since(start).Milliseconds())
+	if err != nil {
+		return gateway.ExecResult{Output: err.Error(), Err: err, Ms: ms}
+	}
+	return gateway.ExecResult{
+		Output: fmt.Sprintf("· 执行成功,影响 %d 行", n), Rows: int(n), Ms: ms,
+		OutputRef: model.NewRuleRef(model.OutExecAffected, "n", model.Itoa(int(n))),
+	}
+}
+
 // bkCmdRefused:非 SQL 引擎的备份命令被拒,原因的中文与它的 apiMsg 身份都带上(界面按读者语言显示)。
 func bkCmdRefused(err error) stageOutcome {
 	var l relLog
@@ -916,8 +936,14 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
 	defer done()
 	_, execs := gateway.SplitExec(conn.Engine, sql) // 下发用:保留可执行注释标记(与 stmts 一一对应)
+	byGateway := gateway.NonSQLBackupByGateway(conn.Engine)
 	for i := range stmts {
-		res := s.Executor.Run(ctx, conn, execs[i], s.asyncExecTimeout())
+		var res gateway.ExecResult
+		if byGateway {
+			res = s.gatewayBackupCopy(ctx, conn, stmts[i], cfg.int("maxRows", defaultBackupMaxRows))
+		} else {
+			res = s.Executor.Run(ctx, conn, execs[i], s.asyncExecTimeout())
+		}
 		if res.Err != nil {
 			// 失败那一行在最前:发布的 error 只截日志开头 300 字,报错原文不能被前面成功的几条挤掉
 			var f relLog
@@ -1754,6 +1780,21 @@ func parseStageConfig(s string) stageCfg {
 	}
 	_ = json.Unmarshal([]byte(s), &c)
 	return c
+}
+
+// int 取一个正整数配置(JSON 里的数字或数字字符串);没有或不合法时用 def。
+func (c stageCfg) int(key string, def int) int {
+	switch v := c[key].(type) {
+	case float64:
+		if v >= 1 {
+			return int(v)
+		}
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 1 {
+			return n
+		}
+	}
+	return def
 }
 
 func (c stageCfg) str(key, def string) string {

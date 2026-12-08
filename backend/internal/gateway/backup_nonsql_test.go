@@ -28,7 +28,7 @@ func TestNonSQLBackupCheck_Mongo(t *testing.T) {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
 	}
-	if _, err := NonSQLBackupCheck("Cassandra", `SELECT * FROM t`); err == nil {
+	if _, err := NonSQLBackupCheck("Azure Cosmos DB", `SELECT * FROM c`); err == nil {
 		t.Error("还没接的引擎应明确报暂不支持")
 	}
 }
@@ -103,5 +103,34 @@ func TestNonSQLBackupCheck_Dynamo(t *testing.T) {
 		if target, err := NonSQLBackupCheck("DynamoDB", cmd); err == nil {
 			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
 		}
+	}
+}
+
+// Cassandra 的备份句由网关执行:INSERT INTO 备份表 SELECT * FROM 源表 [WHERE …](#335)。
+func TestNonSQLBackupCheck_Cassandra(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`INSERT INTO orders_bak SELECT * FROM orders`:                                         "orders_bak",
+		`insert into ks.orders_bak select * from ks.orders where user_id = 1;`:                "ks.orders_bak",
+		`INSERT INTO Orders_Bak SELECT * FROM orders WHERE user_id IN (1, 2) ALLOW FILTERING`: "orders_bak",
+	} {
+		if got, err := NonSQLBackupCheck("Cassandra", cmd); err != nil || got != want {
+			t.Errorf("%s:目标 %q %v,应为 %q", cmd, got, err, want)
+		}
+	}
+	for _, cmd := range []string{
+		`INSERT INTO orders SELECT * FROM orders`,                                    // 写回源表
+		`INSERT INTO other.orders_bak SELECT * FROM orders`,                          // 换 keyspace
+		`INSERT INTO orders_bak SELECT id FROM orders`,                               // 只收 *
+		`INSERT INTO orders_bak SELECT * FROM orders WHERE k = 1; DROP TABLE orders`, // 条件里藏语句
+		`INSERT INTO orders_bak (k) VALUES (1)`,
+		`CREATE TABLE orders_bak (k int PRIMARY KEY)`,
+		`SELECT * FROM orders`,
+	} {
+		if target, err := NonSQLBackupCheck("Cassandra", cmd); err == nil {
+			t.Errorf("%s 应被拒,实际目标 %q", cmd, target)
+		}
+	}
+	if !NonSQLBackupByGateway("Cassandra") || NonSQLBackupByGateway("MongoDB") {
+		t.Error("只有读出再写入的引擎由网关执行")
 	}
 }
