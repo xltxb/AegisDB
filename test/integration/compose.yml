@@ -186,6 +186,10 @@ services:
     environment:
       MODE: slim
       OB_TENANT_PASSWORD: aegis
+      # slim 模式默认预分配数据盘 5G、日志盘 5G;测试用不着,调小省磁盘
+      OB_DATAFILE_SIZE: 2G
+      OB_LOG_DISK_SIZE: 4G
+      OB_TENANT_LOG_DISK_SIZE: 2G
     entrypoint:
       - bash
       - -c
