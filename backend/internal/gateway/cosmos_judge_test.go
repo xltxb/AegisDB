@@ -49,7 +49,8 @@ func TestCosmos_Judgement(t *testing.T) {
 		{`UPDATE orders SET a = 1`, "write", "deny", "allow"},
 		{`SELECT 1`, "write", "deny", "allow"},
 		{`SELECT * FROM orders o WHERE o.a = 'x`, "write", "deny", "allow"},
-		{`SELECT * FROM a; SELECT * FROM b`, "write", "deny", "allow"},
+		// 两条:按引擎拆开逐条判,都是跨分区读,严格模式下要审批(#345;整段当一条时解析失败、按写判)
+		{`SELECT * FROM a; SELECT * FROM b`, "write", "approve", "approve"},
 		{`ReadItem {"container": "a", "container": "b"}`, "write", "deny", "allow"},
 	}
 	for _, c := range cases {

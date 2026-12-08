@@ -1084,7 +1084,9 @@ func (e *RiskEngine) EvaluateFor(roleIDs []int64, engine, tier, sql string) Verd
 	// Spanner 同理:GoogleSQL 的三引号串、r / b 前缀、# 注释、语句提示(spanner_split.go)。
 	// BigQuery 同理,脚本里的控制结构剥开,EXECUTE IMMEDIATE 的字符串展开(bigquery_split.go)。
 	// Databricks 同理:Spark SQL 的词法,复合语句剥开,EXECUTE IMMEDIATE 的字符串展开(databricks_split.go)。
-	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) || isBigQuery(engine) || isDatabricks(engine) {
+	// 非 SQL 引擎同理:一段文本可能是几条命令(Redis 一行一条、ES 以方法行起头 …),整段当一条判会把后面的命令读成
+	// 前一条的参数或请求体;直接拿整段判定的入口(执行已批准工单前的复判)必须和逐条判一样严(#345)。
+	if isMSSQL(engine) || isClickHouse(engine) || isSnowflake(engine) || isTrino(engine) || isHive(engine) || isSpanner(engine) || isBigQuery(engine) || isDatabricks(engine) || nonSQL(engine) {
 		units := SplitForJudge(engine, sql)
 		if len(units) == 0 {
 			return e.evaluateStatement(roleIDs, engine, tier, sql)
