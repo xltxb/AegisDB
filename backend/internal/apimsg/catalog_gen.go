@@ -842,6 +842,7 @@ var catalog = []Entry{
 	{"窗口或目标实例不存在", false},
 	{"窗口申请已撤回", false},
 	{"端口超出范围:%d", true},
+	{"第 %d / %d 条命令失败:%w", true},
 	{"第 %d 个阶段: %w", true},
 	{"第 %d 个阶段的类型 %q 不受支持", true},
 	{"第 %d 个阶段的配置不是合法 JSON", true},

@@ -229,6 +229,10 @@ func TestES_ReadOnlyExec(t *testing.T) {
 	if n, err := RealRunAsyncGuarded(conn, `SELECT name FROM aegis_orders`, time.Minute, nil, true); err != nil || n != 3 {
 		t.Fatalf("只读的后台任务读: %d %v", n, err)
 	}
+	// 多条命令的后台任务逐条执行(#313)
+	if n, err := RealRunAsyncGuarded(conn, "SELECT name FROM aegis_orders\nSELECT name FROM aegis_orders", time.Minute, nil, true); err != nil || n != 6 {
+		t.Fatalf("两条读命令的后台任务: %d %v", n, err)
+	}
 }
 
 // 取消:断开 HTTP 连接后,还在后台跑的按查询更新按 X-Opaque-Id 找到并取消。

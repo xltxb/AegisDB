@@ -238,6 +238,10 @@ func TestCassandra_ReadOnlyExec(t *testing.T) {
 	if n, err := RealRunAsyncGuarded(conn, `SELECT * FROM aegis_orders WHERE user_id = 1`, time.Minute, nil, true); err != nil || n != 2 {
 		t.Fatalf("只读的后台任务读: %d %v", n, err)
 	}
+	// 多条命令的后台任务逐条执行(#313)
+	if n, err := RealRunAsyncGuarded(conn, "SELECT * FROM aegis_orders WHERE user_id = 1;\nSELECT * FROM aegis_orders WHERE user_id = 1", time.Minute, nil, true); err != nil || n != 4 {
+		t.Fatalf("两条读命令的后台任务: %d %v", n, err)
+	}
 }
 
 // 取消:ctx 结束时驱动放弃这次请求、很快返回;之后照常。

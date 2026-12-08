@@ -260,6 +260,10 @@ func TestMongo_ReadOnly(t *testing.T) {
 	if n, err := RealRunAsyncGuarded(conn, `db.aegis_orders.find()`, time.Minute, nil, true); err != nil || n != 3 {
 		t.Fatalf("只读的后台任务读: %d %v", n, err)
 	}
+	// 多条命令的后台任务逐条执行(#313)
+	if n, err := RealRunAsyncGuarded(conn, "db.aegis_orders.find()\ndb.aegis_orders.find()", time.Minute, nil, true); err != nil || n != 6 {
+		t.Fatalf("两条读命令的后台任务: %d %v", n, err)
+	}
 }
 
 // 取消:ctx 结束后 Runner 按 comment 找到服务器上的操作并 killOp。
