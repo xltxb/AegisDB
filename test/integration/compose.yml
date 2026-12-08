@@ -196,14 +196,21 @@ services:
         cd /root && exec /root/boot/start.sh
     ports: ["127.0.0.1:2881:2881"]
 
-  # 文件句柄上限低时 BE 起不来:把它要求的下限调低
+  # 文件句柄上限低时 BE 起不来:把它要求的下限调低。
+  # FE 默认要求 BE 留 200GB / 100GB 空闲才往上面建表,BE 自己在磁盘用到 95% 时也拒绝建表,测试机一般达不到:
+  # 去掉保留量、百分比放到 98% / 99%。
   starrocks:
     profiles: ["heavy"]
     image: starrocks/allin1-ubuntu:3.3-latest
     entrypoint:
       - bash
       - -c
-      - echo min_file_descriptor_number=10000 >> /data/deploy/starrocks/be/conf/be.conf; exec ./entrypoint.sh
+      - >-
+        printf '%s\n' min_file_descriptor_number=10000 storage_flood_stage_usage_percent=99
+        storage_flood_stage_left_capacity_bytes=0 >> /data/deploy/starrocks/be/conf/be.conf;
+        printf '%s\n' storage_usage_soft_limit_reserve_bytes=0 storage_usage_hard_limit_reserve_bytes=0
+        storage_usage_soft_limit_percent=98 storage_usage_hard_limit_percent=99 >> /data/deploy/starrocks/fe/conf/fe.conf;
+        exec ./entrypoint.sh
     ports: ["127.0.0.1:9030:9030"]
 
   doris:

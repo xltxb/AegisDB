@@ -24,6 +24,8 @@
 #     - Doris / StarRocks 的 BE 先报 Alive、过一会才上报磁盘;没上报前建表报 Failed to find enough backend:
 #       等到 BE 报出磁盘容量才算就绪。
 #     - StarRocks 的 FE 要求 meta 目录所在磁盘剩余 5GB 以上,不够时 FE 反复起不来(日志 less than 5GB)。
+#     - StarRocks 的 FE 默认要求 BE 留 200GB / 100GB 空闲、BE 磁盘用到 95% 就拒绝建表(报 backends without enough
+#       disk space / create tablet empty store limit):compose 里去掉保留量,百分比放到 98% / 99%。
 #     - 自定义函数用例要的 jar 在 StarRocks 容器里就地编(它带 JDK)、起 HTTP 服务给它自己用,再拷进 Doris。
 set -euo pipefail
 
