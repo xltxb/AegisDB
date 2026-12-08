@@ -278,3 +278,26 @@ func TestES_Mask(t *testing.T) {
 		}
 	}
 }
+
+// 安全接口只认确切的只读路由与方法(#347):同名的段出现在别的位置时是用户 / 角色名之类的路径参数,按授权判。
+func TestES_SecurityReadRoutesAreExact(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`GET /_security/_authenticate`:                                  "select",
+		`GET /_security/user/_has_privileges {"cluster": ["monitor"]}`:  "select",
+		`POST /_security/user/_has_privileges {"cluster": ["monitor"]}`: "select",
+		`POST /_security/user/app/_has_privileges {"cluster": ["all"]}`: "select",
+		`GET /_security/user/_privileges`:                               "select",
+		`POST /_security/_authenticate`:                                 "grant",
+		`POST /_security/user/_privileges {"password": "x123456"}`:      "grant",
+		`POST /_security/user/_authenticate {"password": "x123456"}`:    "grant",
+		`PUT /_security/user/_privileges {"password": "x123456"}`:       "grant",
+		`POST /_security/role/_privileges {"cluster": ["all"]}`:         "grant",
+		`POST /_security/role_mapping/_has_privileges {"roles": ["x"]}`: "grant",
+		`DELETE /_security/user/app/_has_privileges`:                    "grant",
+		`POST /_security/user/a/b/_has_privileges {}`:                   "grant",
+	} {
+		if got := StatementCapability("Elasticsearch", cmd); got != want {
+			t.Errorf("%s:能力 %s,应为 %s", cmd, got, want)
+		}
+	}
+}

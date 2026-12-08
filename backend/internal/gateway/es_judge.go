@@ -241,6 +241,21 @@ var esMaintenance = map[string]bool{
 	"_freeze": true, "_disk_usage": true, "_downsample": true,
 }
 
+// esSecurityRead:安全接口里只读的那几个确切路由(GET /_security/_authenticate、GET|POST /_security/user/_has_privileges、
+// GET|POST /_security/user/{用户}/_has_privileges、GET /_security/user/_privileges)。
+func esSecurityRead(m string, rest []string) bool {
+	switch {
+	case len(rest) == 1 && rest[0] == "_authenticate":
+		return m == "GET"
+	case len(rest) == 2 && rest[0] == "user" && rest[1] == "_has_privileges",
+		len(rest) == 3 && rest[0] == "user" && rest[2] == "_has_privileges":
+		return m == "GET" || m == "POST"
+	case len(rest) == 2 && rest[0] == "user" && rest[1] == "_privileges":
+		return m == "GET"
+	}
+	return false
+}
+
 // esClassify 给出一条命令的动词与能力。动词写成「方法 端点[/子端点]」,没有端点的写成「方法 索引」。
 func esClassify(c *esCmd) (verb, cap string) {
 	m := c.Method
@@ -263,12 +278,10 @@ func esClassify(c *esCmd) (verb, cap string) {
 		}
 		return verb, "write"
 	case c.API == "_security":
-		// 看自己是谁、有什么权限:读
-		if n := len(c.Rest); n > 0 && (m == "GET" || m == "POST") {
-			switch c.Rest[n-1] {
-			case "_authenticate", "_has_privileges", "_privileges":
-				return verb, "select"
-			}
+		// 看自己是谁、有什么权限:读。只认确切的路由与方法(#347),别的路径上同名的段不算 ——
+		// 服务器把它们当成用户 / 角色名之类的路径参数。
+		if c.Index == "" && esSecurityRead(m, c.Rest) {
+			return verb, "select"
 		}
 		return verb, "grant"
 	case esReadAPIs[c.API]:
