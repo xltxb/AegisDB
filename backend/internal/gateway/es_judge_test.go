@@ -301,3 +301,41 @@ func TestES_SecurityReadRoutesAreExact(t *testing.T) {
 		}
 	}
 }
+
+// 判定按方法与参数收紧(#351)。
+func TestES_MethodAndParamTightening(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`DELETE /_search/scroll/_all`:                        "write",
+		`DELETE /_async_search/abc`:                          "write",
+		`DELETE /_pit {"id": "x"}`:                           "write",
+		`PUT /_query/async/abc`:                              "write",
+		`GET /o/_search`:                                     "select",
+		`POST /o/_search {}`:                                 "select",
+		`POST /_ingest/pipeline/_simulate {"docs": []}`:      "select",
+		`POST /_ingest/pipeline/p/_simulate {"docs": []}`:    "select",
+		`GET /_ingest/_simulate`:                             "select",
+		`PUT /_ingest/pipeline/_simulate {"processors": []}`: "ddl",
+		`DELETE /_ingest/pipeline/_simulate`:                 "ddl",
+		`POST /_ingest/pipeline/a/b/_simulate {}`:            "ddl",
+	} {
+		if got := StatementCapability("Elasticsearch", cmd); got != want {
+			t.Errorf("%s:能力 %s,应为 %s", cmd, got, want)
+		}
+	}
+	if _, err := esParse(`POST /o/_delete_by_query?q=id:1&q=*`); err == nil {
+		t.Error("重复的参数应被拒")
+	}
+	strict := NewRiskEngine(&fakeStore{strict: true})
+	for cmd, unscoped := range map[string]bool{
+		`POST /o/_delete_by_query?q=*`:                           true,
+		`POST /o/_delete_by_query?q=*:*`:                         true,
+		`POST /o/_delete_by_query {"query": {"bool": {}}}`:       true,
+		`POST /o/_delete_by_query?q=status:old`:                  false,
+		`POST /o/_delete_by_query {"query": {"term": {"a": 1}}}`: false,
+	} {
+		v := strict.EvaluateFor([]int64{1}, "Elasticsearch", "DEV", cmd)
+		if got := v.Action == ActionApprove; got != unscoped {
+			t.Errorf("%s:严格模式 %s(%s),不带条件应为 %v", cmd, v.Action, v.Rule, unscoped)
+		}
+	}
+}
