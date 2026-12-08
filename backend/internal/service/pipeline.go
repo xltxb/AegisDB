@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -868,6 +869,11 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 			target, err := gateway.NonSQLBackupCheck(conn.Engine, one)
 			if err != nil {
 				return bkCmdRefused(err)
+			}
+			// 同一段备份里目标重复:Redis 的 COPY 遇到已存在的目标不报错、只是不复制,Mongo 的 $out 会把前一份
+			// 整个替换掉 —— 阶段照样"成功",备份却不是写的那样
+			if slices.Contains(targets, target) {
+				return bkCmdRefused(apimsg.Errorf("备份目标 %s 写了不止一次", target))
 			}
 			targets = append(targets, target)
 		}
