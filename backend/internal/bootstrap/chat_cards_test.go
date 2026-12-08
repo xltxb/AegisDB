@@ -795,12 +795,18 @@ func TestChatCards_SlowChannelDoesNotStarveTheOther(t *testing.T) {
 		t.Fatal("扫描没有往 Telegram 发")
 	}
 	_, no := app.submitCommand()
-	second := make(chan struct{})
-	go func() { app.sweepCards(); close(second) }()
-	select {
-	case <-second:
-	case <-time.After(5 * time.Second):
-		t.Fatal("重叠的扫描应跳过卡住的渠道,立刻返回")
+	// 第一轮的 Lark 可能还没收尾(负载高时),这时重叠的一轮会按"同一渠道同时只有一轮"跳过 Lark ——
+	// 那是对的。所以重叠的扫描多来几轮:每一轮都要立刻返回(卡住的 Telegram 被跳过),Lark 迟早发出。
+	deadline := time.Now().Add(5 * time.Second)
+	for len(sentTo(lark, no)) != 2 && time.Now().Before(deadline) {
+		second := make(chan struct{})
+		go func() { app.sweepCards(); close(second) }()
+		select {
+		case <-second:
+		case <-time.After(5 * time.Second):
+			t.Fatal("重叠的扫描应跳过卡住的渠道,立刻返回")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if len(sentTo(lark, no)) != 2 {
 		t.Errorf("另一个渠道没发出去: %v", sentTo(lark, no))
