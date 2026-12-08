@@ -242,6 +242,10 @@ func TestCosmos_ReadOnlyExec(t *testing.T) {
 	if n, err := RealRunAsyncGuarded(conn, `SELECT * FROM aegis_orders o WHERE o.userId = 'u1'`, time.Minute, nil, true); err != nil || n != 2 {
 		t.Fatalf("只读的后台任务读: %d %v", n, err)
 	}
+	// 多条命令的后台任务逐条执行(#313)
+	if n, err := RealRunAsyncGuarded(conn, "SELECT * FROM aegis_orders o WHERE o.userId = 'u1'\nSELECT * FROM aegis_orders o WHERE o.userId = 'u1'", time.Minute, nil, true); err != nil || n != 4 {
+		t.Fatalf("两条读命令的后台任务: %d %v", n, err)
+	}
 }
 
 // 取消:ctx 结束时请求断开、翻页停下,很快返回;之后照常。

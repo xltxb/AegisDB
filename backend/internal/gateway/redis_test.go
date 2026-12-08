@@ -201,6 +201,16 @@ func TestRedis_ReadOnly(t *testing.T) {
 	if n, err := RealRunAsyncGuarded(conn, `LRANGE queue 0 -1`, time.Minute, nil, true); err != nil || n != 3 {
 		t.Fatalf("只读的后台任务读: %d %v", n, err)
 	}
+	// 多条命令的后台任务逐条执行(#313)
+	if n, err := RealRunAsyncGuarded(conn, "LRANGE queue 0 -1\nLRANGE queue 0 -1", time.Minute, nil, true); err != nil || n != 6 {
+		t.Fatalf("两条读命令的后台任务: %d %v", n, err)
+	}
+	if _, err := RealRunAsyncGuarded(conn, "SET it:async:a 1\nSET it:async:b 2", time.Minute, nil, false); err != nil {
+		t.Fatalf("两行写命令的后台任务: %v", err)
+	}
+	if r, err := RealRun(context.Background(), conn, `MGET it:async:a it:async:b`, time.Minute); err != nil || r.Data[0][0] != "1" || r.Data[1][0] != "2" {
+		t.Fatalf("两行应各自执行: %+v %v", r, err)
+	}
 }
 
 // 取消:ctx 结束后 Runner 断开执行中的那条连接(CLIENT KILL),阻塞的命令随之结束。

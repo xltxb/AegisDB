@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -278,5 +279,41 @@ func TestDocumentsResult_FlattensTopLevelFields(t *testing.T) {
 	r = DocumentsResult([]map[string]any{{"id_card": "1", "name": "a", "z": 1}}, "name", "id_card")
 	if got := strings.Join(r.Columns, ","); got != "name,id_card,z" {
 		t.Fatalf("ordered columns: %s", got)
+	}
+}
+
+// 非 SQL 引擎的后台任务按判定用的拆分逐条执行,遇错即停并说明是第几条;经 Runner 接入的 SQL 引擎仍整段发出(#313)。
+func TestRunner_AsyncSplitsNonSQLCommands(t *testing.T) {
+	f := &fakeRunner{}
+	engines.MarkDrivableForTest(t, engines.Redis)
+	RegisterRunnerForTest(t, engines.Redis, func(*model.Connection) (Runner, error) { return f, nil })
+	pw, _ := crypto.EncryptSecret("pw")
+	conn := &model.Connection{ID: 2, Name: "r", Engine: "Redis", Host: "127.0.0.1", Port: 6379, Password: pw}
+
+	n, err := RealRunAsyncGuarded(conn, "rows 2\naffect 3\nrows 4", time.Second, nil, false)
+	if err != nil || n != 9 {
+		t.Fatalf("三条命令合计: %d %v", n, err)
+	}
+	if want := []string{"rows 2", "affect 3", "rows 4"}; !slices.Equal(f.ran, want) {
+		t.Fatalf("逐条发出: %q,应为 %q", f.ran, want)
+	}
+
+	f.ran = nil
+	_, err = RealRunAsyncGuarded(conn, "affect 1\nfail\naffect 2", time.Second, nil, false)
+	if err == nil || !strings.Contains(err.Error(), "第 2 / 3 条命令失败") || !strings.Contains(err.Error(), "syntax error near fail") {
+		t.Fatalf("出错的那条: %v", err)
+	}
+	if want := []string{"affect 1", "fail"}; !slices.Equal(f.ran, want) {
+		t.Fatalf("遇错即停: %q", f.ran)
+	}
+
+	// 经 Runner 接入的 SQL 引擎:整段一次
+	g := &fakeRunner{}
+	sf, _ := withFakeRunner(t, g)
+	if _, err := RealRunAsyncGuarded(sf, "rows 1;\nrows 2", time.Second, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.ran) != 1 {
+		t.Fatalf("SQL 引擎的后台任务应整段发出: %q", g.ran)
 	}
 }

@@ -3226,6 +3226,8 @@
     m5b07e7cf: 'Window request withdrawn',
     // 端口超出范围:%d
     m6c492c58: 'Port out of range: {0}',
+    // 第 %d / %d 条命令失败:%w
+    m4dd637bf: 'Command {0} of {1} failed: {2}',
     // 第 %d 个阶段: %w
     m9ba70ba3: 'Stage {0}: {1}',
     // 第 %d 个阶段的类型 %q 不受支持

@@ -353,6 +353,31 @@ func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Durati
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	// 非 SQL 引擎一次只收一条命令:按判定用的同一个拆分拆开,在同一个 Runner 上逐条执行,遇错即停(#313)。
+	// 判定是逐条判的,整段一次发出就不是判过的那几条了(Redis 的分词把换行当空白,几行会并成一条)。
+	// 经 Runner 接入的 SQL 引擎(BigQuery 的脚本等)仍整段发出:脚本里的变量要在同一次执行里。
+	units := []string{query}
+	if nonSQL(conn.Engine) {
+		if _, execs := SplitExec(conn.Engine, query); len(execs) > 0 {
+			units = execs
+		}
+	}
+	var total int64
+	for i, u := range units {
+		n, err := runAsyncUnit(ctx, r, u, readOnly)
+		if err != nil {
+			if len(units) > 1 {
+				err = apimsg.Errorf("第 %d / %d 条命令失败:%w", i+1, len(units), err)
+			}
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+// runAsyncUnit 执行后台任务里的一条命令:有结果集时读完它、返回读到的行数,否则返回影响的行数。
+func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (int64, error) {
 	rr, err := r.Run(ctx, query, RunOptions{ReadOnly: readOnly})
 	if err == nil && len(rr.Columns) > 0 && rr.Rows != nil {
 		var n int64
