@@ -90,6 +90,11 @@ func esParse(text string) (*esCmd, error) {
 	if err != nil {
 		return nil, apimsg.Errorf("路径上的参数写法不对:%s", q)
 	}
+	for k, v := range vals { // 重复的参数:判定取一个,服务器可能取另一个(#351)
+		if len(v) > 1 {
+			return nil, apimsg.Errorf("路径上的参数 %s 写了不止一次", k)
+		}
+	}
 	c.Path, c.Query = p, vals
 	segs := []string{}
 	for _, s := range strings.Split(strings.Trim(p, "/"), "/") {
@@ -245,6 +250,19 @@ var esMaintenance = map[string]bool{
 	"_freeze": true, "_disk_usage": true, "_downsample": true,
 }
 
+// esIngestSimulate:_ingest/_simulate、_ingest/pipeline/_simulate、_ingest/pipeline/{id}/_simulate。
+func esIngestSimulate(rest []string) bool {
+	switch {
+	case len(rest) == 1:
+		return rest[0] == "_simulate"
+	case len(rest) == 2:
+		return rest[0] == "pipeline" && rest[1] == "_simulate"
+	case len(rest) == 3:
+		return rest[0] == "pipeline" && rest[2] == "_simulate"
+	}
+	return false
+}
+
 // esSecurityRead:安全接口里只读的那几个确切路由(GET /_security/_authenticate、GET|POST /_security/user/_has_privileges、
 // GET|POST /_security/user/{用户}/_has_privileges、GET /_security/user/_privileges)。
 func esSecurityRead(m string, rest []string) bool {
@@ -289,7 +307,8 @@ func esClassify(c *esCmd) (verb, cap string) {
 		}
 		return verb, "grant"
 	case esReadAPIs[c.API]:
-		if c.API == "_sql" && len(c.Rest) == 0 && m != "POST" && m != "GET" {
+		// 只有 GET / POST / HEAD 是读;DELETE 之类是删搜索上下文、异步结果、游标(#351)
+		if m != "GET" && m != "POST" && m != "HEAD" {
 			return verb, "write"
 		}
 		return verb, "select"
@@ -301,7 +320,7 @@ func esClassify(c *esCmd) (verb, cap string) {
 	case c.API == "_create" || c.API == "_update" || c.API == "_bulk" || c.API == "_update_by_query" ||
 		c.API == "_delete_by_query" || c.API == "_reindex":
 		return verb, "write"
-	case c.API == "_ingest" && len(c.Rest) > 0 && c.Rest[len(c.Rest)-1] == "_simulate":
+	case c.API == "_ingest" && (m == "GET" || m == "POST") && esIngestSimulate(c.Rest): // 只认确切的形状(#351)
 		return verb, "select"
 	case esMaintenance[c.API]:
 		return verb, "ddl"
@@ -384,8 +403,8 @@ func esUnscoped(c *esCmd) bool {
 	if c.API != "_delete_by_query" && c.API != "_update_by_query" {
 		return false
 	}
-	if c.Query.Get("q") != "" {
-		return false
+	if q := strings.TrimSpace(c.Query.Get("q")); q != "" {
+		return q == "*" || q == "*:*" // 匹配所有文档的 q 也是不带条件(#351)
 	}
 	if len(c.Docs) == 0 {
 		return true
@@ -399,6 +418,9 @@ func esUnscoped(c *esCmd) bool {
 		return true
 	}
 	if _, all := q["match_all"]; all && len(q) == 1 {
+		return true
+	}
+	if b, ok := q["bool"].(map[string]any); ok && len(q) == 1 && len(b) == 0 { // 空的 bool 匹配所有文档
 		return true
 	}
 	return false
