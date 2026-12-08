@@ -29,20 +29,20 @@ type OSCJob struct {
 	Status string `gorm:"size:16;not null;index:idx_osc_job_status" json:"status"` // OSC* 常量
 	Phase  string `gorm:"size:16" json:"phase"`
 	// 进度快照(osc.Status)
-	RowsEstimated   int64  `gorm:"not null;default:0" json:"rowsEstimated"`
-	RowsCopied      int64  `gorm:"not null;default:0" json:"rowsCopied"`
-	Chunks          int    `gorm:"not null;default:0" json:"chunks"`
-	RowsReplayed    int64  `gorm:"not null;default:0" json:"rowsReplayed"`
-	CutOverAttempts int    `gorm:"not null;default:0" json:"cutOverAttempts"`
-	Throttled       bool   `gorm:"not null;default:false" json:"throttled"`
+	RowsEstimated   int64 `gorm:"not null;default:0" json:"rowsEstimated"`
+	RowsCopied      int64 `gorm:"not null;default:0" json:"rowsCopied"`
+	Chunks          int   `gorm:"not null;default:0" json:"chunks"`
+	RowsReplayed    int64 `gorm:"not null;default:0" json:"rowsReplayed"`
+	CutOverAttempts int   `gorm:"not null;default:0" json:"cutOverAttempts"`
+	Throttled       bool  `gorm:"not null;default:false" json:"throttled"`
 	// ThrottleReason:为什么在限流(主库负载 / 从库延迟 / 从库延迟未知),迁移 0050
 	ThrottleReason string `gorm:"size:255;not null;default:''" json:"throttleReason,omitempty"`
 	// ThrottleReasonRef:ThrottleReason 的机器可读身份(JSON 的 RuleRef,apiMsg;迁移 0061)
 	ThrottleReasonRef string `gorm:"type:text" json:"throttleReasonRef,omitempty"`
 	// Checkpoint:引擎的检查点(osc.Checkpoint 的 JSON),续跑用;界面不需要,迁移 0051
 	Checkpoint string `gorm:"type:text" json:"-"`
-	Paused          bool   `gorm:"not null;default:false" json:"paused"`
-	Error           string `gorm:"type:text" json:"error,omitempty"`
+	Paused     bool   `gorm:"not null;default:false" json:"paused"`
+	Error      string `gorm:"type:text" json:"error,omitempty"`
 	// ErrorRef 是 Error 那句话的机器可读身份(JSON 的 RuleRef,apiMsg / outText,迁移 0060),界面按读者语言显示;
 	// 空 = 固定句(读出时按原句补)或 0060 之前的老行(界面回落到原串)。
 	ErrorRef string `gorm:"type:text" json:"errorRef,omitempty"`

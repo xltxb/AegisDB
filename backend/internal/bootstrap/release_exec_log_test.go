@@ -30,10 +30,10 @@ func TestExecuteStageLogNamesStatementRowsAndTiming(t *testing.T) {
 	}
 	for _, want := range []string{
 		"update t_bond set bond_type=1 where bondseq_id=855048", // 语句本身
-		"1 行受影响",  // 影响行数
-		"影响 1 行",   // 汇总
-		"ms)",      // 耗时
-		"[1/1]",    // 第几条
+		"1 行受影响", // 影响行数
+		"影响 1 行", // 汇总
+		"ms)",    // 耗时
+		"[1/1]",  // 第几条
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("execute log missing %q, got:\n%s", want, log)
@@ -61,10 +61,10 @@ func TestExecuteStageLogCarriesFailureText(t *testing.T) {
 
 	log := stageByType(done, "execute").Log
 	for _, want := range []string{
-		"insert into t_ok values (1)",          // 成功的那条也在
+		"insert into t_ok values (1)",        // 成功的那条也在
 		"第 2/2 条失败",                          // 停在哪
-		"update t_missing set n=2 where n=1",   // 出错的语句
-		"t_missing",                            // 驱动报错原文(relation "t_missing" does not exist)
+		"update t_missing set n=2 where n=1", // 出错的语句
+		"t_missing",                          // 驱动报错原文(relation "t_missing" does not exist)
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("failed execute log missing %q, got:\n%s", want, log)

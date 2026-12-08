@@ -98,7 +98,7 @@ var SSOForcedOff bool
 // SSOConfig 读当前生效的 SSO 设置,并补默认值。
 func (s *Services) SSOConfig() SSOSettings {
 	c := SSOSettings{
-		Enabled:     s.settingBool(SettingSSOEnabled, false),
+		Enabled: s.settingBool(SettingSSOEnabled, false),
 		// 不去掉结尾的 /:有的身份服务(如 Auth0)的 issuer 就带着它,而发现文档里的 issuer 必须与
 		// 这里逐字相同,ID Token 的 iss 也是。
 		Issuer:      strings.TrimSpace(s.settingString(SettingSSOIssuer, "")),
@@ -338,4 +338,6 @@ func fitCol(s string, n int) string {
 }
 
 // AuditAdminAction 供 handler 记一条管理动作审计(例如改 SSO 设置)。
-func (s *Services) AuditAdminAction(actor *model.User, detail string) { s.auditAdminAction(actor, detail) }
+func (s *Services) AuditAdminAction(actor *model.User, detail string) {
+	s.auditAdminAction(actor, detail)
+}

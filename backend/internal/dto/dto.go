@@ -130,11 +130,11 @@ type ExecResp struct {
 	// Columns/Data carry the real result set for a read (Data capped for the
 	// terminal); empty for a simulated connection, where the client synthesises a
 	// preview from Rows. Truncated marks a result set larger than the display cap.
-	Columns   []string   `json:"columns,omitempty"`
-	Data      [][]string `json:"data,omitempty"`
+	Columns []string   `json:"columns,omitempty"`
+	Data    [][]string `json:"data,omitempty"`
 	// Binds:执行后绑定变量的新值(PL/SQL 改了它们);没有绑定时为空。
-	Binds []model.BindVar `json:"binds,omitempty"`
-	Truncated bool       `json:"truncated,omitempty"`
+	Binds     []model.BindVar `json:"binds,omitempty"`
+	Truncated bool            `json:"truncated,omitempty"`
 	// 分批显示:还有后续行时给结果编号,取下一批走 GET /terminal/results/:id;TotalRows 读到的总行数;
 	// BeyondCap 超过了网关一次读取的上限(真实总数更多,要全部请用数据导出)。
 	ResultID  string `json:"resultId,omitempty"`
@@ -265,11 +265,11 @@ type ScriptScanResp struct {
 // ---- Connections ----
 
 type ConnectionCreateReq struct {
-	Name     string `json:"name" binding:"required"`
-	Engine   string `json:"engine" binding:"required"`
+	Name   string `json:"name" binding:"required"`
+	Engine string `json:"engine" binding:"required"`
 	// Host 是 host 或 host:port。是否必填由引擎定(engines.Engine.Fields):BigQuery、DynamoDB 没有地址。
-	Host     string `json:"host"`
-	Env      string `json:"env" binding:"required"` // prod|staging|dev
+	Host string `json:"host"`
+	Env  string `json:"env" binding:"required"` // prod|staging|dev
 	// Policy 不参与判定,界面上已拿掉;可以不传(新建落 strict)。传了仍校验。
 	Policy   string `json:"policy"`
 	Username string `json:"username"` // real-execution credentials (optional)
@@ -288,10 +288,10 @@ type ConnectionCreateReq struct {
 // ConnectionUpdateReq edits an existing instance. Name/Engine/Host/Env are required
 // (the edit form pre-fills them); Password empty means "keep the stored password".
 type ConnectionUpdateReq struct {
-	Name     string `json:"name" binding:"required"`
-	Engine   string `json:"engine" binding:"required"`
-	Host     string `json:"host"` // 是否必填由引擎定,同 ConnectionCreateReq
-	Env      string `json:"env" binding:"required"`
+	Name   string `json:"name" binding:"required"`
+	Engine string `json:"engine" binding:"required"`
+	Host   string `json:"host"` // 是否必填由引擎定,同 ConnectionCreateReq
+	Env    string `json:"env" binding:"required"`
 	// Policy 不参与判定;不传 = 保持原值。
 	Policy   string `json:"policy"`
 	Username string `json:"username"`
@@ -336,12 +336,12 @@ type EnvTierCreateReq struct {
 	ScanBaseline    bool   `json:"scanBaseline"`
 	StrictNoWhere   bool   `json:"strictNoWhere"`
 	// 不带 = 沿用模板分层的值(老客户端、表单没这两项时不会悄悄建出一个不脱敏的分层)
-	MaskSensitive     *bool  `json:"maskSensitive"`
-	BizExportRestrict *bool  `json:"bizExportRestrict"`
+	MaskSensitive     *bool `json:"maskSensitive"`
+	BizExportRestrict *bool `json:"bizExportRestrict"`
 	// 同上:不带 = 沿用模板分层(从 dev 复制出来的分层默认也允许自动执行,从 prod 复制的不允许)
-	AutoExecute *bool `json:"autoExecute"`
-	ConnLayer       string `json:"connLayer"`
-	DefaultRole     string `json:"defaultRole"`
+	AutoExecute *bool  `json:"autoExecute"`
+	ConnLayer   string `json:"connLayer"`
+	DefaultRole string `json:"defaultRole"`
 }
 
 // EnvTierUpdateReq edits a tier. The code is immutable — it is the key the rule
@@ -350,25 +350,27 @@ type EnvTierCreateReq struct {
 // 局部更新:每个字段都是指针,缺席 = 保持原值(工单 02 第 9 条)。从前只传名称会把所有开关
 // 清成 false —— 一次改名顺手关掉了生产的 MFA 与横幅,而且没人会发现。
 type EnvTierUpdateReq struct {
-	DisplayName     *string `json:"displayName"`
-	SortOrder       *int    `json:"sortOrder"`
-	RequireMFA      *bool   `json:"requireMfa"`
-	DangerBanner    *bool   `json:"dangerBanner"`
-	CountsInPending *bool   `json:"countsInPending"`
-	ScanBaseline    *bool   `json:"scanBaseline"`
-	StrictNoWhere   *bool   `json:"strictNoWhere"`
+	DisplayName       *string `json:"displayName"`
+	SortOrder         *int    `json:"sortOrder"`
+	RequireMFA        *bool   `json:"requireMfa"`
+	DangerBanner      *bool   `json:"dangerBanner"`
+	CountsInPending   *bool   `json:"countsInPending"`
+	ScanBaseline      *bool   `json:"scanBaseline"`
+	StrictNoWhere     *bool   `json:"strictNoWhere"`
 	MaskSensitive     *bool   `json:"maskSensitive"`
 	BizExportRestrict *bool   `json:"bizExportRestrict"`
 	AutoExecute       *bool   `json:"autoExecute"`
-	ConnLayer       *string `json:"connLayer"`
-	DefaultRole     *string `json:"defaultRole"`
+	ConnLayer         *string `json:"connLayer"`
+	DefaultRole       *string `json:"defaultRole"`
 }
 
 // ExecWindowReq 建/改一个执行窗口(「班车」)。
 //
 // Kind 决定哪几个字段有意义:
-//   once      —— StartsAt / EndsAt(绝对时刻,不看时区)
-//   recurring —— Timezone + Weekdays + StartMin/EndMin,NotAfter 可选
+//
+//	once      —— StartsAt / EndsAt(绝对时刻,不看时区)
+//	recurring —— Timezone + Weekdays + StartMin/EndMin,NotAfter 可选
+//
 // 校验在 service.fillExecWindow,从严:写坏的窗口要么白配,要么开在没预料的时间,
 // 而后者是安全问题,所以说不清的定义一律拒绝。
 type ExecWindowReq struct {
@@ -376,10 +378,10 @@ type ExecWindowReq struct {
 	Enabled      bool   `json:"enabled"`
 	ConnectionID int64  `json:"connectionId"`
 	// Databases:同一台实例上要放行的库(可多选);老客户端只传 Database(单个库)也认。
-	Database     string   `json:"database"`
-	Databases    []string `json:"databases"`
-	Kind         string `json:"kind"`
-	Timezone     string `json:"timezone"`
+	Database  string   `json:"database"`
+	Databases []string `json:"databases"`
+	Kind      string   `json:"kind"`
+	Timezone  string   `json:"timezone"`
 
 	StartsAt *time.Time `json:"startsAt,omitempty"`
 	EndsAt   *time.Time `json:"endsAt,omitempty"`
@@ -498,17 +500,17 @@ type ObjectSourceResp struct {
 // ---- Roles ----
 
 type RoleDetailResp struct {
-	ID        int64                        `json:"id"`
-	Code      string                       `json:"code"`
-	Name      string                       `json:"name"`
-	Layer     string                       `json:"layer"`
-	Icon      string                       `json:"icon"`
+	ID    int64  `json:"id"`
+	Code  string `json:"code"`
+	Name  string `json:"name"`
+	Layer string `json:"layer"`
+	Icon  string `json:"icon"`
 	// 编辑表单要回显的三项:从前不回传,前端只能按 code 猜「可审批」,保存时会把自定义角色悄悄改掉
 	Description     string `json:"description"`
 	DefaultConnRole string `json:"defaultConnRole"`
 	CanApprove      bool   `json:"canApprove"`
 	// Deletable:自定义角色(经「新建角色」建的)才能删,界面据此决定出不出删除按钮
-	Deletable bool `json:"deletable"`
+	Deletable bool                         `json:"deletable"`
 	Menus     map[string]bool              `json:"menus"`
 	Matrix    map[string]map[string]string `json:"matrix"` // cap -> env -> level
 	Members   []MemberDTO                  `json:"members"`

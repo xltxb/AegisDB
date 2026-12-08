@@ -109,14 +109,14 @@ func TestObjectRefs_JoinCollectsEveryTableOnce(t *testing.T) {
 // 拿不准的形状一律不认。每一条都是"猜一下就会报出一个不存在的名字"的地方。
 func TestObjectRefs_UnsureShapesAreNotGuessed(t *testing.T) {
 	cases := []string{
-		`SELECT * FROM (SELECT 1) x`,                          // 子查询:x 是别名不是表
-		`WITH c AS (SELECT 1) SELECT * FROM c`,                // CTE:c 不是表
-		`SELECT * FROM generate_series(1, 10) g`,              // 表值函数
-		`SELECT * FROM unnest(ARRAY[1,2]) u`,                  // 同上
-		`ALTER SESSION SET current_schema = app`,              // 不是表操作
-		`DROP INDEX idx_n`,                                    // 索引名不在这里查
-		`BEGIN`,                                               // 块
-		`GRANT SELECT ON t_order TO alice`,                    // 权限语句,没在支持之列
+		`SELECT * FROM (SELECT 1) x`,             // 子查询:x 是别名不是表
+		`WITH c AS (SELECT 1) SELECT * FROM c`,   // CTE:c 不是表
+		`SELECT * FROM generate_series(1, 10) g`, // 表值函数
+		`SELECT * FROM unnest(ARRAY[1,2]) u`,     // 同上
+		`ALTER SESSION SET current_schema = app`, // 不是表操作
+		`DROP INDEX idx_n`,                       // 索引名不在这里查
+		`BEGIN`,                                  // 块
+		`GRANT SELECT ON t_order TO alice`,       // 权限语句,没在支持之列
 	}
 	for _, sql := range cases {
 		if got := ObjectRefs(sql); got.Recognised {

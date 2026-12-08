@@ -11,13 +11,13 @@ import (
 // 自助修改密码(黑盒 2026-10 工单 05 第 1 条)的拒绝理由。都包着 ErrBadRequest:
 // 它们是"请求本身不成立",不是服务端故障。
 var (
-	ErrNoLocalPassword   = apimsg.Errorf("%w: 该账号没有本地口令", ErrBadRequest)
-	ErrOldPasswordWrong  = apimsg.Errorf("%w: 原密码错误", ErrBadRequest)
+	ErrNoLocalPassword  = apimsg.Errorf("%w: 该账号没有本地口令", ErrBadRequest)
+	ErrOldPasswordWrong = apimsg.Errorf("%w: 原密码错误", ErrBadRequest)
 	// 绑定 MFA 等敏感操作要求重新出示当前登录密码(L-AUTH4)
 	ErrCurrentPasswordRequired = apimsg.Errorf("%w: 请输入当前登录密码", ErrBadRequest)
 	ErrCurrentPasswordWrong    = apimsg.Errorf("%w: 当前登录密码错误", ErrBadRequest)
-	ErrPasswordTooShort  = apimsg.Errorf("%w: 新密码至少 8 位", ErrBadRequest)
-	ErrPasswordUnchanged = apimsg.Errorf("%w: 新密码不能与原密码相同", ErrBadRequest)
+	ErrPasswordTooShort        = apimsg.Errorf("%w: 新密码至少 8 位", ErrBadRequest)
+	ErrPasswordUnchanged       = apimsg.Errorf("%w: 新密码不能与原密码相同", ErrBadRequest)
 )
 
 // minPasswordLen 与 CreateUser / AdminSetPassword / 前端校验同一条规则。

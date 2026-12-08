@@ -62,7 +62,7 @@ type ReviewCatalogResp struct {
 	Levels     []string `json:"levels"`
 	// Specs:规范分级的展示顺序。空字符串(平台内置)不在其中 —— 它是"没有分级",
 	// 不是第四级。
-	Specs      []string `json:"specs"`
+	Specs []string `json:"specs"`
 	// Params:每条有可调参数的规则的参数说明(键、类型、默认值、按方言的默认值)。
 	// 不在其中的规则没有参数;自定义正则规则的参数在 "_regex" 下。
 	Params map[string][]review.ParamSpec `json:"params"`

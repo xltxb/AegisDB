@@ -16,11 +16,11 @@ func TestSplit_SQLPlusSetLinesEndAtNewline(t *testing.T) {
 // MySQL / PostgreSQL 的 SET 不受影响:多行书写照旧按分号切。
 func TestSplit_OtherEnginesSetUnchanged(t *testing.T) {
 	cases := map[string][]string{
-		"SET @sql = CONCAT('a',\n  'b');\nSELECT @sql;":       {"SET @sql = CONCAT('a',\n  'b')", "SELECT @sql"},
+		"SET @sql = CONCAT('a',\n  'b');\nSELECT @sql;":          {"SET @sql = CONCAT('a',\n  'b')", "SELECT @sql"},
 		"SET NAMES utf8mb4;\nSET search_path TO app;\nSELECT 1;": {"SET NAMES utf8mb4", "SET search_path TO app", "SELECT 1"},
-		"SET autocommit =\n 0;\nSELECT 1;":                     {"SET autocommit =\n 0", "SELECT 1"},
-		"SET TIME ZONE\n 'UTC';":                               {"SET TIME ZONE\n 'UTC'"},
-		"SET SERVEROUTPUT ON;\nSELECT 1;":                      {"SET SERVEROUTPUT ON", "SELECT 1"},
+		"SET autocommit =\n 0;\nSELECT 1;":                       {"SET autocommit =\n 0", "SELECT 1"},
+		"SET TIME ZONE\n 'UTC';":                                 {"SET TIME ZONE\n 'UTC'"},
+		"SET SERVEROUTPUT ON;\nSELECT 1;":                        {"SET SERVEROUTPUT ON", "SELECT 1"},
 	}
 	for in, want := range cases {
 		if got := SplitStatements(in); strings.Join(got, " | ") != strings.Join(want, " | ") {
@@ -72,8 +72,8 @@ func TestSplit_SQLPlusLineCommandsOnlyAtBoundary(t *testing.T) {
 		// MySQL 的 SHOW ERRORS 写了分号:照常按分号切
 		"SHOW ERRORS;\nSELECT 1;": {"SHOW ERRORS", "SELECT 1"},
 		// 不是这些词(CLOSE / COMMIT / PREPARE / COPY)不受影响
-		"COMMIT;\nSELECT 1;":                  {"COMMIT", "SELECT 1"},
-		"COPY t FROM STDIN\n WITH CSV;":        {"COPY t FROM STDIN\n WITH CSV"},
+		"COMMIT;\nSELECT 1;":                       {"COMMIT", "SELECT 1"},
+		"COPY t FROM STDIN\n WITH CSV;":            {"COPY t FROM STDIN\n WITH CSV"},
 		"PREPARE s FROM\n 'SELECT 1';\nEXECUTE s;": {"PREPARE s FROM\n 'SELECT 1'", "EXECUTE s"},
 	}
 	for in, want := range cases {

@@ -13,9 +13,9 @@ import (
 )
 
 type reviewSummary struct {
-	Statements int `json:"statements"`
-	Errors     int `json:"errors"`
-	Total      int `json:"total"`
+	Statements int  `json:"statements"`
+	Errors     int  `json:"errors"`
+	Total      int  `json:"total"`
 	Passed     bool `json:"passed"`
 	Rules      []struct {
 		Code  string `json:"code"`

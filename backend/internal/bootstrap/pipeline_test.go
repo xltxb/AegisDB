@@ -32,16 +32,16 @@ type stageView struct {
 }
 
 type releaseView struct {
-	ID     int64       `json:"id"`
-	RelNo  string      `json:"relNo"`
-	Title  string      `json:"title"`
-	Status string      `json:"status"`
-	Risk   string      `json:"risk"`
-	ProjectID   int64  `json:"projectId"`
-	ProjectName string `json:"projectName"`
-	Error  string      `json:"error"`
-	ErrorRef string    `json:"errorRef"`
-	Stages []stageView `json:"stages"`
+	ID          int64       `json:"id"`
+	RelNo       string      `json:"relNo"`
+	Title       string      `json:"title"`
+	Status      string      `json:"status"`
+	Risk        string      `json:"risk"`
+	ProjectID   int64       `json:"projectId"`
+	ProjectName string      `json:"projectName"`
+	Error       string      `json:"error"`
+	ErrorRef    string      `json:"errorRef"`
+	Stages      []stageView `json:"stages"`
 }
 
 // createPipeline saves a flow template and returns its id.

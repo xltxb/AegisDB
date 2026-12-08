@@ -326,7 +326,9 @@ func TestRealInspect_MongoDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = r.client.Database("insp").RunCommand(context.Background(), bson.D{{Key: "profile", Value: 2}}).Err()
-	t.Cleanup(func() { _ = r.client.Database("insp").RunCommand(context.Background(), bson.D{{Key: "profile", Value: 0}}).Err() })
+	t.Cleanup(func() {
+		_ = r.client.Database("insp").RunCommand(context.Background(), bson.D{{Key: "profile", Value: 0}}).Err()
+	})
 	coll := r.client.Database("insp").Collection("c")
 	_, _ = coll.InsertOne(context.Background(), bson.M{"phone": "13800138000"})
 	_ = coll.FindOne(context.Background(), bson.M{"phone": "13800138000"}).Err()

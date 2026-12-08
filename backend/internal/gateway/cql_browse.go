@@ -244,7 +244,7 @@ func cassandraObjectSource(conn *model.Connection, scope, typ, name string) (str
 	if typ == "view" {
 		what = "MATERIALIZED VIEW"
 	}
-	iter := s.Query(`DESCRIBE `+what+` "`+ks+`"."`+t+`"`).WithContext(ctx).Iter()
+	iter := s.Query(`DESCRIBE ` + what + ` "` + ks + `"."` + t + `"`).WithContext(ctx).Iter()
 	m := map[string]any{}
 	var stmts []string
 	for iter.MapScan(m) {

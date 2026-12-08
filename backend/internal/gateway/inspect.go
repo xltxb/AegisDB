@@ -57,7 +57,7 @@ type InspectSnapshot struct {
 	LockNodes []InspectLockNode `json:"lockNodes"`
 	// Health:引擎特有的健康结论(见 InspectHealth),规则层原样列进问题清单
 	// KillScope:止血对象怎么定(见 KillScopeRunaway):没有锁图的引擎按"失控操作"
-	KillScope string `json:"killScope,omitempty"`
+	KillScope   string          `json:"killScope,omitempty"`
 	Health      []InspectHealth `json:"health,omitempty"`
 	CollectedAt time.Time       `json:"collectedAt"` //
 	TookMs      int64           `json:"tookMs"`

@@ -34,10 +34,8 @@ var adminOnlyReads = []string{
 // 但只有这两种角色看得到全部(其他人只看到自己的,见 TestAudit_DBALeadSeesOnlyOwnRecords)。
 var auditReads = []string{
 
-
 	"/api/v1/audit/approval/AP-0001",
 	"/api/v1/audit/verify",
-
 }
 
 func grantEveryMenu(t *testing.T, app *testApp, roleCode string) {

@@ -307,19 +307,19 @@ var settingSchema = map[string]settingCheck{
 	"approval.external.callbackAllowIPs": ipList,
 
 	// AI 辅助(ADR 0025)
-	service.SettingAIEnabled:      boolean,
-	service.SettingAIProvider:     oneOf("anthropic", "openai"),
-	service.SettingAIBaseURL:      outboundURL,
-	service.SettingAIModel:        str,
-	service.SettingAIAPIKey:       trimmedSecret,
-	service.SettingAITimeoutSec:   intIn(3, 120),
-	service.SettingAIRiskJudge:    boolean,
-	service.SettingAIRiskTiers:    str,
-	service.SettingAIReviewAssist: boolean,
+	service.SettingAIEnabled:       boolean,
+	service.SettingAIProvider:      oneOf("anthropic", "openai"),
+	service.SettingAIBaseURL:       outboundURL,
+	service.SettingAIModel:         str,
+	service.SettingAIAPIKey:        trimmedSecret,
+	service.SettingAITimeoutSec:    intIn(3, 120),
+	service.SettingAIRiskJudge:     boolean,
+	service.SettingAIRiskTiers:     str,
+	service.SettingAIReviewAssist:  boolean,
 	service.SettingAIInspectAssist: boolean,
 
 	// 值班排班(#289):PagerDuty REST API token,加密存储
-	service.SettingPagerDutyToken: trimmedSecret,
+	service.SettingPagerDutyToken:  trimmedSecret,
 	service.SettingPageEnabled:     boolean,
 	service.SettingEscalateMinutes: intIn(1, 120),
 

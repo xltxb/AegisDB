@@ -15,9 +15,9 @@ package model
 import "strings"
 
 const (
-	RelLogRaw       = "raw"       // 原样文本(args: text)—— 语句回显、结果集预览、未知的进度阶段
-	RelLogStageErr  = "stageErr"  // 阶段因一个错误失败(args: err,原文)
-	RelLogNote      = "note"      // 接在上一行的用户备注(args: note,原文)
+	RelLogRaw       = "raw"      // 原样文本(args: text)—— 语句回显、结果集预览、未知的进度阶段
+	RelLogStageErr  = "stageErr" // 阶段因一个错误失败(args: err,原文)
+	RelLogNote      = "note"     // 接在上一行的用户备注(args: note,原文)
 	RelLogUnknown   = "unknownType"
 	RelLogReadBody  = "readBodyFail" // args: err
 	RelLogWaitMan   = "waitManual"
@@ -58,11 +58,11 @@ const (
 	RelLogRecheckDeny  = "recheckDeny"    // args: rule;parts[0] 裁决的 RuleRef(ns=ruleText)
 	RelLogRecheckAppr  = "recheckApprove" // 同上
 	RelLogOSCNeedAppr  = "oscNeedApproval"
-	RelLogHalted       = "haltedAt"     // args: done, total
-	RelLogHaltedFail   = "haltedAtFail" // args: done, total, pos, out
-	RelLogExecDone     = "execDone"     // args: n, rows
-	RelLogExecNote     = "execNote"     // 接在执行完成后面(args: note;parts[0] 尾注 ref,ns=outText)
-	RelLogPrevTrunc    = "previewTrunc" // args: n
+	RelLogHalted       = "haltedAt"      // args: done, total
+	RelLogHaltedFail   = "haltedAtFail"  // args: done, total, pos, out
+	RelLogExecDone     = "execDone"      // args: n, rows
+	RelLogExecNote     = "execNote"      // 接在执行完成后面(args: note;parts[0] 尾注 ref,ns=outText)
+	RelLogPrevTrunc    = "previewTrunc"  // args: n
 	RelLogPrevElided   = "previewElided" // args: n, max
 
 	RelLogOSCHead       = "oscHead"       // args: pos, total, table, rows, size
@@ -71,22 +71,22 @@ const (
 	RelLogOSCWarn       = "oscWarn"       // args: code, reason
 	RelLogOSCCreateFail = "oscCreateFail" // args: err
 	RelLogOSCLost       = "oscLost"
-	RelLogOSCDone       = "oscDone"     // args: copied, replayed, old
-	RelLogOSCAborted    = "oscAborted"  // args: err
-	RelLogOSCFailed     = "oscFailed"   // args: err
-	RelLogOSCProgress   = "oscProgress" // args: copied, est, replayed;parts[0] 阶段
+	RelLogOSCDone       = "oscDone"        // args: copied, replayed, old
+	RelLogOSCAborted    = "oscAborted"     // args: err
+	RelLogOSCFailed     = "oscFailed"      // args: err
+	RelLogOSCProgress   = "oscProgress"    // args: copied, est, replayed;parts[0] 阶段
 	RelLogOSCProgPct    = "oscProgressPct" // 同上 + pct
-	RelLogOSCCut        = "oscCut"       // 接在进度后面(args: n)
-	RelLogOSCThrottled  = "oscThrottled" // 接在进度后面
-	RelLogOSCPaused     = "oscPaused"    // 接在进度后面
-	RelLogOSCItem       = "oscItem"      // 在线变更检查项(args: code, reason —— 前端按 code 翻,同 preOscBlocked)
+	RelLogOSCCut        = "oscCut"         // 接在进度后面(args: n)
+	RelLogOSCThrottled  = "oscThrottled"   // 接在进度后面
+	RelLogOSCPaused     = "oscPaused"      // 接在进度后面
+	RelLogOSCItem       = "oscItem"        // 在线变更检查项(args: code, reason —— 前端按 code 翻,同 preOscBlocked)
 
 	RelLogVfNoSQL     = "vfNoSQL"
 	RelLogVfNotRead   = "vfNotRead"
 	RelLogVfFile      = "vfFile"
-	RelLogVfFunc      = "vfFunc"   // args: fn
-	RelLogVfFail      = "vfFail"   // args: out
-	RelLogVfDone      = "vfDone"   // args: out, ms
+	RelLogVfFunc      = "vfFunc"      // args: fn
+	RelLogVfFail      = "vfFail"      // args: out
+	RelLogVfDone      = "vfDone"      // args: out, ms
 	RelLogVfWantEmpty = "vfWantEmpty" // args: n
 	RelLogVfWantRows  = "vfWantRows"
 
@@ -101,7 +101,7 @@ const (
 
 	// 发布单的错误条(tbl_release.error_ref)。
 	RelErrQueueFull   = "errQueueFull"
-	RelErrPanic       = "errPanic"       // args: err
+	RelErrPanic       = "errPanic" // args: err
 	RelErrConnGone    = "errConnGone"
 	RelErrStageFailed = "errStageFailed" // args: type, stage(规范中文名), log(日志开头,规范串);parts: 日志开头几行
 	RelErrApRejected  = "errApRejected"  // args: no

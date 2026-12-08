@@ -57,15 +57,15 @@ type Incident struct {
 	// AlertCount:收敛进这张单子的告警条数(trigger = alert 时 ≥ 1)。
 	AlertCount int `gorm:"not null;default:0" json:"alertCount"`
 	// ReleaseID:L3 转入的发布单。
-	ReleaseID int64     `gorm:"not null;default:0" json:"releaseId,omitempty"`
+	ReleaseID int64 `gorm:"not null;default:0" json:"releaseId,omitempty"`
 	// 外发通知与升级(#289):PagedAt 非空 = 已通知值班人;PageLevel 0 主值班 / 1 二线 / 2 DBA 负责人;认领后停止升级。
 	PageLevel   int        `gorm:"not null;default:0" json:"pageLevel"`
 	PagedAt     *time.Time `gorm:"index:idx_incident_paging,priority:1" json:"pagedAt,omitempty"`
 	AckedBy     int64      `gorm:"not null;default:0" json:"ackedBy,omitempty"`
 	AckedByName string     `gorm:"size:64;not null;default:''" json:"ackedByName,omitempty"`
 	AckedAt     *time.Time `gorm:"index:idx_incident_paging,priority:2" json:"ackedAt,omitempty"`
-	CreatedAt time.Time `gorm:"index:idx_incident_conn,priority:2;index:idx_incident_status,priority:2" json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	CreatedAt   time.Time  `gorm:"index:idx_incident_conn,priority:2;index:idx_incident_status,priority:2" json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
 }
 
 func (Incident) TableName() string { return "tbl_incident" }

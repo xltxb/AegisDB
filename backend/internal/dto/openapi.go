@@ -14,7 +14,7 @@ type APIClientReq struct {
 	Scopes   []string `json:"scopes"`   // release:create / release:read / review:check
 	// PipelineID 绑定该凭据建单走的发布流程;nil = 不变,0 = 解绑(走分层默认)。
 	PipelineID *int64 `json:"pipelineId"`
-	Enabled  *bool    `json:"enabled"`
+	Enabled    *bool  `json:"enabled"`
 }
 
 // ServiceAccountReq creates a machine principal for external integrations
@@ -71,7 +71,7 @@ type OpenReleaseReq struct {
 	// ChangeType declares what kind of change this is: dml or ddl. Empty lets
 	// the gateway infer it from the statements; either way the two kinds may
 	// never share one ticket.
-	ChangeType string `json:"changeType"`
+	ChangeType   string `json:"changeType"`
 	SQL          string `json:"sql"`
 	Script       string `json:"script"`
 	ScriptBase64 string `json:"scriptBase64"`
@@ -114,9 +114,9 @@ type OpenPrecheck struct {
 	// ObjectSource 说明对象结论是**怎么知道的**:cache(本地缓存,可能过期)/
 	// live(当场查的目标库)/ none(没能核对)。cache 时 CacheSyncedAt 给出那份
 	// 缓存的时间 —— 一份三天前的缓存说"表不存在",很可能只是那张表是昨天建的。
-	ObjectSource  string `json:"objectSource"`
-	CacheSyncedAt string `json:"cacheSyncedAt,omitempty"`
-	Note          string `json:"note,omitempty"`
+	ObjectSource  string              `json:"objectSource"`
+	CacheSyncedAt string              `json:"cacheSyncedAt,omitempty"`
+	Note          string              `json:"note,omitempty"`
 	Issues        []OpenPrecheckIssue `json:"issues"`
 }
 
@@ -124,8 +124,8 @@ type OpenPrecheck struct {
 // 必须分得开 —— 结果里的沉默最容易被读成通过。
 type OpenPrecheckIssue struct {
 	Stmt    int    `json:"stmt"`
-	Level   string `json:"level"`  // error | warn | info
-	Kind    string `json:"kind"`   // syntax | object | skipped
+	Level   string `json:"level"` // error | warn | info
+	Kind    string `json:"kind"`  // syntax | object | skipped
 	Object  string `json:"object,omitempty"`
 	Message string `json:"message"`
 	Source  string `json:"source,omitempty"`
@@ -197,24 +197,24 @@ type OpenConfirmResp struct {
 // NOT the internal ReleaseView: an integration contract that mirrors internal
 // storage breaks every time storage changes.
 type OpenReleaseResp struct {
-	RelNo       string      `json:"relNo"`
-	Title       string      `json:"title"`
-	Status      string      `json:"status"` // pending|running|waiting|success|failed|aborted
-	ChangeType  string      `json:"changeType"` // dml|ddl
-	Risk        string      `json:"risk"`
-	Instance    string      `json:"instance"`
-	Database    string      `json:"database,omitempty"`
-	Env         string      `json:"env"`
-	Pipeline    string      `json:"pipeline"`
-	ExternalRef string      `json:"externalRef,omitempty"`
-	Error       string      `json:"error,omitempty"`
+	RelNo       string `json:"relNo"`
+	Title       string `json:"title"`
+	Status      string `json:"status"`     // pending|running|waiting|success|failed|aborted
+	ChangeType  string `json:"changeType"` // dml|ddl
+	Risk        string `json:"risk"`
+	Instance    string `json:"instance"`
+	Database    string `json:"database,omitempty"`
+	Env         string `json:"env"`
+	Pipeline    string `json:"pipeline"`
+	ExternalRef string `json:"externalRef,omitempty"`
+	Error       string `json:"error,omitempty"`
 	// Precheck 是收单那一刻的语法与对象检查结果。提单方拿到响应就知道这批 SQL 有没有
 	// 明显问题,不必等发布跑起来 —— 对 CI 来说,那之间可能隔着一次人工审批。
 	//
 	// 它**不代表发布被拒**:检查不拦单(见 service/precheck.go)。errors > 0 的单子照样
 	// 是 pending。调用方要不要据此让流水线红,是调用方的决定。
-	Precheck    *OpenPrecheck `json:"precheck,omitempty"`
-	CreatedAt   string      `json:"createdAt"`
-	FinishedAt  string      `json:"finishedAt,omitempty"`
-	Stages      []OpenStage `json:"stages"`
+	Precheck   *OpenPrecheck `json:"precheck,omitempty"`
+	CreatedAt  string        `json:"createdAt"`
+	FinishedAt string        `json:"finishedAt,omitempty"`
+	Stages     []OpenStage   `json:"stages"`
 }

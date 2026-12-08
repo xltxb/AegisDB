@@ -12,8 +12,8 @@ import (
 	"aegisdb/internal/bootstrap"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/handler"
-	"aegisdb/internal/repository"
 	"aegisdb/internal/middleware"
+	"aegisdb/internal/repository"
 	"aegisdb/internal/service"
 	"aegisdb/internal/sqlmigrate"
 	"aegisdb/internal/storemigrate"
@@ -444,7 +444,7 @@ func runMigrateStore(args []string) {
 		MySQLDSN: *from, PostgresDSN: *to, Workers: *workers, Reset: *reset, Estimate: *estimate,
 		AcceptBrokenChain: *acceptBroken,
 		ApplySchema:       sqlmigrate.Run,
-		Log:         func(f string, a ...any) { fmt.Printf(f+"\n", a...) },
+		Log:               func(f string, a ...any) { fmt.Printf(f+"\n", a...) },
 	})
 	if rep != nil && !*estimate {
 		fmt.Println()

@@ -33,10 +33,10 @@ const (
 )
 
 var (
-	ErrExportFormat         = errors.New("导出格式只能是 csv 或 sql")
+	ErrExportFormat = errors.New("导出格式只能是 csv 或 sql")
 	// 文件名必填(2026-10-29):列表里靠它认出是哪一份导出,下载下来的文件也以它开头。
-	ErrExportNameRequired = errors.New("请填写文件名")
-	ErrExportNameTooLong  = errors.New("文件名太长,最多 64 个字")
+	ErrExportNameRequired   = errors.New("请填写文件名")
+	ErrExportNameTooLong    = errors.New("文件名太长,最多 64 个字")
 	ErrExportTargetTable    = errors.New("SQL 格式需要目标表名:无法从查询识别出唯一的源表(联表、子查询、CTE 等),请填写目标表名")
 	ErrExportTargetTableBad = errors.New("目标表名不合法:只能是 表名 或 schema.表名(字母、数字、下划线)")
 )

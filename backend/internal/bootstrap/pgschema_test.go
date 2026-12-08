@@ -36,8 +36,8 @@ import (
 type myCol struct {
 	Name, DataType, ColumnType, Default, Extra string
 	HasDefault, Nullable                       bool
-	CharMax                                     int64
-	DTPrec                                      int
+	CharMax                                    int64
+	DTPrec                                     int
 }
 
 type myIndex struct {

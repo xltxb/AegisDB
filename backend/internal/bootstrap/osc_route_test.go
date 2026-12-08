@@ -163,7 +163,7 @@ func TestOSCRoute_OnlyMySQL(t *testing.T) {
 		{"MySQL", service.OSCOnline},
 		{"TiDB", service.OSCNormal},
 		{"MariaDB 10.11", service.OSCNormal},
-		{"PolarDB", service.OSCOnline},           // PolarDB 的 MySQL 版可以用在线变更
+		{"PolarDB", service.OSCOnline}, // PolarDB 的 MySQL 版可以用在线变更
 		{"PolarDB MySQL 8.0", service.OSCOnline},
 		{"PolarDB for PostgreSQL", service.OSCNormal}, // PG 版不是
 		{"Aurora MySQL", service.OSCOnline},
