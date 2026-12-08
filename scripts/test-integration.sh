@@ -18,6 +18,13 @@
 #   - ES 磁盘用量过 90% 时不分配分片:compose 里关掉了磁盘水位检查。
 #   - 宿主端口映射在容器服务没起来时也接受连接,所以端口探测在容器网络里做,不在宿主上做。
 #   - pipefail 下 grep -q 提前退出会让上游收到 SIGPIPE、整条管道算失败:探测里的 grep 不用 -q。
+#   - heavy(#303 实跑核对):
+#     - OceanBase 和别的容器一起启动时 I/O 慢,磁盘故障探测会把数据盘判成挂起(之后写入报 4392 disk is hung),
+#       过一阵自己恢复:等它回到 NORMAL 再跑,并把告警容忍时间放宽到 60s。
+#     - Doris / StarRocks 的 BE 先报 Alive、过一会才上报磁盘;没上报前建表报 Failed to find enough backend:
+#       等到 BE 报出磁盘容量才算就绪。
+#     - StarRocks 的 FE 要求 meta 目录所在磁盘剩余 5GB 以上,不够时 FE 反复起不来(日志 less than 5GB)。
+#     - 自定义函数用例要的 jar 在 StarRocks 容器里就地编(它带 JDK)、起 HTTP 服务给它自己用,再拷进 Doris。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -73,7 +80,13 @@ probe() { docker run --rm --network "$NET" busybox:1.36 nc -z -w 2 "$1" "$2"; }
 http_ok() { curl -fsS -o /dev/null --max-time 5 "$@"; }
 trino_started() { curl -fsS --max-time 5 http://127.0.0.1:8080/v1/info | grep '"starting":false' >/dev/null; }
 logs_have() { dc logs "$1" 2>/dev/null | grep "$2" >/dev/null; }
-backends_alive() { dc exec -T "$1" mysql -h127.0.0.1 -P9030 -uroot -e 'SHOW BACKENDS\G' | grep 'Alive: true' >/dev/null; }
+# BE 存活且已上报磁盘(TotalCapacity 不是 0)
+backends_alive() {
+  local out; out="$(dc exec -T "$1" mysql -h127.0.0.1 -P9030 -uroot -e 'SHOW BACKENDS\G')" || return 1
+  grep 'Alive: true' <<<"$out" >/dev/null && grep -E '^ *TotalCapacity: [1-9]' <<<"$out" >/dev/null
+}
+ob_sys() { dc exec -T oceanbase obclient -h127.1 -uroot@sys -P2881 -A -N -e "$1"; }
+ob_disk_normal() { ob_sys 'SELECT DATA_DISK_HEALTH_STATUS FROM oceanbase.GV$OB_SERVERS' | grep NORMAL >/dev/null; }
 http_any() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1")" != 000 ]; }
 
 log "拉起服务(重建 hive 与 bigquery)"
@@ -108,6 +121,8 @@ wait_for spark "$WAIT" probe spark 10001
 if [ "$HEAVY" = 1 ]; then
   HW="${AEGIS_IT_WAIT:-900}"
   wait_for oceanbase "$HW" logs_have oceanbase 'boot success'
+  ob_sys "ALTER SYSTEM SET data_storage_warning_tolerance_time = '60s'" >/dev/null
+  wait_for oceanbase "$HW" ob_disk_normal
   wait_for starrocks "$HW" backends_alive starrocks
   wait_for doris "$HW" backends_alive doris
   wait_for oracle "$HW" logs_have oracle 'DATABASE IS READY TO USE'
@@ -120,6 +135,18 @@ dc exec -T cassandra cqlsh -u cassandra -p cassandra -e \
 dc exec -T mongo-rs mongosh --port 27018 --quiet --eval \
   'try { rs.status().ok } catch (e) { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27018"}]}).ok }' >/dev/null
 wait_for mongo-rs "$WAIT" dc exec -T mongo-rs mongosh --port 27018 --quiet --eval 'if (!db.hello().isWritablePrimary) quit(1)'
+
+if [ "$HEAVY" = 1 ]; then
+  log "初始化:自定义函数用的 jar(StarRocks 走 HTTP,Doris 走本地文件)"
+  dc exec -T starrocks bash -c 'mkdir -p /tmp/jar/x && cd /tmp/jar &&
+    echo "package x; public class Y { public Integer evaluate(Integer a) { return a; } }" > x/Y.java &&
+    javac --release 8 x/Y.java 2>/dev/null && jar cf u.jar x/Y.class &&
+    { pgrep -f "http.server 18080" >/dev/null || (nohup python3 -m http.server 18080 >/dev/null 2>&1 &); }'
+  JAR_TMP="$(mktemp)"
+  dc cp starrocks:/tmp/jar/u.jar "$JAR_TMP"
+  dc cp "$JAR_TMP" doris:/tmp/u.jar
+  rm -f "$JAR_TMP"
+fi
 
 log "环境已就绪"
 if [ "$UP_ONLY" = 1 ]; then

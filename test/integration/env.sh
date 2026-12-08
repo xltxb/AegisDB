@@ -45,6 +45,10 @@ if [ "${AEGIS_IT_HEAVY:-}" = 1 ]; then
   export AEGISDB_TEST_OCEANBASE='127.0.0.1:2881/root@test/aegis'
   export AEGISDB_TEST_STARROCKS='127.0.0.1:9030/root/'
   export AEGISDB_TEST_DORIS='127.0.0.1:9031/root/'
-  export AEGISDB_TEST_ORACLE='127.0.0.1:1521/aegis/aegis/FREEPDB1'
+  # 自定义函数用的 jar 由 scripts/test-integration.sh --heavy 放好
+  export AEGISDB_TEST_STARROCKS_UDF_JAR='http://127.0.0.1:18080/u.jar'
+  export AEGISDB_TEST_DORIS_UDF_JAR='file:///tmp/u.jar'
+  # 用例要建用户、公共同义词,并按 SYSTEM 查自己建的表,所以用 SYSTEM 而不是普通应用账号
+  export AEGISDB_TEST_ORACLE='127.0.0.1:1521/system/aegis/FREEPDB1'
   export AEGISDB_TEST_ORACLE_INSPECT='127.0.0.1:1521/system/aegis'
 fi
