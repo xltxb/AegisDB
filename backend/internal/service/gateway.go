@@ -1173,7 +1173,7 @@ func (s *Services) scanScriptFor(conn *model.Connection, filename, content strin
 	if err != nil {
 		return nil, fmt.Errorf("unresolvable tier for %s: %w", conn.Name, err)
 	}
-	stmts := splitStatements(content)
+	stmts := scriptUnits(conn.Engine, content)
 	out := &dto.ScriptScanResp{Filename: filename, Statements: []dto.ScannedStmt{}}
 	p.phase("scan", len(stmts))
 	for i, sql := range stmts {
@@ -1859,6 +1859,17 @@ func (s *Services) execTimeout() time.Duration {
 // 位置全在第 1 行)。换行是语句的一部分,不许动。
 func splitStatements(text string) []string {
 	return sqlutil.SplitStatements(text)
+}
+
+// scriptUnits 是脚本与发布内容按引擎拆出的语句 / 命令:非 SQL 引擎用判定与执行共用的方言拆分
+// (SplitExec;Redis 一行一条、ES 以方法行起头 …),这样扫描的条数、逐条风险、"共 N 条"、执行前的
+// 重判与真正下发的单元一一对应(#315)。SQL 引擎沿用 splitStatements。
+func scriptUnits(engine, text string) []string {
+	if gateway.NonSQLEngine(engine) {
+		stmts, _ := gateway.SplitExec(engine, text)
+		return stmts
+	}
+	return splitStatements(text)
 }
 
 func firstWord(s string) string {

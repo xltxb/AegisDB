@@ -913,6 +913,9 @@ func (e *RiskEngine) ScanStatementFor(engine, tier, sql string) (string, string,
 		}
 		return c.Name, "safe", false
 	}
+	if nonSQL(engine) {
+		return e.scanNonSQL(engine, tier, sql)
+	}
 	// Same reasoning as EvaluateFor: a plan-only EXPLAIN executes nothing, so a
 	// script line that merely asks for a plan is not what makes the script risky.
 	if PlanOnly(sql) || MetadataRead(sql) {
@@ -942,6 +945,52 @@ func (e *RiskEngine) ScanStatementFor(engine, tier, sql string) (string, string,
 	case lvl == model.RiskHigh:
 		return verb, "high", noWhere
 	case strict && noWhere:
+		return verb, "high", noWhere
+	case lvl == model.RiskMid:
+		return verb, "mid", noWhere
+	default:
+		return verb, "safe", noWhere
+	}
+}
+
+// dictTextFor 是高危字典要扫的文本。SQL 引擎就是语句本身;非 SQL 引擎扫的是命令对应的 SQL 词
+// (Mongo 的 drop → DROP、Redis 的 DEL → DELETE、Cosmos 的删容器 → DROP …,见各引擎的 *_judge.go),
+// 运维在字典里写的是 SQL 的说法。判定(EvaluateFor)与脚本扫描(ScanStatementFor)共用它(#315)。
+func dictTextFor(engine, sql string) string {
+	switch engineFamily(engine) {
+	case familyMongo:
+		return mongoDictText(sql)
+	case familyRedis:
+		return redisDictText(sql)
+	case familyCosmos:
+		return cosmosDictText(sql)
+	case familyCassandra:
+		return cqlDictText(sql)
+	case familyDynamo:
+		return dynamoDictText(sql)
+	case familyES:
+		return esDictText(sql)
+	}
+	return sql
+}
+
+// scanNonSQL 是 ScanStatementFor 的非 SQL 引擎分支,与 EvaluateFor 的口径一致(#315):动词是方言读出的
+// 动词,字典扫方言翻译后的文本,"不带条件"是方言的 UnscopedMutation(Redis 的 FLUSHDB、Mongo 的
+// deleteMany({}) …),引擎专属的高危规则(脚本、清库、认不出的命令 …)至少报 high。
+func (e *RiskEngine) scanNonSQL(engine, tier, sql string) (string, string, bool) {
+	d := DialectFor(engine)
+	verb, _ := statementCapability(d, sql)
+	noWhere := d.UnscopedMutation(sql)
+	_, lvl, err := e.matchCommand(dictTextFor(engine, sql), tier)
+	if err != nil {
+		return verb, model.RiskHigh, noWhere // 字典读不出:报高,不报安全(ED3)
+	}
+	strict, serr := e.store.StrictNoWhere(tier)
+	if serr != nil {
+		strict = true
+	}
+	switch {
+	case lvl == model.RiskHigh, strict && noWhere, EngineHighRisk(engine, sql) != "":
 		return verb, "high", noWhere
 	case lvl == model.RiskMid:
 		return verb, "mid", noWhere
@@ -1222,27 +1271,7 @@ func (e *RiskEngine) evaluateStatement(roleIDs []int64, engine, tier, sql string
 		return verdict(ActionDeny, model.RiskHigh, verb, model.NewRuleRef(model.RuleCapDeny))
 	}
 
-	// MongoDB:字典扫的是操作对应的 SQL 词(drop → DROP,deleteMany → DELETE …,mongo_judge.go),
-	// 命令本身的动词照旧记 Mongo 的方法名
-	dictText := sql
-	if engineFamily(engine) == familyMongo {
-		dictText = mongoDictText(sql)
-	}
-	if engineFamily(engine) == familyRedis {
-		dictText = redisDictText(sql) // 同上:DEL → DELETE,FLUSHDB → TRUNCATE …(redis_judge.go)
-	}
-	if engineFamily(engine) == familyCosmos {
-		dictText = cosmosDictText(sql) // 同上:删容器 → DROP、删条目 → DELETE …(cosmos_judge.go)
-	}
-	if engineFamily(engine) == familyCassandra {
-		dictText = cqlDictText(sql) // 同上:DROP、TRUNCATE、DELETE(含 BATCH 里的)…(cql_judge.go)
-	}
-	if engineFamily(engine) == familyDynamo {
-		dictText = dynamoDictText(sql) // 同上:DeleteTable → DROP,DELETE → DELETE …(dynamo_judge.go)
-	}
-	if engineFamily(engine) == familyES {
-		dictText = esDictText(sql) // 同上:删索引 → DROP,_delete_by_query → DELETE …(es_judge.go)
-	}
+	dictText := dictTextFor(engine, sql)
 	matched, lvl, err := e.matchCommand(dictText, tier)
 	if err != nil {
 		return unavailableVerdict(verb, err)

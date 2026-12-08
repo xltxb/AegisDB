@@ -207,7 +207,7 @@ func (s *Services) approvedScriptDenied(actor *model.User, ap *model.Approval, c
 		return nil
 	}
 	roleIDs := s.Repo.EffectiveRoleIDs(actor)
-	for i, sql := range splitStatements(content) {
+	for i, sql := range scriptUnits(conn.Engine, content) {
 		if v := s.Engine.EvaluateConn(roleIDs, conn, tier, sql); v.Action == gateway.ActionDeny {
 			return apimsg.Errorf("第 %d 条语句现在被禁止执行(%s),请确认你有权执行这份脚本", i+1, v.Rule)
 		}

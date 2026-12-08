@@ -70,6 +70,9 @@ const (
 
 // nonSQL:命令不是 SQL 的引擎(MongoDB、Redis、Elasticsearch、DynamoDB、Cassandra、Cosmos DB —— PartiQL、CQL 与 Cosmos 的 SQL 像 SQL,但只认它们自己的那几种语句)。SQL 那几层(写服务器文件、有副作用的函数、SHOW / DESC、
 // 没有 WHERE、SET STATEMENT、只有注释的语句)对它们没有意义,判定只走方言。
+// NonSQLEngine 是 nonSQL 的导出版:服务层按它选拆分(非 SQL 引擎的命令不按分号拆)。
+func NonSQLEngine(engine string) bool { return nonSQL(engine) }
+
 func nonSQL(engine string) bool {
 	f := engineFamily(engine)
 	return f == familyMongo || f == familyRedis || f == familyES || f == familyDynamo || f == familyCassandra || f == familyCosmos
