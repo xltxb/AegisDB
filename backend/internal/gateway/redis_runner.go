@@ -18,6 +18,7 @@ import (
 	"math"
 	"math/big"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -244,6 +245,15 @@ func (r *redisRunner) Run(ctx context.Context, cmd string, opts RunOptions) (Run
 	var rep reply
 	select {
 	case rep = <-done:
+		// 驱动按 ctx 的截止时间给连接设了读超时,可能比 ctx 自己的计时器先到(这时 ctx.Err() 还是 nil),
+		// 也可能和 ctx.Done() 同时就绪而被 select 选中:两种都是取消,照样要停掉服务器上的命令
+		if rep.err != nil && (ctx.Err() != nil || errors.Is(rep.err, os.ErrDeadlineExceeded)) {
+			r.kill(id, c, killer)
+			if ctx.Err() != nil {
+				return RunResult{}, ctx.Err()
+			}
+			return RunResult{}, context.DeadlineExceeded
+		}
 	case <-ctx.Done():
 		r.kill(id, c, killer)
 		select { // 连接被断开后,读回复的那一边很快返回

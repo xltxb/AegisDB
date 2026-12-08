@@ -416,6 +416,34 @@ cd frontend && npm run test:e2e
   （OceanBase、StarRocks、Doris、SQL Server、ClickHouse、Trino、Hive、MongoDB、Redis、Elasticsearch、DynamoDB Local、Cassandra、Cosmos DB 模拟器、Spanner 模拟器的本地容器，BigQuery 模拟器的安装方式，以及 Databricks 没有账号时用的本地替身（Spark Thrift Server）见 `backend/internal/gateway/` 下对应 `*_test.go` 的文件头；
   Snowflake 没有账号时可用本地模拟服务 fakesnow，另设 `AEGISDB_TEST_SNOWFLAKE_URL`，见 `snowflake_test.go` 的文件头）。
 
+#### 集成测试环境一键起
+
+需要 Docker（带 Compose v2）。`test/integration/compose.yml` 把各引擎的测试容器、模拟器与本地替身放在一起，
+`scripts/test-integration.sh` 起环境、等就绪、做初始化（Cassandra keyspace、Mongo 副本集等），再设好 `AEGISDB_TEST_*` 跑后端全量：
+
+```bash
+scripts/test-integration.sh
+```
+
+```bash
+scripts/test-integration.sh --heavy
+```
+
+```bash
+scripts/test-integration.sh -- -run Redis ./internal/gateway/
+```
+
+```bash
+scripts/test-integration.sh --down
+```
+
+- `--heavy` 连同 OceanBase、StarRocks、Doris、Oracle 一起起（各要几 GB 内存）；`--up-only` 只起环境，之后
+  `source test/integration/env.sh` 再自己跑；`--` 之后的参数原样交给 `go test`。
+- 端口都只绑在 127.0.0.1；变量的取值见 `test/integration/env.sh`。
+- Hive 与 BigQuery 模拟器每次都重建（前者重启时会因残留的 PID 文件起不来，后者在被中断的运行之后状态会坏）；
+  ES 关掉了磁盘水位检查（测试机磁盘用量过 90% 时会不分配分片）。
+- 拉不到 `ghcr.io` 时，用 `AEGIS_IT_BIGQUERY_IMAGE` 换成自己构建的 BigQuery 模拟器镜像。
+
 ### 开发约定
 
 - 改表结构时，MySQL（`backend/migrations/`）与 PostgreSQL（`backend/migrations/pg/`）各写一份、编号相同。
