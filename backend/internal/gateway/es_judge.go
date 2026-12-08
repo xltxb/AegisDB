@@ -79,6 +79,10 @@ func esParse(text string) (*esCmd, error) {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
+	// 百分号编码不收(#349):判定与脱敏按原样的段认索引与端点,服务器按解码后的认,两边会对不上
+	if strings.Contains(p, "%") {
+		return nil, apimsg.Errorf("路径里不能有百分号编码:%s", target)
+	}
 	if dec, err := url.PathUnescape(p); err != nil || strings.Contains(dec, "..") || strings.ContainsAny(dec, "\\#") {
 		return nil, apimsg.Errorf("路径写法不对:%s", target)
 	}
@@ -498,8 +502,58 @@ func esReferencedNames(c *esCmd) map[string]bool {
 			}
 		}
 	}
+	// 目标写在请求体里的(#349):ES|QL 的 FROM、多重搜索每段的头行、批量取文档的 _index
+	addIdx := func(v any) {
+		switch x := v.(type) {
+		case string:
+			for _, i := range strings.Split(x, ",") {
+				if i = strings.ToLower(strings.TrimSpace(i)); i != "" {
+					out[i] = true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if s, ok := e.(string); ok {
+					out[strings.ToLower(strings.TrimSpace(s))] = true
+				}
+			}
+		}
+	}
+	switch c.API {
+	case "_query":
+		if len(c.Docs) > 0 {
+			if m, ok := c.Docs[0].(map[string]any); ok {
+				if q, ok := m["query"].(string); ok {
+					if mm := esqlFromRe.FindStringSubmatch(q); mm != nil {
+						addIdx(mm[1])
+					}
+				}
+			}
+		}
+	case "_msearch":
+		for _, d := range c.Docs {
+			if m, ok := d.(map[string]any); ok {
+				addIdx(m["index"])
+			}
+		}
+	case "_mget":
+		for _, d := range c.Docs {
+			if m, ok := d.(map[string]any); ok {
+				if docs, ok := m["docs"].([]any); ok {
+					for _, e := range docs {
+						if dm, ok := e.(map[string]any); ok {
+							addIdx(dm["_index"])
+						}
+					}
+				}
+			}
+		}
+	}
 	return out
 }
+
+// esqlFromRe:ES|QL 的 FROM 源(逗号分隔,到 METADATA 或管道符为止)。
+var esqlFromRe = regexp.MustCompile(`(?is)^\s*from\s+(.+?)(?:\s+metadata\b[^|]*)?\s*(?:\||$)`)
 
 // ---------------------------------------------------------------- 方言
 

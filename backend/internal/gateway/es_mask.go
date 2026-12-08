@@ -64,6 +64,7 @@ func (r *esRunner) MaskResult(query string, cols []string, data [][]string, rule
 var esDerivingKeys = map[string]bool{
 	"aggs": true, "aggregations": true, "script_fields": true, "runtime_mappings": true, "fields": true,
 	"docvalue_fields": true, "collapse": true, "sort": true,
+	"field": true, // terms enum 等:返回的是这个字段的取值(#349)
 }
 
 func esMask(query string, cols []string, data [][]string, rules []SensitiveRule, extra map[string]bool) []string {
@@ -78,6 +79,12 @@ func esMask(query string, cols []string, data [][]string, rules []SensitiveRule,
 	tables := esReferencedNames(c)
 	for t := range extra {
 		tables[t] = true
+	}
+	// 看不出目标(路径里没有索引、请求体里也没写,例如不带索引的 _search 会搜所有索引):按所有规则生效(#349)
+	if len(tables) == 0 {
+		for _, rl := range rules {
+			tables[strings.ToLower(strings.TrimSpace(rl.Table))] = true
+		}
 	}
 	active := ix.active(tables)
 	if active.empty() {
@@ -142,6 +149,20 @@ func esMask(query string, cols []string, data [][]string, rules []SensitiveRule,
 			}
 			return true
 		})
+	}
+	// SQL 接口与 ES|QL 的查询文本:提到敏感字段(别名、EVAL 改名都可能把值换个名字带出来),整个结果打码(#349)
+	if c.API == "_sql" || c.API == "_query" {
+		for _, d := range c.Docs {
+			if m, ok := d.(map[string]any); ok {
+				if q, ok := m["query"].(string); ok {
+					for _, w := range esWordRe.FindAllString(q, -1) {
+						if sensitive(w) {
+							derived = stricterStyle(derived, ix.styleFor(w))
+						}
+					}
+				}
+			}
+		}
 	}
 	if derived != "" {
 		for i, col := range cols {

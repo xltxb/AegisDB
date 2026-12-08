@@ -3375,6 +3375,8 @@
     m5f07fa91: 'The gateway does not run PUT / GET: they read and write files on the gateway host',
     // 网关不支持 MongoDB 的 %s
     m911d8d09: 'The gateway does not support MongoDB {0}',
+    // 网关只收 JSON 格式的响应,请去掉 format=%s
+    me413a48c: 'The gateway only takes JSON responses; remove format={0}',
     // 网关在执行过程中重启,命令是否已在库上生效无法确认,请到目标库上核实。这张工单不会再次执行,如需重做请重新提交。
     m9a140b74: 'The gateway restarted during execution, so whether the command took effect on the database is unknown; check the target database. This ticket will not run again; submit a new one to redo it.',
     // 网关尚未配置脚本保存路径,无法接收脚本文件
@@ -3745,6 +3747,8 @@
     m3848acf5: 'The path cannot include a host: {0}',
     // 路径写法不对:%s
     m30fdb223: 'Invalid path: {0}',
+    // 路径里不能有百分号编码:%s
+    md06e0e2e: 'Percent-encoding is not allowed in the path: {0}',
     // 轮换方式只能是按天或按周
     m319b933d: 'Rotation must be daily or weekly',
     // 迁移期间表 %s.%s 的结构被改动(binlog 位点 %s),为避免按错位的列重放,迁移中止
