@@ -1829,6 +1829,10 @@
     med42311c: 'A Cosmos DB query can only be SELECT',
     // Cosmos DB 的账号密钥写法不对
     mc3f44f7e: 'Invalid Cosmos DB account key',
+    // CreateBackup 只许 TableName 与 BackupName,不许 %s
+    mcefb9d14: 'CreateBackup may only have TableName and BackupName, not {0}',
+    // CreateBackup 要写明 TableName 与 BackupName
+    mc8d0685f: 'CreateBackup must give both TableName and BackupName',
     // CreateContainer 要写 partitionKey(分区键路径,如 "/userId";层级分区键写数组)
     m82fb2a41: 'CreateContainer needs partitionKey (the partition key path, e.g. "/userId"; an array for hierarchical keys)',
     // DISTINCT ON 不支持下推,应改写为窗口函数或聚合
@@ -1853,6 +1857,8 @@
     m935f4c29: 'Invalid DynamoDB region: {0}',
     // DynamoDB 的命令写 PartiQL(SELECT / INSERT / UPDATE / DELETE),或「API 名 + JSON 参数」,例如 DescribeTable {"TableName": "orders"}
     m7b37e146: 'A DynamoDB command is PartiQL (SELECT / INSERT / UPDATE / DELETE), or "API name + JSON parameters", e.g. DescribeTable {\'{\'}"TableName": "orders"{\'}\'}',
+    // DynamoDB 的备份只收 CreateBackup {"TableName": "表", "BackupName": "备份名"}
+    m5ce95204: 'A DynamoDB backup must be CreateBackup {\'{\'}"TableName": "table", "BackupName": "backup_name"{\'}\'}',
     // DynamoDB 要填 region
     m76690be2: 'DynamoDB needs a region',
     // EXPLAIN 后面要跟一条语句

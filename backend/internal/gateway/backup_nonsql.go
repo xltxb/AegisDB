@@ -30,6 +30,8 @@ func NonSQLBackupCheck(engine, cmd string) (target string, err error) {
 		return redisBackupCheck(cmd)
 	case familyES:
 		return esBackupCheck(cmd)
+	case familyDynamo:
+		return dynamoBackupCheck(cmd)
 	}
 	return "", apimsg.Errorf("%s 的备份点暂不支持", engine)
 }
@@ -52,6 +54,9 @@ func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, erro
 	case *redisRunner:
 		n, err := rr.client.Exists(ctx, target).Result()
 		return n > 0, err
+	case *dynamoRunner:
+		// DynamoDB 的按需备份按 ARN 区分,同名的备份可以并存,建备份不会覆盖任何已有的数据
+		return false, nil
 	case *esRunner:
 		status, body, err := rr.do(ctx, "HEAD", "/"+target, nil, nil, "")
 		switch {
@@ -190,4 +195,27 @@ func esBackupCheck(text string) (string, error) {
 		return "", apimsg.Errorf("备份不能写回源索引 %s", from)
 	}
 	return to, nil
+}
+
+// dynamoBackupCheck:`CreateBackup {"TableName": "表", "BackupName": "备份名"}` —— DynamoDB 原生的按需备份,
+// 不读也不改表里的数据。只许这两个参数;备份名就是目标(同一段备份里不许重名)。
+func dynamoBackupCheck(text string) (string, error) {
+	c, err := dynamoParse(text)
+	if err != nil {
+		return "", err
+	}
+	if c.API != "CreateBackup" {
+		return "", apimsg.Errorf("DynamoDB 的备份只收 CreateBackup {\"TableName\": \"表\", \"BackupName\": \"备份名\"}")
+	}
+	for k := range c.Body {
+		if k != "TableName" && k != "BackupName" {
+			return "", apimsg.Errorf("CreateBackup 只许 TableName 与 BackupName,不许 %s", k)
+		}
+	}
+	table, _ := c.Body["TableName"].(string)
+	name, _ := c.Body["BackupName"].(string)
+	if strings.TrimSpace(table) == "" || strings.TrimSpace(name) == "" {
+		return "", apimsg.Errorf("CreateBackup 要写明 TableName 与 BackupName")
+	}
+	return name, nil
 }
