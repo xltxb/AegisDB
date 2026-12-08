@@ -275,3 +275,33 @@ func TestES_Cancel(t *testing.T) {
 		t.Fatalf("取消之后照常: %+v %v", r, err)
 	}
 }
+
+// 发布备份点(#331):目标索引不存在时 _reindex 复制出一份;复制后目标就存在了。
+func TestES_BackupCommand(t *testing.T) {
+	conn := esConnT(t)
+	ctx := context.Background()
+	_, _ = RealRun(ctx, conn, `DELETE /aegis_orders_bak`, time.Minute)
+	t.Cleanup(func() { _, _ = RealRun(context.Background(), conn, `DELETE /aegis_orders_bak`, time.Minute) })
+	cmd := `POST /_reindex?refresh=true {"source": {"index": "aegis_orders"}, "dest": {"index": "aegis_orders_bak"}}`
+	if _, err := NonSQLBackupCheck(conn.Engine, cmd); err == nil {
+		t.Fatal("带路径参数的 _reindex 应被拒")
+	}
+	cmd = `POST /_reindex {"source": {"index": "aegis_orders"}, "dest": {"index": "aegis_orders_bak"}}`
+	target, err := NonSQLBackupCheck(conn.Engine, cmd)
+	if err != nil || target != "aegis_orders_bak" {
+		t.Fatalf("白名单: %q %v", target, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
+		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
+	}
+	if _, err := RealRun(ctx, conn, cmd, time.Minute); err != nil {
+		t.Fatalf("备份: %v", err)
+	}
+	_, _ = RealRun(ctx, conn, `POST /aegis_orders_bak/_refresh`, time.Minute)
+	if r, err := RealRun(ctx, conn, `GET /aegis_orders_bak/_count`, time.Minute); err != nil || !slices.Contains(r.Columns, "count") || r.Data[0][slices.Index(r.Columns, "count")] != "3" {
+		t.Fatalf("备份的文档数: %+v %v", r, err)
+	}
+	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || !exists {
+		t.Fatalf("备份后目标应存在: %v %v", exists, err)
+	}
+}
