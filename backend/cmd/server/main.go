@@ -184,6 +184,16 @@ func main() {
 	// weekend would otherwise keep a month of production extracts on disk for
 	// another hour after coming back, and the whole point of the window is that
 	// those files stop existing.
+	// Background: 回滚快照的保留期(默认 7 天)与孤儿文件,与导出同一个节奏(#367)。
+	go func() {
+		svc.SweepRollbackRetention()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			svc.SweepRollbackRetention()
+		}
+	}()
+
 	go func() {
 		svc.SweepExportRetention()
 		ticker := time.NewTicker(time.Hour)

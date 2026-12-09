@@ -277,3 +277,29 @@ func purposeGCM(purpose string) (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(block)
 }
+
+// SealBytes / OpenBytes 是 SealFor / OpenFor 的二进制版本,给落盘的大块数据用(回滚快照):不做 base64,
+// 另外把 aad(比如文件 ID)绑进认证数据 —— 两份用同一子密钥加密的文件互换后都打不开。
+func SealBytes(purpose, aad string, plain []byte) ([]byte, error) {
+	gcm, err := purposeGCM(purpose)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, plain, []byte(purpose+"\x00"+aad)), nil
+}
+
+// OpenBytes 解开 SealBytes 的结果;purpose 与 aad 必须与加密时相同。
+func OpenBytes(purpose, aad string, sealed []byte) ([]byte, error) {
+	gcm, err := purposeGCM(purpose)
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return nil, errors.New("sealed value too short")
+	}
+	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte(purpose+"\x00"+aad))
+}
