@@ -76,9 +76,25 @@ func cqlTokens(s string) ([]ddbTok, error) {
 			out = append(out, ddbTok{'w', s[i:j]})
 			i = j
 		case c >= '0' && c <= '9':
+			// UUID / TIMEUUID 常量(8-4-4-4-12 位十六进制)整个是一个词;别的数字里的 - 只出现在
+			// 指数里(1e-5),否则 1--注释 会把注释吞进数字。
+			if m := cqlUUIDRe.FindString(s[i:]); m != "" {
+				out = append(out, ddbTok{'n', m})
+				i += len(m)
+				continue
+			}
 			j := i
-			for j < len(s) && (s[j] == '.' || s[j] == '-' || s[j]|0x20 == 'e' || (s[j]|0x20 >= 'a' && s[j]|0x20 <= 'f') || (s[j] >= '0' && s[j] <= '9')) {
-				j++
+			for j < len(s) {
+				d := s[j]
+				if d == '.' || (d|0x20 >= 'a' && d|0x20 <= 'f') || (d >= '0' && d <= '9') {
+					j++
+					continue
+				}
+				if (d == '-' || d == '+') && s[j-1]|0x20 == 'e' && j+1 < len(s) && s[j+1] >= '0' && s[j+1] <= '9' && cqlDecimalRe.MatchString(s[i:j]) {
+					j++
+					continue
+				}
+				break
 			}
 			out = append(out, ddbTok{'n', s[i:j]})
 			i = j
@@ -94,6 +110,11 @@ func cqlTokens(s string) ([]ddbTok, error) {
 	}
 	return out, nil
 }
+
+var (
+	cqlUUIDRe    = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
+	cqlDecimalRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?[eE]$`)
+)
 
 // cqlStmt 是一条 CQL 语句的轮廓。
 type cqlStmt struct {

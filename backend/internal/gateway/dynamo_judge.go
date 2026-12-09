@@ -37,7 +37,10 @@ type ddbTok struct {
 }
 
 // ddbTokens 切 PartiQL:'字符串'(” 转义)、"标识符"("" 转义)、-- 与 /* */ 注释、词、数字、符号。
-func ddbTokens(s string) ([]ddbTok, error) {
+func ddbTokens(s string) ([]ddbTok, error) { return lexTokens(s, false) }
+
+// lexTokens:backslash 为真时引号里认反斜杠转义(Cosmos DB 的字符串写法),与 cosmosDialect.Split 的口径一致。
+func lexTokens(s string, backslash bool) ([]ddbTok, error) {
 	var out []ddbTok
 	for i := 0; i < len(s); {
 		c := s[i]
@@ -60,6 +63,11 @@ func ddbTokens(s string) ([]ddbTok, error) {
 			for {
 				if j >= len(s) {
 					return nil, apimsg.Errorf("引号没有合上")
+				}
+				if backslash && s[j] == '\\' && j+1 < len(s) {
+					b.WriteByte(s[j+1])
+					j += 2
+					continue
 				}
 				if s[j] == c {
 					if j+1 < len(s) && s[j+1] == c {
