@@ -563,7 +563,10 @@ func seedReference(repo *repository.Repo, cfg *Config) (map[string]int64, error)
 		// 导出归档在服务器上保留几天,过期由每小时一次的清理任务删除(0=永久保留)。
 		// 这不只是省磁盘:导出文件是生产数据的副本,留着就是一直存在的一份拷贝。
 		// 任务行不删 —— 谁导了什么、多少行、什么时候,要比文件活得久。
-		"export.retentionDays": 3,
+		"export.retentionDays":   3,
+		"rollback.maxRows":       10000,
+		"rollback.retentionDays": 7,
+		"rollback.maxTotalMB":    10240,
 
 		"approval.onTimeout":      "auto-escalate",
 		"approval.timeoutMinutes": 720,

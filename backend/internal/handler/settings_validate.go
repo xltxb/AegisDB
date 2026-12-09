@@ -268,10 +268,14 @@ var settingSchema = map[string]settingCheck{
 	"export.savePath":     absPath,
 
 	// 导出
-	"export.maxRows":       intIn(0, 1<<53),
-	"export.maxBytes":      intIn(0, 1<<53),
-	"export.execTimeout":   intIn(1, 86400),
-	"export.retentionDays": intIn(0, 3650),
+	"export.maxRows":         intIn(0, 1<<53),
+	"export.maxBytes":        intIn(0, 1<<53),
+	"export.execTimeout":     intIn(1, 86400),
+	"export.retentionDays":   intIn(0, 3650),
+	"rollback.maxRows":       intIn(1, 1000000),
+	"rollback.retentionDays": intIn(1, 3650),
+	"rollback.savePath":      absPath,
+	"rollback.maxTotalMB":    intIn(1, 10485760),
 
 	// 元数据同步 / 连通性巡检
 	"meta.sync.enabled":          boolean,
