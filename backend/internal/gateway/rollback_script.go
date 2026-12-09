@@ -1,0 +1,254 @@
+package gateway
+
+import (
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+
+	"aegisdb/internal/apimsg"
+	"aegisdb/internal/rollback"
+)
+
+// 回滚语句(#379):按一份快照生成把数据改回去的语句,带冲突检查。
+//
+//   - 原语句是 DELETE:按前像逐行 INSERT 回去。执行前先按主键查这一行在不在 —— 在,说明有人插回来过,跳过。
+//   - 原语句是 UPDATE:逐行把**值变了的列**改回前像(不只看 SET 写的列:MySQL 的 ON UPDATE CURRENT_TIMESTAMP、
+//     触发器改的列也要回去),条件是主键相等、且这些列仍等于后像。改了 0 行,说明这一行之后又被人改过,跳过。
+//
+// 语句一律带参数执行,值按快照里的原类型交给驱动;预览另外拼成可读的文本,按脱敏规则打码。
+
+// RollbackStep 是一行数据的回滚。
+type RollbackStep struct {
+	Row       int    // 快照里第几行(从 0 起)
+	Kind      string // insert / update
+	Check     string // insert 之前查这一行在不在(COUNT);update 没有
+	CheckArgs []any
+	SQL       string
+	Args      []any
+	Preview   string // 给人看的语句(值内联、按规则打码)
+}
+
+// RollbackStepOptions 是生成时的选项。
+type RollbackStepOptions struct {
+	Skip  map[string]bool // INSERT 时跳过的列(生成列等,由执行方实时查出),列名小写
+	Rules []SensitiveRule // 预览打码用;nil = 不打码
+}
+
+type rbDialect struct{ mysql bool }
+
+func (d rbDialect) q(name string) string {
+	if d.mysql {
+		return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+	}
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
+// RollbackSteps 按快照生成回滚语句。
+func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]RollbackStep, error) {
+	d := rbDialect{mysql: engineFamily(snap.Engine) == familyMySQL}
+	table := d.q(snap.Table)
+	if snap.Schema != "" {
+		table = d.q(snap.Schema) + "." + table
+	}
+	pkIdx, err := rbIndexOf(snap.Columns, snap.PK)
+	if err != nil {
+		return nil, err
+	}
+	isPK := map[int]bool{}
+	for _, i := range pkIdx {
+		isPK[i] = true
+	}
+	masked := rbMaskedCols(snap, opt.Rules)
+	var out []RollbackStep
+	switch snap.Verb {
+	case "DELETE":
+		var cols []int
+		for i, c := range snap.Columns {
+			if !opt.Skip[strings.ToLower(c)] {
+				cols = append(cols, i)
+			}
+		}
+		for r, row := range snap.Pre {
+			st := RollbackStep{Row: r, Kind: "insert"}
+			var b rbBuilder
+			b.d = d
+			b.w("SELECT COUNT(*) FROM " + table + " WHERE ")
+			if err := b.pkCond(snap, pkIdx, row, masked); err != nil {
+				return nil, err
+			}
+			st.Check, st.CheckArgs = b.sql.String(), b.args
+			var ins rbBuilder
+			ins.d = d
+			names := make([]string, len(cols))
+			for i, c := range cols {
+				names[i] = d.q(snap.Columns[c])
+			}
+			ins.w("INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES (")
+			for i, c := range cols {
+				if i > 0 {
+					ins.w(", ")
+				}
+				if err := ins.val(row[c], masked[c]); err != nil {
+					return nil, err
+				}
+			}
+			ins.w(")")
+			st.SQL, st.Args, st.Preview = ins.sql.String(), ins.args, ins.preview.String()
+			out = append(out, st)
+		}
+	case "UPDATE":
+		if len(snap.Post) != len(snap.Pre) {
+			return nil, apimsg.Errorf("快照的前像与后像行数不一致")
+		}
+		for r, pre := range snap.Pre {
+			post := snap.Post[r]
+			var changed []int
+			for i := range snap.Columns {
+				if !isPK[i] && !pre[i].Equal(post[i]) {
+					changed = append(changed, i)
+				}
+			}
+			if len(changed) == 0 {
+				continue // 这一行的值没变,不用回滚
+			}
+			var b rbBuilder
+			b.d = d
+			b.w("UPDATE " + table + " SET ")
+			for k, c := range changed {
+				if k > 0 {
+					b.w(", ")
+				}
+				b.w(d.q(snap.Columns[c]) + " = ")
+				if err := b.val(pre[c], masked[c]); err != nil {
+					return nil, err
+				}
+			}
+			b.w(" WHERE ")
+			if err := b.pkCond(snap, pkIdx, pre, masked); err != nil {
+				return nil, err
+			}
+			for _, c := range changed {
+				b.w(" AND " + d.q(snap.Columns[c]))
+				if d.mysql {
+					b.w(" <=> ")
+				} else {
+					b.w(" IS NOT DISTINCT FROM ")
+				}
+				if err := b.val(post[c], masked[c]); err != nil {
+					return nil, err
+				}
+			}
+			out = append(out, RollbackStep{Row: r, Kind: "update", SQL: b.sql.String(), Args: b.args, Preview: b.preview.String()})
+		}
+	default:
+		return nil, apimsg.Errorf("快照的语句类型 %s 不认识", snap.Verb)
+	}
+	return out, nil
+}
+
+// rbMaskedCols:预览里要打码的列 → 打码方式。规则的表名是 * 或快照的表名。
+func rbMaskedCols(snap *rollback.Snapshot, rules []SensitiveRule) map[int]string {
+	out := map[int]string{}
+	for i, c := range snap.Columns {
+		for _, r := range rules {
+			t := strings.TrimSpace(r.Table)
+			if (t == "*" || strings.EqualFold(t, snap.Table)) && strings.EqualFold(strings.TrimSpace(r.Column), c) {
+				style := r.Style
+				if style == "" {
+					style = MaskPartial
+				}
+				if prev, ok := out[i]; ok {
+					style = stricterStyle(prev, style)
+				}
+				out[i] = style
+			}
+		}
+	}
+	return out
+}
+
+type rbBuilder struct {
+	d       rbDialect
+	sql     strings.Builder
+	preview strings.Builder
+	args    []any
+}
+
+func (b *rbBuilder) w(s string) {
+	b.sql.WriteString(s)
+	b.preview.WriteString(s)
+}
+
+func (b *rbBuilder) val(v rollback.Value, mask string) error {
+	g, err := v.Go()
+	if err != nil {
+		return err
+	}
+	b.args = append(b.args, g)
+	if b.d.mysql {
+		b.sql.WriteString("?")
+	} else {
+		fmt.Fprintf(&b.sql, "$%d", len(b.args))
+	}
+	b.preview.WriteString(b.d.literal(v, mask))
+	return nil
+}
+
+func (b *rbBuilder) pkCond(snap *rollback.Snapshot, pkIdx []int, row []rollback.Value, masked map[int]string) error {
+	for k, i := range pkIdx {
+		if k > 0 {
+			b.w(" AND ")
+		}
+		b.w(b.d.q(snap.Columns[i]) + " = ")
+		if err := b.val(row[i], masked[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// literal 把值写成可读的 SQL 字面量(只用于预览)。mask 非空时打码:字符串化后按规则打码再加引号。
+func (d rbDialect) literal(v rollback.Value, mask string) string {
+	if v.IsNull() {
+		return "NULL"
+	}
+	text := ""
+	quoted := true
+	switch v.K {
+	case "s", "d":
+		text = v.S
+	case "i", "u", "f":
+		text, quoted = v.S, false
+	case "x":
+		text, quoted = "FALSE", false
+		if v.X {
+			text = "TRUE"
+		}
+	case "t":
+		if t, err := time.Parse(time.RFC3339Nano, v.T); err == nil {
+			text = t.Format("2006-01-02 15:04:05.999999999")
+		} else {
+			text = v.T
+		}
+	case "b":
+		if mask == "" {
+			if d.mysql {
+				return "X'" + hex.EncodeToString(v.B) + "'"
+			}
+			return `'\x` + hex.EncodeToString(v.B) + "'::bytea"
+		}
+		text = hex.EncodeToString(v.B)
+	}
+	if mask != "" {
+		text, quoted = MaskValue(text, mask), true
+	}
+	if !quoted {
+		return text
+	}
+	s := strings.ReplaceAll(text, "'", "''")
+	if d.mysql {
+		s = strings.ReplaceAll(s, `\`, `\\`)
+	}
+	return "'" + s + "'"
+}

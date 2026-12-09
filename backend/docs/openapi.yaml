@@ -1292,6 +1292,29 @@ paths:
       responses: { '200': { description: 文件流 } }
 
   # ---------------------------------------------------------------- 敏感字段
+  /rollback-snapshots:
+    get:
+      tags: [connections]
+      summary: 一张单据上的回滚快照
+      description: |
+        审批单执行、发布执行阶段里的 UPDATE / DELETE 执行前锁读出受影响的行,存成网关侧的加密快照(#367 起)。
+        这里列一张单据上的快照;只列调用者能访问的实例上的。
+      parameters:
+        - { name: sourceKind, in: query, required: true, schema: { type: string, enum: [approval, release] } }
+        - { name: sourceId, in: query, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK }
+  /rollback-snapshots/{id}/preview:
+    get:
+      tags: [connections]
+      summary: 回滚语句预览
+      description: |
+        按快照生成的回滚语句(DELETE → 逐行插回,UPDATE → 把值变了的列改回前像,条件带后像)。值内联、按实例所在分层的
+        脱敏开关与脱敏规则打码;最多列 200 行。每次预览记审计。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK }
   /sensitive-columns:
     get:
       tags: [connections]
