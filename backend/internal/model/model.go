@@ -85,6 +85,10 @@ type EnvTier struct {
 	// 直接下发,不等人点「确认执行」。默认关(迁移 0058):新建的、自定义的分层都按生产对待,
 	// 只有 dev / uat 回填成开。保存流程时与执行时各查一次(见 service.tierAllowsAutoExecute)。
 	AutoExecute bool `gorm:"column:auto_execute;not null;default:false" json:"autoExecute"`
+	// RollbackOptional:这一层上做不了回滚快照的 UPDATE / DELETE(写法认不出、没有主键、超上限 …)能不能照常执行(#371)。
+	// 关 = 拦下不执行;开 = 照常执行,结果与审计写明没有回滚脚本。默认关:新建、自定义的分层按生产对待;
+	// dev / uat 由 bootstrap.backfillTierRollbackOptional 打开一次。
+	RollbackOptional bool `gorm:"column:rollback_optional;not null" json:"rollbackOptional"`
 
 	// Derived connection defaults, previously the hardcoded connEnvMeta map.
 	ConnLayer   string `gorm:"size:64" json:"connLayer"`

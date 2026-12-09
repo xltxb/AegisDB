@@ -13,12 +13,12 @@
 .tgrid, .egrid { min-width: max-content; }
 /* 开关四列收窄并固定:它们是同一组东西,列宽一致才有一条能顺着往下看的竖线。
    合并表头 .thgroup 用同一套列宽,所以"管控策略配置"正好压在那四列上面。 */
-.tgrid .th, .tgrid .tr, .tgrid .thgroup { display: grid; grid-template-columns: minmax(200px, 1.6fr) 90px 90px 90px 90px 90px 90px 90px 116px minmax(170px, 1.2fr) 64px; gap: 10px; align-items: center; }
+.tgrid .th, .tgrid .tr, .tgrid .thgroup { display: grid; grid-template-columns: minmax(200px, 1.6fr) 90px 90px 90px 90px 90px 90px 90px 90px 116px minmax(170px, 1.2fr) 64px; gap: 10px; align-items: center; }
 .thgroup { padding: 8px 14px 0; }
 /* 开关列只有 90px:英文列头(DANGER BANNER / COUNTS AS PENDING / NO-WHERE GATE)在 .th 的
    nowrap 下会压到隔壁列上(黑盒 2026-10 工单 05)。这几格允许按词换行,不再越界。 */
 .tgrid .th > span { white-space: normal; line-height: 1.35; min-width: 0; overflow-wrap: break-word; }
-.thgroup .grouphd { grid-column: 2 / 9; text-align: center; padding-bottom: 6px; border-bottom: 1px solid var(--border-default); font: 600 10.5px var(--font-body); color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
+.thgroup .grouphd { grid-column: 2 / 10; text-align: center; padding-bottom: 6px; border-bottom: 1px solid var(--border-default); font: 600 10.5px var(--font-body); color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
 /* 执行窗口列表 */
 .wgrid { min-width: max-content; }
 .wgrid .th, .wgrid .tr { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(160px, 1.1fr) minmax(190px, 1.2fr) 210px 96px 72px; gap: 10px; align-items: center; }

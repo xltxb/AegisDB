@@ -38,7 +38,7 @@ const MAX_ENV_CHIPS = 3
 const BLANK_TIER = {
   code: '', displayName: '', templateCode: '', sortOrder: 0,
   requireMfa: false, dangerBanner: false, countsInPending: false, strictNoWhere: true, maskSensitive: true, bizExportRestrict: true,
-  autoExecute: false, connLayer: '', defaultRole: 'dba_l2',
+  autoExecute: false, rollbackOptional: false, connLayer: '', defaultRole: 'dba_l2',
 }
 
 export default function EnvTiersView() {
@@ -300,6 +300,7 @@ export default function EnvTiersView() {
               <span className="ctr" title={t('etColMaskHint')}>{t('etColMask')}</span>
               <span className="ctr" title={t('etColBizExportHint')}>{t('etColBizExport')}</span>
               <span className="ctr" title={t('etColAutoExecHint')}>{t('etColAutoExec')}</span>
+              <span className="ctr" title={t('etColRollbackOptHint')}>{t('etColRollbackOpt')}</span>
               <span className="ctr">{t('etColBaseline')}</span><span>{t('etColBound')}</span><span />
             </div>
             {envtier.tiers.map((tier) => (
@@ -322,6 +323,8 @@ export default function EnvTiersView() {
                 <div className={ctr} title={t('etColBizExportHint')}><VSwitch value={tier.bizExportRestrict} data-testid={'tier-bizexport-' + tier.code} onChange={sw(tier, (v) => ({ bizExportRestrict: v }))} /></div>
                 {/* 2026-10-30:发布流程能不能用「自动执行」阶段,默认只在 dev / uat 上开 */}
                 <div className={ctr} title={t('etColAutoExecHint')}><VSwitch value={tier.autoExecute} data-testid={'tier-autoexec-' + tier.code} onChange={sw(tier, (v) => ({ autoExecute: v }))} /></div>
+                {/* 2026-12:做不了回滚快照时照常执行还是拦下,默认只在 dev / uat 上照常执行 */}
+                <div className={ctr} title={t('etColRollbackOptHint')}><VSwitch value={tier.rollbackOptional} data-testid={'tier-rbopt-' + tier.code} onChange={sw(tier, (v) => ({ rollbackOptional: v }))} /></div>
                 {/* Radio semantics, not a switch: exactly one tier holds it, and
                     turning it off is never an option — only moving it elsewhere. */}
                 <div className="ctr">
@@ -371,6 +374,7 @@ export default function EnvTiersView() {
               <label className="chk" title={t('etColMaskHint')}><VSwitch value={tf.maskSensitive} onChange={(v) => patchTf({ maskSensitive: v })} />{t('etColMask')}</label>
               <label className="chk" title={t('etColBizExportHint')}><VSwitch value={tf.bizExportRestrict} onChange={(v) => patchTf({ bizExportRestrict: v })} />{t('etColBizExport')}</label>
               <label className="chk" title={t('etColAutoExecHint')}><VSwitch value={tf.autoExecute} onChange={(v) => patchTf({ autoExecute: v })} />{t('etColAutoExec')}</label>
+              <label className="chk" title={t('etColRollbackOptHint')}><VSwitch value={tf.rollbackOptional} onChange={(v) => patchTf({ rollbackOptional: v })} />{t('etColRollbackOpt')}</label>
             </div>
             <div className="ffoot">
               <VButton variant="secondary" height="34px" onClick={() => setTierForm(false)}>{t('btnCancel')}</VButton>

@@ -79,6 +79,10 @@ func (s *Services) CreateEnvTier(req dto.EnvTierCreateReq) (*model.EnvTier, erro
 	if req.AutoExecute != nil {
 		auto = *req.AutoExecute
 	}
+	rbOpt := tmplTier.RollbackOptional
+	if req.RollbackOptional != nil {
+		rbOpt = *req.RollbackOptional
+	}
 
 	t := &model.EnvTier{
 		Code:              code,
@@ -92,6 +96,7 @@ func (s *Services) CreateEnvTier(req dto.EnvTierCreateReq) (*model.EnvTier, erro
 		MaskSensitive:     mask,
 		BizExportRestrict: export,
 		AutoExecute:       auto,
+		RollbackOptional:  rbOpt,
 		ConnLayer:         strings.TrimSpace(req.ConnLayer),
 		DefaultRole:       strings.TrimSpace(req.DefaultRole),
 	}
@@ -147,6 +152,7 @@ func (s *Services) UpdateEnvTier(code string, req dto.EnvTierUpdateReq) (*model.
 	setBool(&t.MaskSensitive, req.MaskSensitive)
 	setBool(&t.BizExportRestrict, req.BizExportRestrict)
 	setBool(&t.AutoExecute, req.AutoExecute)
+	setBool(&t.RollbackOptional, req.RollbackOptional)
 	setStr(&t.ConnLayer, req.ConnLayer)
 	setStr(&t.DefaultRole, req.DefaultRole)
 	if err := s.Repo.UpdateEnvTier(t); err != nil {
