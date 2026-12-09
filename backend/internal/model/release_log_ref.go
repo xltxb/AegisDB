@@ -52,6 +52,8 @@ const (
 	RelLogBkMaskErr   = "bkMaskErr"   // 写脱敏规则失败(args: err)
 
 	RelLogStmtOk       = "stmtOk"       // args: pos, total, out, ms
+	RelLogRbSnap       = "rbSnap"       // 这一条做了回滚快照(args: pos)
+	RelLogRbNone       = "rbNone"       // 这一条没有回滚脚本、分层允许照常执行(args: pos, out = 原因)
 	RelLogStmtFail     = "stmtFail"     // args: pos, total, out, ms
 	RelLogStmtFailCont = "stmtFailCont" // args: pos, total, out, ms
 	RelLogAutoOn       = "autoOn"
@@ -132,7 +134,7 @@ var RelLogCodes = []string{
 	RelLogRaw, RelLogStageErr, RelLogNote, RelLogUnknown, RelLogReadBody, RelLogWaitMan, RelLogWaitManBy,
 	RelLogRevHead, RelLogRevSkipped, RelLogRevCounts, RelLogRevFinding, RelLogRevMore,
 	RelLogApExists, RelLogApCreateFail, RelLogApCreated, RelLogApApproved, RelLogApRejected, RelLogApExpired, RelLogApVoided,
-	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkCmd, RelLogBkExist, RelLogBkCheckFail, RelLogBkFail, RelLogBkDone, RelLogBkMask, RelLogBkMaskMiss, RelLogBkMaskErr,
+	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkCmd, RelLogBkExist, RelLogBkCheckFail, RelLogBkFail, RelLogBkDone, RelLogBkMask, RelLogBkMaskMiss, RelLogBkMaskErr, RelLogRbSnap, RelLogRbNone,
 	RelLogStmtOk, RelLogStmtFail, RelLogStmtFailCont, RelLogAutoOn, RelLogAutoOff, RelLogWaitExec, RelLogWaitExecBy,
 	RelLogNoCreator, RelLogMaint, RelLogTierFail, RelLogNoStmts, RelLogRecheckDeny, RelLogRecheckAppr, RelLogOSCNeedAppr,
 	RelLogHalted, RelLogHaltedFail, RelLogExecDone, RelLogExecDoneUnk, RelLogExecNote, RelLogPrevTrunc, RelLogPrevElided,
@@ -223,6 +225,10 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 第 " + a["pos"] + " 条认不出写到哪里,涉及带脱敏规则的表 " + a["tables"] + ";请给备份目标手工补上脱敏规则"
 	case RelLogBkMaskErr:
 		return "· 给备份目标写脱敏规则失败,未执行备份:" + a["err"]
+	case RelLogRbSnap:
+		return "    ↳ 已生成回滚快照,可在发布详情里发起回滚"
+	case RelLogRbNone:
+		return "    ↳ 没有回滚脚本(分层允许照常执行):" + a["out"]
 	case RelLogStmtOk:
 		return "· [" + a["pos"] + "/" + a["total"] + "] " + a["out"] + " (" + a["ms"] + "ms)"
 	case RelLogStmtFail:

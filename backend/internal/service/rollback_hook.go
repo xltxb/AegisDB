@@ -25,10 +25,15 @@ type rollbackHook struct {
 	optional bool                 // 分层的「回滚脚本可缺」
 	pos      int                  // 已经走到第几条(从 1 起)
 
-	snapshots []int64  // 生成的快照
-	missing   []string // 照常执行、没有回滚脚本的:"第 n 条:原因"
-	blocked   bool     // 有一条按分层策略没有执行
-	executed  int      // 真正下发过的语句条数(拦下的那条不算)
+	snapshots []int64        // 生成的快照
+	missing   []rollbackMiss // 照常执行、没有回滚脚本的
+	blocked   bool           // 有一条按分层策略没有执行
+	executed  int            // 真正下发过的语句条数(拦下的那条不算)
+}
+
+type rollbackMiss struct {
+	pos int
+	err error
 }
 
 func withRollbackHook(ctx context.Context, h *rollbackHook) context.Context {
@@ -79,7 +84,7 @@ func (s *Services) runStmt(ctx context.Context, conn *model.Connection, stmt str
 		return res
 	case errors.As(err, &ns):
 		if h.optional {
-			h.missing = append(h.missing, apimsg.Sprintf("第 %d 条:%s", h.pos, err).S)
+			h.missing = append(h.missing, rollbackMiss{pos: h.pos, err: err})
 			h.executed++
 			return s.Executor.Run(ctx, conn, stmt, timeout)
 		}
@@ -106,7 +111,11 @@ func (h *rollbackHook) decorate(res gateway.ExecResult) gateway.ExecResult {
 		m = apimsg.Sprintf("%s · 已生成回滚快照 %d 份,可在单据详情里发起回滚", m, n)
 	}
 	if len(h.missing) > 0 {
-		m = apimsg.Sprintf("%s · 以下语句没有回滚脚本(分层允许照常执行):%s", m, strings.Join(h.missing, ";"))
+		list := make([]string, len(h.missing))
+		for i, x := range h.missing {
+			list[i] = apimsg.Sprintf("第 %d 条:%s", x.pos, x.err).S
+		}
+		m = apimsg.Sprintf("%s · 以下语句没有回滚脚本(分层允许照常执行):%s", m, strings.Join(list, ";"))
 	}
 	res.Output, res.OutputRef = m.S, m.Ref
 	return res

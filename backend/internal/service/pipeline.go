@@ -1050,6 +1050,11 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 	// 发布内容在一条专用连接上逐条跑,跑完断开(见 execSession):同一个会话,也不占终端的池
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
 	defer done()
+	// UPDATE / DELETE 执行前做回滚快照(#375);做不了时按分层的「回滚脚本可缺」照常执行或在这一条停下
+	hook := s.newRollbackHook(conn, RollbackSnapshotMeta{SourceKind: model.RollbackFromRelease, SourceID: rel.ID, StageID: st.ID, CreatedBy: rel.CreatorID})
+	if hook != nil {
+		ctx = withRollbackHook(ctx, hook)
+	}
 	flow := gateway.NewScriptFlow(conn.Engine) // WHENEVER / EXIT(SQL*Plus 脚本)
 	var failed []string
 	exitPos := 0
@@ -1068,7 +1073,12 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 			s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultExecuted, rel.RelNo, "exec")
 			continue
 		}
-		res := s.Executor.Run(flow.Context(ctx), conn, execs[i], timeout)
+		snaps, misses := 0, 0
+		if hook != nil {
+			hook.pos = i // 在线变更语句不经过 runStmt,按下标对齐
+			snaps, misses = len(hook.snapshots), len(hook.missing)
+		}
+		res := s.runStmt(flow.Context(ctx), conn, execs[i], timeout)
 		flow.Update(res.Binds)
 		if res.Err != nil && flow.ContinueOnError() {
 			withOut(b.add(model.RelLogStmtFailCont, "pos", model.Itoa(i+1), "total", model.Itoa(len(stmts)), "ms", msText(res.Ms)), res, 300)
@@ -1093,6 +1103,17 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 		}
 		withOut(b.add(model.RelLogStmtOk, "pos", model.Itoa(i+1), "total", model.Itoa(len(stmts)), "ms", msText(res.Ms)), res, 200)
 		b.raw(execLogText(stmts[i]))
+		if hook != nil && len(hook.snapshots) > snaps {
+			b.add(model.RelLogRbSnap, "pos", model.Itoa(i+1))
+		}
+		if hook != nil && len(hook.missing) > misses {
+			e := hook.missing[len(hook.missing)-1].err
+			r := b.add(model.RelLogRbNone, "pos", model.Itoa(i+1), "out", e.Error())
+			if ref := apimsg.RefOf(e); ref != nil {
+				r.Args["ns"] = "outText"
+				r.Parts = []model.RuleRef{*ref}
+			}
+		}
 		// A statement that returned a result SET gets it echoed into the log:
 		// releases carry SELECTs to verify their own work, and the operator
 		// reading the run wants to see what came back, not re-run the query.

@@ -1083,6 +1083,8 @@
     bkFail: '· Backup statement {pos}/{total} failed: {inner} ({ms}ms)',
     bkDone: '· Backup done · {n} statement(s)',
     stmtOk: '· [{pos}/{total}] {inner} ({ms}ms)',
+    rbSnap: '    ↳ Rollback snapshot taken; a rollback can be started from the release details',
+    rbNone: '    ↳ No rollback script (allowed by the tier): {inner}',
     stmtFail: '· Statement {pos}/{total} failed: {inner} ({ms}ms)',
     stmtFailCont: '· Statement {pos}/{total} failed (WHENEVER SQLERROR CONTINUE, carrying on): {inner} ({ms}ms)',
     autoOn: '· Auto-execute: the tier allows it, so this ran without a manual confirmation',

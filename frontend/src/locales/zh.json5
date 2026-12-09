@@ -1121,6 +1121,8 @@
     bkFail: '· 备份第 {pos}/{total} 条失败: {out} ({ms}ms)',
     bkDone: '· 备份完成 · {n} 条语句',
     stmtOk: '· [{pos}/{total}] {out} ({ms}ms)',
+    rbSnap: '    ↳ 已生成回滚快照,可在发布详情里发起回滚',
+    rbNone: '    ↳ 没有回滚脚本(分层允许照常执行):{out}',
     stmtFail: '· 第 {pos}/{total} 条失败: {out} ({ms}ms)',
     stmtFailCont: '· 第 {pos}/{total} 条失败(WHENEVER SQLERROR CONTINUE,继续): {out} ({ms}ms)',
     autoOn: '· 自动执行:分层允许自动执行,未经人工确认直接下发',
