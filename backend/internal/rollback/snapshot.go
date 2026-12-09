@@ -5,10 +5,10 @@
 package rollback
 
 import (
+	"aegisdb/internal/apimsg"
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -82,7 +82,7 @@ func Of(v any) (Value, error) {
 	case *big.Float, *big.Rat, *big.Int:
 		return Value{K: "d", S: fmt.Sprint(x)}, nil
 	}
-	return Value{}, fmt.Errorf("不认识的列值类型 %T", v)
+	return Value{}, apimsg.Errorf("不认识的列值类型 %T", v)
 }
 
 // Go 把 Value 还原成可以作为查询参数的值。十进制文本按字符串交回,由数据库按列类型转换。
@@ -111,7 +111,7 @@ func (v Value) Go() (any, error) {
 	case "x":
 		return v.X, nil
 	}
-	return nil, fmt.Errorf("不认识的值种类 %q", v.K)
+	return nil, apimsg.Errorf("不认识的值种类 %q", v.K)
 }
 
 // IsNull 报告这个值是不是 NULL。
@@ -143,7 +143,7 @@ func Seal(s *Snapshot, fileID string) ([]byte, error) {
 }
 
 // ErrTampered:文件解不开(被改过、换过,或密钥不对)。
-var ErrTampered = errors.New("回滚快照文件校验失败:文件被改动或替换过,或网关密钥已更换")
+var ErrTampered = apimsg.Errorf("回滚快照文件校验失败:文件被改动或替换过,或网关密钥已更换")
 
 // Open 解开 Seal 的结果。
 func Open(sealed []byte, fileID string) (*Snapshot, error) {
@@ -164,7 +164,7 @@ func Open(sealed []byte, fileID string) (*Snapshot, error) {
 		return nil, err
 	}
 	if s.Version != FormatVersion {
-		return nil, fmt.Errorf("回滚快照的格式版本 %d 不认识", s.Version)
+		return nil, apimsg.Errorf("回滚快照的格式版本 %d 不认识", s.Version)
 	}
 	return &s, nil
 }
