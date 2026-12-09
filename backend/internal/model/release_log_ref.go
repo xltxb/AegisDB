@@ -47,6 +47,9 @@ const (
 	RelLogBkCheckFail = "bkCheckFail" // 无法确认备份目标是否已存在(args: target, err)
 	RelLogBkFail      = "bkFail"      // args: pos, total, out, ms
 	RelLogBkDone      = "bkDone"      // args: n
+	RelLogBkMask      = "bkMask"      // 备份副本跟上了源的脱敏规则(args: target, cols)
+	RelLogBkMaskMiss  = "bkMaskMiss"  // 认不出备份写到哪里,规则没能跟上(args: pos, tables)
+	RelLogBkMaskErr   = "bkMaskErr"   // 写脱敏规则失败(args: err)
 
 	RelLogStmtOk       = "stmtOk"       // args: pos, total, out, ms
 	RelLogStmtFail     = "stmtFail"     // args: pos, total, out, ms
@@ -129,7 +132,7 @@ var RelLogCodes = []string{
 	RelLogRaw, RelLogStageErr, RelLogNote, RelLogUnknown, RelLogReadBody, RelLogWaitMan, RelLogWaitManBy,
 	RelLogRevHead, RelLogRevSkipped, RelLogRevCounts, RelLogRevFinding, RelLogRevMore,
 	RelLogApExists, RelLogApCreateFail, RelLogApCreated, RelLogApApproved, RelLogApRejected, RelLogApExpired, RelLogApVoided,
-	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkCmd, RelLogBkExist, RelLogBkCheckFail, RelLogBkFail, RelLogBkDone,
+	RelLogBkNoSQL, RelLogBkEmpty, RelLogBkVerb, RelLogBkFile, RelLogBkFunc, RelLogBkCmd, RelLogBkExist, RelLogBkCheckFail, RelLogBkFail, RelLogBkDone, RelLogBkMask, RelLogBkMaskMiss, RelLogBkMaskErr,
 	RelLogStmtOk, RelLogStmtFail, RelLogStmtFailCont, RelLogAutoOn, RelLogAutoOff, RelLogWaitExec, RelLogWaitExecBy,
 	RelLogNoCreator, RelLogMaint, RelLogTierFail, RelLogNoStmts, RelLogRecheckDeny, RelLogRecheckAppr, RelLogOSCNeedAppr,
 	RelLogHalted, RelLogHaltedFail, RelLogExecDone, RelLogExecDoneUnk, RelLogExecNote, RelLogPrevTrunc, RelLogPrevElided,
@@ -214,6 +217,12 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 备份第 " + a["pos"] + "/" + a["total"] + " 条失败: " + a["out"] + " (" + a["ms"] + "ms)"
 	case RelLogBkDone:
 		return "· 备份完成 · " + a["n"] + " 条语句"
+	case RelLogBkMask:
+		return "· 备份目标 " + a["target"] + " 已带上源的脱敏规则:" + a["cols"]
+	case RelLogBkMaskMiss:
+		return "· 第 " + a["pos"] + " 条认不出写到哪里,涉及带脱敏规则的表 " + a["tables"] + ";请给备份目标手工补上脱敏规则"
+	case RelLogBkMaskErr:
+		return "· 给备份目标写脱敏规则失败,未执行备份:" + a["err"]
 	case RelLogStmtOk:
 		return "· [" + a["pos"] + "/" + a["total"] + "] " + a["out"] + " (" + a["ms"] + "ms)"
 	case RelLogStmtFail:

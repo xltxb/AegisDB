@@ -931,6 +931,10 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	}
 	creator, _ := s.Repo.GetUserByID(rel.CreatorID)
 	var b relLog
+	// 副本跟上源的脱敏规则(#363):在执行前写,备份一落地就已经受规则管
+	if err := s.followBackupMasks(rel, conn, stmts, creator, &b); err != nil {
+		return failStage(model.RelLogBkMaskErr, "err", err.Error())
+	}
 	total := 0
 	// 整段备份在一条专用连接上跑,跑完断开(见 execSession)
 	ctx, done := s.execSession(s.withTierMasking(context.Background(), conn), conn)
