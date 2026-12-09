@@ -956,6 +956,9 @@ func (e *RiskEngine) ScanStatementFor(engine, tier, sql string) (string, string,
 // dictTextFor 是高危字典要扫的文本。SQL 引擎就是语句本身;非 SQL 引擎扫的是命令对应的 SQL 词
 // (Mongo 的 drop → DROP、Redis 的 DEL → DELETE、Cosmos 的删容器 → DROP …,见各引擎的 *_judge.go),
 // 运维在字典里写的是 SQL 的说法。判定(EvaluateFor)与脚本扫描(ScanStatementFor)共用它(#315)。
+// DictTextFor:非 SQL 命令给高危字典扫的 SQL 说法(DELETE、TRUNCATE、DROP …),供包外按 SQL 口径归类。
+func DictTextFor(engine, sql string) string { return dictTextFor(engine, sql) }
+
 func dictTextFor(engine, sql string) string {
 	switch engineFamily(engine) {
 	case familyMongo:

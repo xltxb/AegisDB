@@ -85,6 +85,10 @@ func releaseChangeType(declared, engine string, stmts []string) (string, error) 
 func changeKindOf(engine, stmt string) (verb, kind string) {
 	if gateway.NonSQLEngine(engine) {
 		verb, c := gateway.StatementVerbCapability(engine, stmt)
+		// 清库、删索引 / 集合这类在 SQL 里是 TRUNCATE / DROP 的命令,与 SQL 一样归 DDL(#361)
+		if w := strings.Fields(strings.ToUpper(gateway.DictTextFor(engine, stmt))); len(w) > 0 && (w[0] == "TRUNCATE" || w[0] == "DROP") {
+			return verb, model.ChangeDDL
+		}
 		switch c {
 		case "select", "write":
 			return verb, model.ChangeDML
