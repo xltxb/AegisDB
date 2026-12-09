@@ -1323,6 +1323,25 @@ paths:
               properties: { reason: { type: string } }
       responses:
         '200': { description: OK }
+  /rollback-tickets:
+    post:
+      tags: [connections]
+      summary: '[terminal] 整单回滚'
+      description: |
+        一张回滚单覆盖一张审批单 / 发布单上所有还能回滚的快照(#389):按执行的倒序(后执行的先回滚)在一个事务里回滚,
+        任一份出错整体撤销。已回滚、已过期、已作废或已挂在进行中回滚单上的快照不纳入。按高危审批,批准后在审批页执行。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceKind, sourceId, reason]
+              properties:
+                sourceKind: { type: string, enum: [approval, release] }
+                sourceId: { type: integer, format: int64 }
+                reason: { type: string }
+      responses:
+        '200': { description: OK }
   /rollback-snapshots/{id}/preview:
     get:
       tags: [connections]

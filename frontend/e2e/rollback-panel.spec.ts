@@ -90,3 +90,26 @@ test('设置页:回滚快照四项读回已存的值,保存时带上', async ({ 
   await expect.poll(() => saved.length).toBeGreaterThan(0)
   expect(saved[saved.length - 1]).toMatchObject({ 'rollback.maxRows': 5000, 'rollback.retentionDays': 30, 'rollback.maxTotalMB': 2048, 'rollback.savePath': '/data/rb' })
 })
+
+// 整单回滚(#389):两份以上还能回滚的快照时给「回滚整单」,提交到 /rollback-tickets。
+test('两份以上可回滚的快照:回滚整单,提交单据与原因', async ({ page }) => {
+  const posts: any[] = []
+  await open(page, [SNAP, { ...SNAP, id: 6, stmtPos: 2, verb: 'DELETE' }])
+  await page.route('**/api/v1/rollback-tickets', (r) => {
+    posts.push(r.request().postDataJSON())
+    return r.fulfill(envelope({ id: 13, approvalNo: 'AP-9303' }))
+  })
+  await page.getByTestId('rb-request-all').click()
+  await expect(page.getByTestId('rb-submit-all')).toBeDisabled()
+  await page.getByTestId('rb-reason-all').fill('整单撤回')
+  await page.getByTestId('rb-submit-all').click()
+  await expect.poll(() => posts.length).toBe(1)
+  expect(posts[0]).toEqual({ sourceKind: 'approval', sourceId: 11, reason: '整单撤回' })
+  await expect(page.locator('.toast', { hasText: 'AP-9303' })).toBeVisible()
+})
+
+test('只有一份可回滚的快照时不给「回滚整单」', async ({ page }) => {
+  await open(page, [SNAP, { ...SNAP, id: 6, stmtPos: 2, status: 'rolled_back' }])
+  await expect(page.getByTestId('rb-snap-6')).toBeVisible()
+  await expect(page.getByTestId('rb-request-all')).toHaveCount(0)
+})

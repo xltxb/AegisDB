@@ -54,3 +54,22 @@ func (h *Handler) RequestRollback(c *gin.Context) {
 		resp.FailErr(c, resp.CodeBadRequest, err)
 	}
 }
+
+// RequestRollbackBySource 整单回滚(#389):body {sourceKind, sourceId, reason}。
+func (h *Handler) RequestRollbackBySource(c *gin.Context) {
+	var req struct {
+		SourceKind string `json:"sourceKind"`
+		SourceID   int64  `json:"sourceId"`
+		Reason     string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	ap, err := h.Svc.RequestRollbackBySource(middleware.CurrentUser(c), req.SourceKind, req.SourceID, req.Reason)
+	switch err {
+	case nil:
+		resp.OK(c, gin.H{"id": ap.ID, "approvalNo": ap.ApNo})
+	case service.ErrForbidden:
+		resp.Fail(c, resp.CodeForbidden, "无权查看这份回滚快照")
+	default:
+		resp.FailErr(c, resp.CodeBadRequest, err)
+	}
+}

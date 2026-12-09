@@ -71,3 +71,10 @@ func (r *Repo) RollbackFileIDs() (map[string]bool, error) {
 	}
 	return out, err
 }
+
+// RollbackSnapshotsOfTicket 是挂在一张回滚单上的快照(整单回滚时有多份),按执行顺序排。
+func (r *Repo) RollbackSnapshotsOfTicket(approvalID int64) ([]model.RollbackSnapshot, error) {
+	var rows []model.RollbackSnapshot
+	err := r.db.Where("rollback_id = ?", approvalID).Order("stage_id asc, stmt_pos asc, id asc").Find(&rows).Error
+	return rows, err
+}
