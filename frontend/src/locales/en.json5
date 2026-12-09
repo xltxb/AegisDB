@@ -1564,6 +1564,8 @@
     m82a58f89: ' secret=changed',
     // $out 只能写同库的集合名
     m219bb155: '{\'$\'}out may only name a collection in the same database',
+    // %s
+    m347cd9c5: '{0}',
     // %s %q 不是合法的 Oracle 标识符,拒绝拼入编译语句
     m345beea3: '{0} {1} is not a valid Oracle identifier; refusing to put it into a compile statement',
     // %s %s 已创建,但编译有 %d 个错误(对象为 INVALID):
@@ -1572,6 +1574,10 @@
     m6f760958: '{0} · {1} rows · {2} parts, ready to download on the Export page (the unzip password is in the task details)',
     // %s · %s
     mc59a938f: '{0} · {1}',
+    // %s · 以下语句没有回滚脚本(分层允许照常执行):%s
+    m6033a9cb: '{0} · These statements have no rollback script (allowed by the tier): {1}',
+    // %s · 已生成回滚快照 %d 份,可在单据详情里发起回滚
+    m3f79317d: '{0} · {1} rollback snapshot(s) taken; a rollback can be started from the ticket details',
     // %s — %s
     m964803c2: '{0} — {1}',
     // %s …其余 %d 个
@@ -3348,6 +3354,8 @@
     m26849e7c: 'The configuration of stage {0} is not valid JSON',
     // 第 %d 条:%s
     m1158a3af: 'statement {0}: {1}',
+    // 第 %d 条做不了回滚快照,按分层策略没有执行:%s。可以改写成能备份的写法(单表、有主键、条件里没有易变函数、受影响的行在上限以内)后重新提单,或请管理员打开该分层的「回滚脚本可缺」
+    m628b6076: 'Statement {0} cannot take a rollback snapshot, so the tier policy did not run it: {1}. Rewrite it in a form that can be backed up (single table, primary key, no volatile functions in the condition, affected rows within the limit) and submit again, or ask an admin to turn on Rollback optional for the tier',
     // 第 %d 条语句已被规则禁止(%s),脚本在此中止
     mad48c4d0: 'Statement {0} is forbidden by a rule ({1}); the script stopped here',
     // 第 %d 条语句现在被禁止执行(%s),请确认你有权执行这份脚本
