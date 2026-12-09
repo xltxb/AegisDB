@@ -69,6 +69,13 @@ func newTestApp(t *testing.T, opts ...func(*Config)) *testApp {
 		t.Cleanup(func() { sqlDB.Close() })
 	}
 	repo := repository.New(db)
+	// 回滚快照默认写到相对路径 rollback/:测试里任何一次审批单 / 发布执行的 UPDATE、DELETE 都会落一份,
+	// 不改到临时目录就会在源码树里留下文件(#377)。
+	if dir, err := json.Marshal(t.TempDir()); err == nil {
+		if err := repo.SetSetting("rollback.savePath", string(dir)); err != nil {
+			t.Fatalf("rollback.savePath: %v", err)
+		}
+	}
 	crypto.SetSecretKey(cfg.JWT.Secret)
 	service.AllowPrivateWebhookTargets = true // stub webhook/Lark servers run on loopback
 	service.AllowInsecureSSO = true           // stub SSO runs on plain-http loopback
