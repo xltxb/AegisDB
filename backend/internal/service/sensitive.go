@@ -156,3 +156,72 @@ func validateMaskStyle(style string) error {
 	}
 	return apimsg.Errorf("脱敏方式只能是 partial / full / hash")
 }
+
+// followBackupMasks 把源上生效的脱敏规则复制给发布备份点写出的副本(#363)。
+//
+// 脱敏规则按表名配置,备份副本用的是新名字,不跟上的话查副本时结果原样回传。目标上已有同表同列的规则
+// (含停用的)不动:那是管理员的决定。认不出目标的 SQL 语句若提到带规则的表,在日志里提示手工补。
+// 写规则失败时返回错误,备份不执行 —— 不能先落一份不受规则管的副本。
+func (s *Services) followBackupMasks(rel *model.Release, conn *model.Connection, stmts []string, actor *model.User, log *relLog) error {
+	rows, err := s.Repo.ListSensitiveColumns()
+	if err != nil {
+		return err
+	}
+	rules := make([]gateway.SensitiveRule, 0, len(rows))
+	for _, r := range rows {
+		if r.Enabled {
+			rules = append(rules, gateway.SensitiveRule{Table: r.Tbl, Column: r.ColumnName, Style: r.MaskStyle})
+		}
+	}
+	if len(rules) == 0 {
+		return nil
+	}
+	created := false
+	defer func() {
+		if created {
+			s.invalidateSensitiveCache()
+		}
+	}()
+	for i, stmt := range stmts {
+		target, follow, ok := gateway.BackupMaskFollow(conn.Engine, stmt, rules)
+		if !ok {
+			if src := gateway.BackupMaskSources(stmt, rules); len(src) > 0 {
+				log.add(model.RelLogBkMaskMiss, "pos", model.Itoa(i+1), "tables", strings.Join(src, ", "))
+			}
+			continue
+		}
+		var cols []string
+		seen := map[string]bool{}
+		for _, f := range follow {
+			col := strings.ToLower(f.Column)
+			if seen[col] {
+				continue
+			}
+			seen[col] = true
+			if _, err := s.Repo.GetSensitiveColumnBy(target, f.Column); err == nil {
+				continue
+			}
+			style := f.Style
+			if style == "" {
+				style = gateway.MaskPartial
+			}
+			row := &model.SensitiveColumn{
+				Tbl: clipColumn(target, 128), ColumnName: clipColumn(f.Column, 128), MaskStyle: style, Enabled: true,
+				Note:      clipColumn("发布 "+rel.RelNo+" 的备份点自动添加,跟随源上的同名字段", 255),
+				CreatedBy: rel.CreatorID, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			}
+			if err := s.Repo.CreateSensitiveColumn(row); err != nil {
+				return err
+			}
+			created = true
+			cols = append(cols, f.Column)
+			if actor != nil {
+				s.auditAdminAction(actor, "release.backup.sensitive.follow "+rel.RelNo+" "+target+"."+f.Column)
+			}
+		}
+		if len(cols) > 0 {
+			log.add(model.RelLogBkMask, "target", target, "cols", strings.Join(cols, ", "))
+		}
+	}
+	return nil
+}
