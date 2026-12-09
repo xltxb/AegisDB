@@ -29,7 +29,7 @@ type cosmosQuery struct {
 
 // cosmosParseQuery:SELECT … FROM 容器 [[AS] 别名] [JOIN …] [WHERE …] …
 func cosmosParseQuery(s string) (*cosmosQuery, error) {
-	toks, err := ddbTokens(s)
+	toks, err := lexTokens(s, true)
 	if err != nil {
 		return nil, err
 	}
@@ -87,34 +87,37 @@ var cosmosKeywords = map[string]bool{
 
 func cosmosKeyword(w string) bool { return cosmosKeywords[strings.ToUpper(w)] }
 
-// cosmosKeyed:WHERE 的最外层(没有 OR、NOT)对每一个分区键路径都写了等值或 IN 条件。路径写成 别名.a.b 或
-// 别名["a"]["b"](paths 是容器定义里的 /a/b)。
+// cosmosKeyed:WHERE 的最外层 AND 链里,每一个分区键路径都有一项 别名.路径 = 字面量或参数,或
+// 别名.路径 IN (字面量或参数, …)。路径写成 别名.a.b 或 别名["a"]["b"](paths 是容器定义里的 /a/b)。
+// 这一项前面只能是 WHERE 开头或 AND,后面只能是结尾、AND 或 ORDER / GROUP / OFFSET / LIMIT:
+// 两边接别的运算符(?:、??、再一个 = …)时它不再是一个过滤条件;右边是别的路径(o.pk = o.pk)时恒真。
+// 最外层出现 OR / NOT 时整体不算。
 func cosmosKeyed(q *cosmosQuery, paths []string) bool {
 	if len(paths) == 0 {
 		return false
 	}
 	have := map[string]bool{}
-	depth := 0
 	w := q.Where
-	for i := 0; i < len(w); i++ {
-		t := w[i]
+	depth := 0
+	for _, t := range w {
 		if t.kind == 'p' {
 			switch t.text {
-			case "(", "{":
+			case "(", "{", "[":
 				depth++
-			case ")", "}":
+			case ")", "}", "]":
 				depth--
 			}
 			continue
 		}
-		if depth != 0 {
-			continue
-		}
-		if t.is("OR") || t.is("NOT") {
+		if depth == 0 && (t.is("OR") || t.is("NOT")) {
 			return false
 		}
-		// 别名开头的路径
-		if t.kind != 'w' || t.text != q.Alias {
+	}
+	for i := 0; i < len(w); i++ {
+		if i > 0 && !w[i-1].is("AND") {
+			continue
+		}
+		if w[i].kind != 'w' || w[i].text != q.Alias {
 			continue
 		}
 		var segs []string
@@ -132,10 +135,40 @@ func cosmosKeyed(q *cosmosQuery, paths []string) bool {
 			}
 			break
 		}
-		if len(segs) > 0 && j < len(w) && ((w[j].kind == 'p' && w[j].text == "=") || w[j].is("IN")) {
-			have["/"+strings.Join(segs, "/")] = true
+		if len(segs) == 0 || j >= len(w) {
+			continue
 		}
-		i = j - 1
+		end := -1
+		switch {
+		case w[j].kind == 'p' && w[j].text == "=":
+			end = cosmosLiteral(w, j+1)
+		case w[j].is("IN") && j+1 < len(w) && w[j+1].kind == 'p' && w[j+1].text == "(":
+			k := j + 2
+			for k < len(w) {
+				e := cosmosLiteral(w, k)
+				if e < 0 {
+					break
+				}
+				if e < len(w) && w[e].kind == 'p' && w[e].text == "," {
+					k = e + 1
+					continue
+				}
+				if e < len(w) && w[e].kind == 'p' && w[e].text == ")" {
+					end = e + 1
+				}
+				break
+			}
+		}
+		if end < 0 {
+			continue
+		}
+		if end < len(w) {
+			n := w[end]
+			if !(n.is("AND") || n.is("ORDER") || n.is("GROUP") || n.is("OFFSET") || n.is("LIMIT")) {
+				continue
+			}
+		}
+		have["/"+strings.Join(segs, "/")] = true
 	}
 	for _, p := range paths {
 		if !have[p] {
@@ -143,6 +176,26 @@ func cosmosKeyed(q *cosmosQuery, paths []string) bool {
 		}
 	}
 	return true
+}
+
+// cosmosLiteral:w[i] 起是字面量(字符串、数字、true / false / null,数字前可带负号)或参数 @名字,
+// 返回它之后的位置;不是时返回 -1。
+func cosmosLiteral(w []ddbTok, i int) int {
+	if i >= len(w) {
+		return -1
+	}
+	t := w[i]
+	switch {
+	case t.kind == 's' || t.kind == 'n':
+		return i + 1
+	case t.kind == 'w' && (t.is("true") || t.is("false") || t.is("null")):
+		return i + 1
+	case t.kind == 'p' && t.text == "@" && i+1 < len(w) && w[i+1].kind == 'w':
+		return i + 2
+	case t.kind == 'p' && t.text == "-" && i+1 < len(w) && w[i+1].kind == 'n':
+		return i + 2
+	}
+	return -1
 }
 
 // ---------------------------------------------------------------- 操作名 + JSON
