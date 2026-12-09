@@ -310,7 +310,7 @@ func RenderRule(r *RuleRef) string {
 	case RuleCassandraFullScan:
 		return "严格模式 · Cassandra 全表扫描(没有按分区键过滤或用了 ALLOW FILTERING,会拖慢集群)"
 	case RuleDynamoHighRisk:
-		return "DynamoDB 高危操作 " + r.Args["op"] + "(删除表、从备份恢复或导入导出整表、改备份与全局表、把数据流出到 Kinesis、改资源策略、认不出的命令)· 需审批"
+		return "DynamoDB 高危操作 " + r.Args["op"] + "(删除表、从备份恢复或导入导出整表、改备份与全局表、把数据流出到 Kinesis、开启 TTL、停止流出到 Kinesis、改资源策略、认不出的命令)· 需审批"
 	case RuleESHighRisk:
 		return "Elasticsearch 高危操作 " + r.Args["op"] + "(在服务器上跑脚本、删除多个索引、改集群 / 节点 / 快照 / 许可 / 安全配置、从远端集群搬数据、停别的任务、认不出的端点)· 需审批"
 	case RuleRedisHighRisk:

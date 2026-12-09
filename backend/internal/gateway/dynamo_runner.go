@@ -292,7 +292,8 @@ func (r *dynamoRunner) Run(ctx context.Context, cmd string, opts RunOptions) (Ru
 		}
 		return r.itemsResult(ctx, ddbTableOf(c), esGet(o, "Items"), nil, limit, notice), nil
 	}
-	o, err := r.callRaw(ctx, c.API, []byte(c.Raw))
+	// 发判定时解析出的参数,不发原样的文本:判定看的和服务器收到的是同一份(#353)
+	o, err := r.call(ctx, c.API, c.Body)
 	if err != nil {
 		return RunResult{}, err
 	}
