@@ -67,7 +67,7 @@ func RollbackPlan(engine, stmt string) (*sqlutil.DML, error) {
 	if err != nil {
 		var u *sqlutil.ErrDMLUnsupported
 		if errors.As(err, &u) {
-			return nil, noSnapshot(apimsg.Errorf("认不出的写法:%s", u.Reason))
+			return nil, noSnapshot(apimsg.Errorf("认不出的写法:%s", dmlReason(u)))
 		}
 		return nil, noSnapshot(apimsg.Errorf("认不出的写法:%s", err.Error()))
 	}

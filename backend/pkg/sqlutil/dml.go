@@ -34,13 +34,18 @@ type DML struct {
 	Volatile string   // 条件或排序里出现的易变函数(RAND、NOW …),没有时为 ""
 }
 
-// ErrDMLUnsupported 是"认不出"的原因。
-type ErrDMLUnsupported struct{ Reason string }
+// ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
+// 换成走文案表的句子,界面才能按读者语言显示。
+type ErrDMLUnsupported struct {
+	Reason string
+	Format string
+	Args   []any
+}
 
 func (e *ErrDMLUnsupported) Error() string { return e.Reason }
 
 func unsupported(format string, a ...any) error {
-	return &ErrDMLUnsupported{Reason: fmt.Sprintf(format, a...)}
+	return &ErrDMLUnsupported{Reason: fmt.Sprintf(format, a...), Format: format, Args: a}
 }
 
 type dmlTok struct {

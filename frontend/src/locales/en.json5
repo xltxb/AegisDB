@@ -1982,6 +1982,10 @@
     m4dc0d14a: 'SELECT is not run through the gateway: switch databases with \\c <number> in the terminal, or set the database number on the connection',
     // SELECT 列表中出现子查询(标量子查询),应改为 LEFT JOIN + 聚合
     m80d022e0: 'A subquery appears in the SELECT list (scalar subquery); rewrite it as LEFT JOIN + aggregation',
+    // SET 里的列属于别的表:%s
+    m448be85d: 'A column in SET belongs to another table: {0}',
+    // SET 里的行构造写法
+    m126e2532: 'Row-constructor form in SET',
     // SHOW TABLE 没有结果
     m6a1ed89b: 'SHOW TABLE returned nothing',
     // SQL Server 的 EXPLAIN 要单独成批:EXPLAIN <一条语句>
@@ -2020,6 +2024,10 @@
     m220f8e5c: 'Trino metadata is read per catalog: enter a catalog in the database field',
     // UPDATE 改了主键列 %s
     mb2605162: 'The UPDATE changes primary key column {0}',
+    // UPDATE 没有 SET
+    m7f93eab1: 'UPDATE without SET',
+    // UPDATE 没有改任何列
+    m77b7ca8b: 'The UPDATE changes no column',
     // UPDATE 行镜像不成对
     m02b7b2b3: 'UPDATE row images are not paired',
     // URL 必须使用 http/https
@@ -2030,6 +2038,10 @@
     ma53ac1f7: 'USE is not run through the gateway: switch keyspaces with \\c <keyspace> in the terminal, or set the default keyspace on the connection; statements can also write keyspace.table',
     // VARCHAR(%d) 超过约定上限 %d,超长文本建议独立表存储
     mb0c7a294: 'VARCHAR({0}) exceeds the agreed limit of {1}; store long text in a separate table',
+    // WHERE CURRENT OF 游标
+    mb85f139f: 'WHERE CURRENT OF a cursor',
+    // WHERE 后面是空的
+    med0155a8: 'Nothing after WHERE',
     // WHERE 条件对列使用了函数 %s(),索引将失效
     m43e8d48b: 'The WHERE clause applies function {0}() to a column, which defeats the index',
     // WITH RECURSIVE 在分布式执行下无法下推,会退化为单点计算
@@ -2204,6 +2216,8 @@
     me05565dc: 'A window can include at most {0} databases',
     // 一次只能执行一条语句
     m64dc7536: 'Only one statement can run at a time',
+    // 一次只能是一条语句
+    mc9620e0e: 'Only one statement at a time',
     // 一次性窗口的结束时间须晚于当前时间,且时长不超过 31 天
     mc2294d7c: 'A one-off window must end in the future and last no more than 31 days',
     // 一次换班最长 31 天
@@ -2218,6 +2232,8 @@
     ma2073de0: 'Unsupported operation',
     // 不支持的数据库引擎:%s
     m8e296cce: 'Unsupported database engine: {0}',
+    // 不是 UPDATE / DELETE
+    m59d19ce3: 'Not an UPDATE / DELETE',
     // 不是本服务账号名下凭据提交的升级单,无权查看
     mc9316ace: 'This release was not submitted by a credential of this service account; you may not view it',
     // 不能停用最后一位管理员:停用之后没有人能再启用任何账户,只能直接改数据库。请先指派另一位管理员。
@@ -2678,6 +2694,10 @@
     m8e93377c: 'The note cannot exceed 200 characters',
     // 复制表会在每个 DN 上各存一份:请确认该表在百万行以下,且不是事实表或维表
     m32ac1a72: 'A replicated table is stored once on every DN; make sure it is under a million rows and is not a fact or dimension table',
+    // 多表 DELETE
+    m0b620fee: 'Multi-table DELETE',
+    // 多表写法
+    m082a3f54: 'Multi-table form',
     // 姓名过长(上限 %d 个字符)
     mc29f4cd1: 'The name is too long (max {0} characters)',
     // 子查询中调用了不稳定函数 %s() —— 会导致计划无法下推
@@ -2698,6 +2718,10 @@
     m021127c0: 'The length {1} of column {0} exceeds the limit of {2}',
     // 字段名不能为空
     mf6feb872: 'The column name cannot be empty',
+    // 字符串的引号没有合上
+    mf726d80c: 'Unclosed string quote',
+    // 字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode
+    me1d8d548: 'A string contains a backslash; whether it escapes depends on the server sql_mode',
     // 字符集 %s 不符合规范,应为 %s
     m2bd239e2: 'Character set {0} does not meet the standard; it should be {1}',
     // 存储引擎 %s 不符合规范,应为 %s
@@ -2890,8 +2914,16 @@
     m7b0ff132: 'Approval bot linked',
     // 已被 %s 终止
     m6e436095: 'Stopped by {0}',
+    // 带 %s 的多表写法
+    m4bb5f722: 'Multi-table form with {0}',
+    // 带 IGNORE 的写法
+    mf077fdc6: 'Form with IGNORE',
     // 带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行
     m3a8dfe30: 'UPDATE with LIMIT: when rows tie in the order, the locking read and the update may pick different rows',
+    // 带 RETURNING 的写法
+    mcc33b5ec: 'Form with RETURNING',
+    // 带 WITH 的语句
+    m3c28eb54: 'Statement with WITH',
     // 平台里没有这个实例
     ma1c1a427: 'No such instance on the platform',
     // 库字段填 catalog,或 catalog.schema(字母、数字、下划线、连字符)
@@ -3224,6 +3256,8 @@
     m3aa1c03a: 'Identifier {0} is a reserved word and must be quoted when used; rename it',
     // 标识符 %s 长度 %d 超过上限 %d
     md44dca37: 'Identifier {0} has length {1}, exceeding the limit of {2}',
+    // 标识符的引号没有合上
+    mb081f924: 'Unclosed identifier quote',
     // 校验失败
     m2da7449d: 'Verification failed',
     // 根因分类不在可选范围内:%q
@@ -3368,6 +3402,8 @@
     m4a12c987: 'Package {0}: {1}',
     // 程序包是 Oracle 专有对象,当前实例 %s 的引擎为 %s
     m0f64bb3b: 'Packages are Oracle-only objects; instance {0} runs {1}',
+    // 空语句
+    m1a3796e2: 'Empty statement',
     // 窗口不存在
     m402e94fd: 'Window not found',
     // 窗口定义无效
@@ -3484,6 +3520,8 @@
     m310028ff: 'The gateway restarted and interrupted the migration; the shadow table and progress are kept, so you can "Resume" or "Abandon" it on the ticket',
     // 网关重启,迁移中断;影子表已不在,无法续跑,原表未切换
     ma93dcd91: 'The gateway restarted and interrupted the migration; the shadow table is gone, so it cannot resume; the original table was not switched',
+    // 美元引号没有合上
+    m7e2b2041: 'Unclosed dollar quote',
     // 聚集函数内使用了 ORDER BY,不支持下推
     mb7eaf214: 'ORDER BY inside an aggregate function cannot be pushed down',
     // 能力矩阵禁止:命令被拒绝
@@ -3568,10 +3606,14 @@
     m8445b3fa: 'Table name {0} is {1} characters long, over the limit of {2}',
     // 表名不合法
     m20afdc40: 'Invalid table name',
+    // 表名层级太多:%s
+    m247493d0: 'Too many name parts: {0}',
     // 表名或列名含有无法安全拼接的字符,未做数据探测
     md40d52cc: 'The table or column name contains characters that cannot be safely quoted; data probing skipped',
     // 表名规则的正则无效: %s
     m20af8a86: 'The table name rule\'s regular expression is invalid: {0}',
+    // 表后面带 %s
+    m6abb5f05: 'Table followed by {0}',
     // 要写 partitionKey(分区键的值)
     mc39bfcd0: 'partitionKey (the partition key value) is required',
     // 要写 throughput(手动,RU/s)或 autoscaleMax(自动伸缩的上限)
@@ -3624,8 +3666,22 @@
     md65c6fb8: 'Unbind failed',
     // 订阅 binlog(%s): %w
     m8c968946: 'Subscribing to the binlog ({0}): {1}',
+    // 认不出 LIMIT
+    mbd91dc65: 'Unrecognised LIMIT',
+    // 认不出 ORDER BY
+    m2cca9a1c: 'Unrecognised ORDER BY',
+    // 认不出 SET 的列
+    mafcc9159: 'Unrecognised SET column',
+    // 认不出别名
+    m9cdfe4f3: 'Unrecognised alias',
+    // 认不出的 DELETE
+    m7fd872c9: 'Unrecognised DELETE',
     // 认不出的写法:%s
     mc4e1b6d3: 'Unsupported statement form: {0}',
+    // 认不出表之后的内容
+    m9e12bcc9: 'Unrecognised content after the table',
+    // 认不出表名
+    mc4087d0e: 'Unrecognised table name',
     // 认证失败次数过多,请稍后再试
     m1ec40582: 'Too many failed authentication attempts; please try again later',
     // 记录失败
@@ -3710,6 +3766,8 @@
     mcc2e9883: 'The statement matches a forbidden pattern: {0}',
     // 语句未匹配要求的模式: %s
     ma3f2c03f: 'The statement does not match the required pattern: {0}',
+    // 语句里有 MySQL 的可执行注释或优化器提示
+    m7fa11300: 'The statement has a MySQL executable comment or optimizer hint',
     // 请为服务账号指定至少一个角色
     m7eb98a19: 'Assign at least one role to the service account',
     // 请先在【系统设置 · 网关】配置上传脚本保存路径
