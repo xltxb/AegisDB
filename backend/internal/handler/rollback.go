@@ -1,0 +1,37 @@
+package handler
+
+import (
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"aegisdb/internal/middleware"
+	"aegisdb/internal/service"
+	"aegisdb/pkg/resp"
+)
+
+// ListRollbackSnapshots 列一张单据上的回滚快照:?sourceKind=approval|release&sourceId=…(#379)。
+func (h *Handler) ListRollbackSnapshots(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Query("sourceId"), 10, 64)
+	rows, err := h.Svc.RollbackSnapshotsOf(middleware.CurrentUser(c), c.Query("sourceKind"), id)
+	if err != nil {
+		resp.FailErr(c, resp.CodeBadRequest, err)
+		return
+	}
+	resp.OK(c, rows)
+}
+
+// PreviewRollback 是一份快照的回滚语句预览(按脱敏规则打码)。
+func (h *Handler) PreviewRollback(c *gin.Context) {
+	p, err := h.Svc.PreviewRollback(middleware.CurrentUser(c), pathID(c))
+	switch err {
+	case nil:
+		resp.OK(c, p)
+	case service.ErrNotFound:
+		resp.Fail(c, resp.CodeBadRequest, "回滚快照不存在")
+	case service.ErrForbidden:
+		resp.Fail(c, resp.CodeForbidden, "无权查看这份回滚快照")
+	default:
+		resp.FailErr(c, resp.CodeBadRequest, err)
+	}
+}

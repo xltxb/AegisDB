@@ -2578,6 +2578,8 @@
     m519f19f9: 'Command intercepted; approval required',
     // 回复超过 %d MB,请缩小查询范围
     mfa5a2a06: 'The response is larger than {0} MB; narrow the query',
+    // 回滚快照不存在
+    m1bbb76c7: 'Rollback snapshot not found',
     // 回滚快照已占满容量上限,这一份存不下;请清理或调高 rollback.maxTotalMB
     m91641c4b: 'Rollback snapshots have reached the capacity limit; this one cannot be stored. Clean up or raise rollback.maxTotalMB',
     // 回滚快照文件校验失败:文件被改动或替换过,或网关密钥已更换
@@ -2942,6 +2944,12 @@
     meabb9aa7: 'The shortcut must be between 1 and 9',
     // 快照已过期,请重新采集诊断
     mf74d443b: 'The snapshot has expired; re-collect and diagnose',
+    // 快照所在的实例已不存在
+    mdadd69fb: 'The instance of this snapshot no longer exists',
+    // 快照的前像与后像行数不一致
+    m20c73630: 'The snapshot has different numbers of before and after rows',
+    // 快照的语句类型 %s 不认识
+    m2cb125e7: 'Unknown statement type {0} in the snapshot',
     // 打开 AI 辅助需要先填写密钥
     m332f1c97: 'Enter an API key before turning on AI assist',
     // 打开 DBMS_OUTPUT 失败: %w
@@ -3080,6 +3088,8 @@
     m7965a9c3: 'You may not view this task',
     // 无权查看该工单的脚本
     m5ce70902: 'You may not view this ticket\'s script',
+    // 无权查看这份回滚快照
+    m26961513: 'You may not view this rollback snapshot',
     // 无权校验:审计链校验限监督角色(管理员 / 负责人 / 审计员)
     mfe35d0e7: 'Not allowed to verify: audit chain verification is limited to supervisory roles (admin / lead / auditor)',
     // 无权申请

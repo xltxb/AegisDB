@@ -420,6 +420,9 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		// 执行由**发起人**发起,不是审批动作的一部分 —— 所以它是一个独立的接口,
 		// 而不是 approve 的副作用。
 		a.POST("/approvals/:id/execute", menu("terminal"), h.ExecuteApproval)
+		// 回滚快照(#379):能访问那台实例的人才看得到;预览按脱敏规则打码、记审计
+		a.GET("/rollback-snapshots", h.ListRollbackSnapshots)
+		a.GET("/rollback-snapshots/:id/preview", h.PreviewRollback)
 		a.POST("/approvals/:id/reject", menu("approve"), h.RejectApproval)
 		// 撤回挂在 terminal 菜单下,不是 approve:发起人常常是从终端提交的那个人,
 		// 他不一定有审批菜单 —— 而这张单本来就是他的。
