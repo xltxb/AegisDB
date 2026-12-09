@@ -32,7 +32,7 @@ Redis 不是 SQL,命令是「命令名 + 参数」。只看命令名不够:同�
    - 高危字典:操作映射到 SQL 的词(删除类 → `DELETE`、`FLUSH*` → `TRUNCATE`、`RENAME`、`CONFIG SET` → `ALTER`、
      `ACL SETUSER / DELUSER` → `GRANT` / `REVOKE`)再交给字典,沿用各环境的配置。
    - 新规则 `redisHighRisk`,各环境都要审批:清库、`KEYS`、脚本、服务器配置 / 持久化 / 复制 / 集群、模块、`DEBUG`、
-     停别人的连接、ACL 的改动、`MIGRATE`、表里没有的命令。
+     停别人的连接、ACL 的改动、`MIGRATE`、表里没有的命令;`SCAN` 系列的 `COUNT` 超过 100000 时与 `KEYS` 一样算高危(#359)。
 4. **会话状态命令不执行**:`SELECT`(切库用终端的 `\c 库号`,或在连接上填库号)、`MULTI / EXEC / DISCARD / WATCH`、订阅、
    `MONITOR`、`AUTH`、`HELLO`、`RESET`、改连接属性的 `CLIENT` 子命令。它们判成读(不碰数据),Runner 拒绝并说明原因。
 5. **执行**(`redis_runner.go`):命令原样发给服务器,不重试(写命令重发一次就是写两次)。

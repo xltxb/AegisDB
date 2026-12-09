@@ -40,7 +40,8 @@ MongoDB 不是 SQL。ADR 0004 已经给它一个判定方言(按方法链读动�
    - 高危字典:操作映射到 SQL 的词(删除类 → `DELETE`、`drop…` → `DROP`、`renameCollection` → `RENAME`、`collMod` → `ALTER`、
      授予 / 收回 → `GRANT` / `REVOKE`)再交给字典,沿用各环境的配置。
    - 新规则 `mongoHighRisk`,各环境都要审批:`$where` / `$function` / `$accumulator`(在服务器上执行 JavaScript)、`mapReduce`、
-     `dropDatabase`、`killOp`、认不出或管理用的数据库命令(`runCommand` 里的 `dropDatabase`、`killOp`、`shutdown` 等)。
+     `dropDatabase`、`killOp`、认不出或管理用的数据库命令(`runCommand` 里的 `dropDatabase`、`killOp`、`shutdown` 等;`explain` 包着的命令按里面那条看)。
+     多文档写的过滤条件是一眼看得出的恒真写法(`_id: {$exists: true}`、`$expr: true`、`$or` 里有空条件等)时,与空条件一样按无条件处理(#359)。
 4. **执行**(`mongo_runner.go`):每条命令翻译成一份数据库命令文档(`find` / `aggregate` / `insert` / `update` / `delete` /
    `findAndModify` / `createIndexes` …)交给服务器。
    - 选项按方法列白名单,写进命令文档的固定位置;白名单之外的选项报错 —— 原样拼进去的键可能盖掉网关放的过滤条件。

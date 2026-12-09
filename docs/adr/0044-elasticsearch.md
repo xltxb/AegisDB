@@ -33,7 +33,7 @@ Elasticsearch 的接口是 REST:一条命令是一个 HTTP 请求,读写由方�
    - 高危字典:删索引 → `DROP`,按查询删 / 删文档 / `_bulk` 里的删除 → `DELETE`,改 mapping / settings、关闭索引、改集群设置 →
      `ALTER`,`_security` 的写 → `GRANT` / `REVOKE`,沿用各环境的配置。
    - 新规则 `esHighRisk`,各环境都要审批:请求体里有脚本(`script`、`scripted_metric` 等)、删多个索引、改集群 / 节点 /
-     快照 / 许可 / 存储的脚本、改安全配置、停任务、从远端集群搬数据(`_reindex` 的 `source.remote`)、认不出的端点。
+     快照 / 许可 / 存储的脚本、改安全配置、停任务、从远端集群搬数据(`_reindex` 的 `source.remote`)、认不出的端点;用通配或逗号删多个数据流(#359)。
    - 能力由整条命令定(同一个端点,方法与路径一起决定),判定通过方言的 `StatementCapability` 取,不由动词反推。
 4. **执行**(`es_runner.go`):请求原样发给服务器,不重试(写请求重发一次就是写两次),不走进程的代理设置,一次回复最多读 64 MB。
    - 结果按回复的形状成表:搜索的命中一行一份文档(`_index`、`_id`、有分数时 `_score`,然后是 `_source` 的顶层字段,嵌套的
