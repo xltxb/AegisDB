@@ -1,0 +1,475 @@
+package sqlutil
+
+import (
+	"fmt"
+	"strings"
+)
+
+// 单表 UPDATE / DELETE 的轮廓,给数据变更回滚脚本用(#365)。
+//
+// 回滚脚本要在执行前按原语句的条件锁读受影响的行,所以必须确切知道:改的是哪一张表、条件是什么。
+// 这里只认识得出的单表写法,别的一律返回"认不出"与原因 —— 认错的代价是备份与实际改动对不上,
+// 而认不出只会按环境策略处理(拦下或照常执行并写明没有回滚脚本)。条件原文原样交回数据库,不做改写。
+
+// DMLDialect 是解析用的方言。
+type DMLDialect int
+
+const (
+	DMLMySQL    DMLDialect = iota // MySQL、MariaDB、TiDB、OceanBase(MySQL 模式)、PolarDB …
+	DMLPostgres                   // PostgreSQL、PolarDB-PG …
+)
+
+// DML 是一条单表 UPDATE / DELETE 的轮廓。
+type DML struct {
+	Verb     string   // UPDATE / DELETE
+	Schema   string   // 库 / schema,没写时为 ""
+	Table    string   // 表名(去掉引号)
+	TableSQL string   // 原文里的表引用(带引号与库名),拼语句时原样用
+	Only     bool     // PG 的 ONLY
+	Alias    string   // 别名,没有时为 ""
+	SetCols  []string // UPDATE 改的列(去掉引号与别名前缀)
+	Where    string   // WHERE 之后的原文,没有 WHERE 时为 ""
+	OrderBy  string   // ORDER BY 之后的原文(MySQL)
+	Limit    string   // LIMIT 之后的原文(MySQL)
+	Volatile string   // 条件或排序里出现的易变函数(RAND、NOW …),没有时为 ""
+}
+
+// ErrDMLUnsupported 是"认不出"的原因。
+type ErrDMLUnsupported struct{ Reason string }
+
+func (e *ErrDMLUnsupported) Error() string { return e.Reason }
+
+func unsupported(format string, a ...any) error {
+	return &ErrDMLUnsupported{Reason: fmt.Sprintf(format, a...)}
+}
+
+type dmlTok struct {
+	kind byte // w 词、q 引号标识符、s 字符串、n 数字、p 标点 / 运算符
+	text string
+	pos  int // 在原文里的起点
+	end  int // 在原文里的终点(不含)
+}
+
+func (t dmlTok) is(w string) bool { return t.kind == 'w' && strings.EqualFold(t.text, w) }
+
+// dmlLex 把一条语句切成词。注释丢掉;字符串、标识符引号按方言认。
+func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
+	var out []dmlTok
+	s := sql
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f':
+			i++
+		case c == '-' && i+1 < len(s) && s[i+1] == '-':
+			// MySQL 的 -- 注释后面要跟空白;否则 1--1 是减负一
+			if d == DMLMySQL && i+2 < len(s) && !isSpace(s[i+2]) {
+				out = append(out, dmlTok{'p', "-", i, i + 1})
+				i++
+				continue
+			}
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case c == '#' && d == DMLMySQL:
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			if d == DMLMySQL && i+2 < len(s) && (s[i+2] == '!' || s[i+2] == '+') {
+				return nil, unsupported("语句里有 MySQL 的可执行注释或优化器提示")
+			}
+			j := strings.Index(s[i+2:], "*/")
+			if j < 0 {
+				return nil, unsupported("注释没有合上")
+			}
+			i += j + 4
+		case c == '\'' || (c == '"' && d == DMLMySQL):
+			mode := quoteLiteral
+			if d == DMLMySQL {
+				mode = quoteRejectBackslash
+			}
+			j, err := dmlQuoted(s, i, c, mode)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dmlTok{'s', s[i:j], i, j})
+			i = j
+		case (c == 'E' || c == 'e') && d == DMLPostgres && i+1 < len(s) && s[i+1] == '\'':
+			j, err := dmlQuoted(s, i+1, '\'', quoteEscape)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dmlTok{'s', s[i:j], i, j})
+			i = j
+		case c == '$' && d == DMLPostgres:
+			if tag, ok := dollarTag(s, i); ok {
+				j := strings.Index(s[i+len(tag):], tag)
+				if j < 0 {
+					return nil, unsupported("美元引号没有合上")
+				}
+				end := i + len(tag) + j + len(tag)
+				out = append(out, dmlTok{'s', s[i:end], i, end})
+				i = end
+				continue
+			}
+			j := i + 1 // $1 参数
+			for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+				j++
+			}
+			out = append(out, dmlTok{'p', s[i:j], i, j})
+			i = j
+		case c == '`' && d == DMLMySQL, c == '"' && d == DMLPostgres:
+			j := i + 1
+			var b strings.Builder
+			for {
+				if j >= len(s) {
+					return nil, unsupported("标识符的引号没有合上")
+				}
+				if s[j] == c {
+					if j+1 < len(s) && s[j+1] == c {
+						b.WriteByte(c)
+						j += 2
+						continue
+					}
+					break
+				}
+				b.WriteByte(s[j])
+				j++
+			}
+			out = append(out, dmlTok{'q', b.String(), i, j + 1})
+			i = j + 1
+		case isWordStart(c):
+			j := i
+			for j < len(s) && isWordPart(s[j]) {
+				j++
+			}
+			out = append(out, dmlTok{'w', s[i:j], i, j})
+			i = j
+		case c >= '0' && c <= '9' || c == '.' && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9':
+			j := i
+			for j < len(s) && (isWordPart(s[j]) || s[j] == '.') {
+				j++
+			}
+			out = append(out, dmlTok{'n', s[i:j], i, j})
+			i = j
+		default:
+			out = append(out, dmlTok{'p', string(c), i, i + 1})
+			i++
+		}
+	}
+	return out, nil
+}
+
+const (
+	quoteLiteral         = iota // 反斜杠是普通字符(PG 的标准字符串)
+	quoteEscape                 // 反斜杠转义下一个字符(PG 的 E'')
+	quoteRejectBackslash        // 遇到反斜杠就拒绝(MySQL)
+)
+
+// dmlQuoted 读一个引号串,返回它之后的位置。
+// MySQL 的字符串遇到反斜杠时拒绝:它是不是转义取决于 sql_mode(NO_BACKSLASH_ESCAPES),边界读错会让
+// 备份用的条件与实际执行的条件不一致。
+func dmlQuoted(s string, i int, q byte, mode int) (int, error) {
+	j := i + 1
+	for {
+		if j >= len(s) {
+			return 0, unsupported("字符串的引号没有合上")
+		}
+		switch {
+		case s[j] == '\\' && mode == quoteRejectBackslash:
+			return 0, unsupported("字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode")
+		case s[j] == '\\' && mode == quoteEscape:
+			j += 2
+			continue
+		case s[j] == q:
+			if j+1 < len(s) && s[j+1] == q {
+				j += 2
+				continue
+			}
+			return j + 1, nil
+		}
+		j++
+	}
+}
+
+func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
+func isWordStart(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+func isWordPart(c byte) bool { return isWordStart(c) || c >= '0' && c <= '9' || c == '$' }
+
+// dmlVolatile:在锁读与执行之间可能取到不同值的函数。条件里有它们时,锁读出来的行与实际改动的行可能不一致。
+var dmlVolatile = map[string]bool{
+	"RAND": true, "RANDOM": true, "UUID": true, "UUID_SHORT": true, "GEN_RANDOM_UUID": true, "UUID_GENERATE_V4": true,
+	"NOW": true, "SYSDATE": true, "CURRENT_TIMESTAMP": true, "LOCALTIMESTAMP": true, "LOCALTIME": true,
+	"CURTIME": true, "CURRENT_TIME": true, "CURDATE": true, "CURRENT_DATE": true, "UTC_TIMESTAMP": true,
+	"UNIX_TIMESTAMP": true, "CLOCK_TIMESTAMP": true, "STATEMENT_TIMESTAMP": true, "TIMEOFDAY": true,
+	"NEXTVAL": true, "SETVAL": true, "LAST_INSERT_ID": true, "CONNECTION_ID": true, "SLEEP": true, "PG_SLEEP": true,
+}
+
+// clauseEnd:顶层出现这些词时,当前子句结束。
+var dmlClauseWords = map[string]bool{"WHERE": true, "ORDER": true, "LIMIT": true, "RETURNING": true, "FROM": true, "USING": true}
+
+// ParseDML 解析一条单表 UPDATE / DELETE;认不出时返回 *ErrDMLUnsupported。
+func ParseDML(sql string, d DMLDialect) (*DML, error) {
+	toks, err := dmlLex(sql, d)
+	if err != nil {
+		return nil, err
+	}
+	for len(toks) > 0 && toks[len(toks)-1].kind == 'p' && toks[len(toks)-1].text == ";" {
+		toks = toks[:len(toks)-1]
+	}
+	for _, t := range toks {
+		if t.kind == 'p' && t.text == ";" {
+			return nil, unsupported("一次只能是一条语句")
+		}
+	}
+	if len(toks) == 0 {
+		return nil, unsupported("空语句")
+	}
+	out := &DML{}
+	i := 0
+	switch {
+	case toks[0].is("UPDATE"):
+		out.Verb = "UPDATE"
+		i = 1
+	case toks[0].is("DELETE"):
+		out.Verb = "DELETE"
+		i = 1
+	case toks[0].is("WITH"):
+		return nil, unsupported("带 WITH 的语句")
+	default:
+		return nil, unsupported("不是 UPDATE / DELETE")
+	}
+	// 修饰词
+	for i < len(toks) {
+		switch {
+		case d == DMLMySQL && (toks[i].is("LOW_PRIORITY") || toks[i].is("QUICK")):
+			i++
+			continue
+		case toks[i].is("IGNORE"):
+			return nil, unsupported("带 IGNORE 的写法")
+		}
+		break
+	}
+	if out.Verb == "DELETE" {
+		if i >= len(toks) || !toks[i].is("FROM") {
+			return nil, unsupported("多表 DELETE")
+		}
+		i++
+	}
+	if d == DMLPostgres && i < len(toks) && toks[i].is("ONLY") {
+		out.Only = true
+		i++
+	}
+	// 表
+	start := i
+	var parts []string
+	for {
+		if i >= len(toks) || (toks[i].kind != 'w' && toks[i].kind != 'q') {
+			return nil, unsupported("认不出表名")
+		}
+		if toks[i].kind == 'w' && dmlReserved[strings.ToUpper(toks[i].text)] {
+			return nil, unsupported("认不出表名")
+		}
+		parts = append(parts, toks[i].text)
+		i++
+		if i < len(toks) && toks[i].kind == 'p' && toks[i].text == "." {
+			i++
+			continue
+		}
+		break
+	}
+	if len(parts) > 2 {
+		return nil, unsupported("表名层级太多:%s", strings.Join(parts, "."))
+	}
+	out.Table = parts[len(parts)-1]
+	if len(parts) == 2 {
+		out.Schema = parts[0]
+	}
+	out.TableSQL = sql[toks[start].pos:toks[i-1].end]
+	if d == DMLPostgres && i < len(toks) && toks[i].kind == 'p' && toks[i].text == "*" {
+		i++ // UPDATE t * —— 与不写相同(含子表)
+	}
+	// 别名
+	if i < len(toks) && toks[i].is("AS") {
+		i++
+		if i >= len(toks) || (toks[i].kind != 'w' && toks[i].kind != 'q') {
+			return nil, unsupported("认不出别名")
+		}
+		out.Alias = toks[i].text
+		i++
+	} else if i < len(toks) && (toks[i].kind == 'q' || toks[i].kind == 'w' && !dmlReserved[strings.ToUpper(toks[i].text)]) {
+		out.Alias = toks[i].text
+		i++
+	}
+	if i < len(toks) && toks[i].kind == 'p' && toks[i].text == "," {
+		return nil, unsupported("多表写法")
+	}
+	if i < len(toks) && (toks[i].is("JOIN") || toks[i].is("INNER") || toks[i].is("LEFT") || toks[i].is("RIGHT") ||
+		toks[i].is("CROSS") || toks[i].is("STRAIGHT_JOIN") || toks[i].is("NATURAL")) {
+		return nil, unsupported("多表写法")
+	}
+	if i < len(toks) && (toks[i].is("PARTITION") || toks[i].is("USE") || toks[i].is("FORCE") || toks[i].is("TABLESAMPLE")) {
+		return nil, unsupported("表后面带 %s", strings.ToUpper(toks[i].text))
+	}
+	// 子句
+	clauses := dmlClauses(toks, i)
+	if out.Verb == "UPDATE" {
+		set, ok := clauses["SET"]
+		if !ok || len(set) == 0 {
+			return nil, unsupported("UPDATE 没有 SET")
+		}
+		cols, err := setColumns(set, out)
+		if err != nil {
+			return nil, err
+		}
+		out.SetCols = cols
+	} else if _, ok := clauses["SET"]; ok {
+		return nil, unsupported("认不出的 DELETE")
+	}
+	if _, ok := clauses["?"]; ok {
+		return nil, unsupported("认不出表之后的内容")
+	}
+	for _, k := range []string{"FROM", "USING"} {
+		if _, ok := clauses[k]; ok {
+			return nil, unsupported("带 %s 的多表写法", k)
+		}
+	}
+	if _, ok := clauses["RETURNING"]; ok {
+		return nil, unsupported("带 RETURNING 的写法")
+	}
+	if w, ok := clauses["WHERE"]; ok {
+		if len(w) == 0 {
+			return nil, unsupported("WHERE 后面是空的")
+		}
+		if w[0].is("CURRENT") && len(w) > 1 && w[1].is("OF") {
+			return nil, unsupported("WHERE CURRENT OF 游标")
+		}
+		out.Where = sql[w[0].pos:w[len(w)-1].end]
+	}
+	if o, ok := clauses["ORDER"]; ok {
+		if d != DMLMySQL || len(o) < 2 || !o[0].is("BY") {
+			return nil, unsupported("认不出 ORDER BY")
+		}
+		out.OrderBy = sql[o[1].pos:o[len(o)-1].end]
+	}
+	if l, ok := clauses["LIMIT"]; ok {
+		if d != DMLMySQL || len(l) == 0 {
+			return nil, unsupported("认不出 LIMIT")
+		}
+		out.Limit = sql[l[0].pos:l[len(l)-1].end]
+	}
+	for _, k := range []string{"WHERE", "ORDER", "LIMIT"} {
+		ts := clauses[k]
+		for j, t := range ts {
+			if t.kind != 'w' || !dmlVolatile[strings.ToUpper(t.text)] {
+				continue
+			}
+			// 列名恰好叫 now 时不算:函数后面跟括号,或是不带括号的 CURRENT_* / LOCALTIME* 写法
+			u := strings.ToUpper(t.text)
+			call := j+1 < len(ts) && ts[j+1].kind == 'p' && ts[j+1].text == "("
+			if call || strings.HasPrefix(u, "CURRENT_") || strings.HasPrefix(u, "LOCAL") {
+				out.Volatile = u
+				break
+			}
+		}
+		if out.Volatile != "" {
+			break
+		}
+	}
+	return out, nil
+}
+
+// dmlReserved:不能当别名的词。
+var dmlReserved = map[string]bool{
+	"SET": true, "WHERE": true, "ORDER": true, "LIMIT": true, "RETURNING": true, "FROM": true, "USING": true,
+	"JOIN": true, "INNER": true, "LEFT": true, "RIGHT": true, "CROSS": true, "NATURAL": true, "STRAIGHT_JOIN": true,
+	"PARTITION": true, "USE": true, "FORCE": true, "IGNORE": true, "TABLESAMPLE": true, "ONLY": true, "AS": true,
+}
+
+// dmlClauses 把表之后的词按顶层的子句关键字分开。"?" 收开头不属于任何子句的词。
+// 顶层的 FROM 一律当子句(PG 的 IS DISTINCT FROM 也会被当成 FROM,结果是"认不出",方向是保守的)。
+func dmlClauses(toks []dmlTok, i int) map[string][]dmlTok {
+	out := map[string][]dmlTok{}
+	key := "?"
+	depth := 0
+	for ; i < len(toks); i++ {
+		t := toks[i]
+		if t.kind == 'p' {
+			switch t.text {
+			case "(", "[":
+				depth++
+			case ")", "]":
+				depth--
+			}
+		}
+		if depth == 0 && t.kind == 'w' {
+			u := strings.ToUpper(t.text)
+			_, seen := out[u]
+			if !seen && (u == "SET" && key == "?" || dmlClauseWords[u]) {
+				key = u
+				out[key] = []dmlTok{}
+				continue
+			}
+		}
+		out[key] = append(out[key], t)
+	}
+	if len(out["?"]) == 0 {
+		delete(out, "?")
+	}
+	return out
+}
+
+// setColumns 读出 SET 里被赋值的列(顶层逗号分开的 列 = 表达式)。
+func setColumns(set []dmlTok, d *DML) ([]string, error) {
+	var cols []string
+	depth := 0
+	expectCol := true
+	for j := 0; j < len(set); j++ {
+		t := set[j]
+		if t.kind == 'p' {
+			switch t.text {
+			case "(":
+				if expectCol {
+					return nil, unsupported("SET 里的行构造写法")
+				}
+				depth++
+			case ")":
+				depth--
+			case ",":
+				if depth == 0 {
+					expectCol = true
+				}
+			}
+			continue
+		}
+		if !expectCol || depth != 0 {
+			continue
+		}
+		if t.kind != 'w' && t.kind != 'q' {
+			return nil, unsupported("认不出 SET 的列")
+		}
+		name := t.text
+		k := j + 1
+		if k+1 < len(set) && set[k].kind == 'p' && set[k].text == "." {
+			// 别名.列 或 表.列
+			if !strings.EqualFold(t.text, d.Alias) && !strings.EqualFold(t.text, d.Table) {
+				return nil, unsupported("SET 里的列属于别的表:%s", t.text)
+			}
+			name = set[k+1].text
+			k += 2
+		}
+		if k >= len(set) || set[k].kind != 'p' || set[k].text != "=" {
+			return nil, unsupported("认不出 SET 的列")
+		}
+		cols = append(cols, name)
+		expectCol = false
+		j = k
+	}
+	if len(cols) == 0 {
+		return nil, unsupported("UPDATE 没有改任何列")
+	}
+	return cols, nil
+}
