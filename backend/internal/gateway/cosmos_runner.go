@@ -887,6 +887,27 @@ func (r *cosmosRunner) MaskResult(query string, cols []string, data [][]string, 
 	}
 	sensitive := func(s string) bool { return active.whole[strings.ToLower(strings.TrimSpace(s))] }
 	touched, whole := map[int]bool{}, map[int]bool{}
+	// 查询文本里提到敏感字段(标识符,或引号里的属性名 c['phone'];JOIN 的来源也算):结果的哪一列装着它
+	// 说不准,整个结果打码(#355)
+	if c.Query != nil {
+		style := ""
+		for _, w := range esWordRe.FindAllString(c.Text, -1) {
+			if sensitive(w) {
+				style = stricterStyle(style, ix.styleFor(w))
+			}
+		}
+		if style != "" {
+			for i := range cols {
+				for _, row := range data {
+					if i < len(row) {
+						row[i] = MaskValue(row[i], style)
+					}
+				}
+				touched[i] = true
+			}
+			return redisMaskedNames(cols, touched)
+		}
+	}
 	for i, col := range cols {
 		if sensitive(col) {
 			for _, row := range data {

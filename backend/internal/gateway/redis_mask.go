@@ -60,10 +60,19 @@ func redisMask(query string, cols []string, data [][]string, rules []SensitiveRu
 	// 命令里点名了敏感字段:整列打码
 	style := ""
 	for _, a := range c.Args {
-		for _, seg := range strings.Split(a, ":") {
-			if sensitive(seg) {
-				style = stricterStyle(style, ix.styleFor(seg))
+		for _, part := range strings.Split(a, "->") { // SORT … GET user:*->phone:-> 后面是哈希字段
+			for _, seg := range strings.Split(part, ":") {
+				if sensitive(seg) {
+					style = stricterStyle(style, ix.styleFor(seg))
+				}
 			}
+		}
+	}
+	// 回复里没有字段名的读取:哈希的值、随机字段带值、SORT 的 GET、整个值序列化 —— 哪一列装着敏感字段说不准,
+	// 规则生效时整列打码(#355)
+	if redisLosesFieldNames(c) {
+		for name := range active.whole {
+			style = stricterStyle(style, ix.styleFor(name))
 		}
 	}
 	if style != "" {
@@ -111,6 +120,19 @@ func redisMask(query string, cols []string, data [][]string, rules []SensitiveRu
 		}
 	}
 	return redisMaskedNames(cols, touched)
+}
+
+// redisLosesFieldNames:回复里只有值、没有字段名的读取命令。
+func redisLosesFieldNames(c *redisCmd) bool {
+	switch c.Name {
+	case "HVALS", "DUMP":
+		return true
+	case "HRANDFIELD":
+		return c.hasArg("WITHVALUES")
+	case "SORT", "SORT_RO":
+		return c.hasArg("GET")
+	}
+	return false
 }
 
 func redisMaskedNames(cols []string, touched map[int]bool) []string {

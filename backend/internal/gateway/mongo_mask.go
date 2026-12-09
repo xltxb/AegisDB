@@ -62,6 +62,11 @@ func mongoMaskPlan(cmd string, cols []string, data [][]string, rules []Sensitive
 			}
 		case bson.D:
 			for _, e := range x {
+				// 按名字取字段、把文档拆成键值:取的是哪个字段看不出来,当成引用了整份文档(#355)
+				switch e.Key {
+				case "$getField", "$setField", "$unsetField", "$objectToArray":
+					whole = true
+				}
 				walk(e.Value)
 			}
 		case bson.A:
