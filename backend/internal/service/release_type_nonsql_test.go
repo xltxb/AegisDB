@@ -24,6 +24,12 @@ func TestReleaseChangeType_NonSQLByCapability(t *testing.T) {
 		{"DynamoDB", []string{`CreateTable {"TableName": "t"}`}, model.ChangeDDL},
 		{"Cassandra", []string{"CREATE TABLE t (k int PRIMARY KEY)", "GRANT SELECT ON KEYSPACE ks TO r"}, model.ChangeDDL},
 		{"Azure Cosmos DB", []string{`UpsertItem {"container": "c", "partitionKey": "a", "item": {"id": "1"}}`}, model.ChangeDML},
+		// 清库、删对象与 SQL 的 TRUNCATE / DROP 一样归 DDL(#361)
+		{"Redis", []string{"FLUSHDB"}, model.ChangeDDL},
+		{"Redis", []string{"FLUSHDB", "SET a 1"}, ""},
+		{"Cassandra", []string{"TRUNCATE ks.t"}, model.ChangeDDL},
+		{"MongoDB", []string{"db.users.drop()"}, model.ChangeDDL},
+		{"MongoDB", []string{"db.users.deleteMany({a: 1})"}, model.ChangeDML},
 		// SQL 引擎照旧按动词
 		{"MySQL", []string{"UPDATE t SET a = 1 WHERE id = 1"}, model.ChangeDML},
 		{"MySQL", []string{"DEL user:2"}, ""},
