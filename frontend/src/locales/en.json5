@@ -1662,6 +1662,8 @@
     ma9766d0e: '{0} is a cqlsh client command; the gateway does not run it',
     // %s 是服务账号,不能被授予查询权
     m5ffd0c77: '{0} is a service account and cannot be granted query access',
+    // %s 暂不支持回滚快照
+    mc543c707: '{0} does not support rollback snapshots yet',
     // %s 暂不支持巡检与智能诊断
     m84ab3859: '{0} does not support inspection and diagnosis yet',
     // %s 暂不支持这项功能(目前只支持执行命令)
@@ -2000,6 +2002,8 @@
     m4f440da6: 'Trino runs one statement at a time',
     // Trino 的元数据按 catalog 探查:请在库字段里填 catalog
     m220f8e5c: 'Trino metadata is read per catalog: enter a catalog in the database field',
+    // UPDATE 改了主键列 %s
+    mb2605162: 'The UPDATE changes primary key column {0}',
     // UPDATE 行镜像不成对
     m02b7b2b3: 'UPDATE row images are not paired',
     // URL 必须使用 http/https
@@ -2378,6 +2382,8 @@
     m5bf2be85: 'Column {0} is not declared NOT NULL',
     // 列 %s 缺少字段注释 (COMMENT)
     mb043405b: 'Column {0} has no column comment (COMMENT)',
+    // 列 %s:%s
+    m3cd202b2: 'Column {0}: {1}',
     // 列信息超过上限 %d 行,已截断
     m3cca64ae: 'Column info exceeds the limit of {0} rows; truncated',
     // 列出实例上的库失败: %w
@@ -2394,6 +2400,8 @@
     m3fdaf4ff: 'Creating the shadow table: {0}',
     // 创建探测表: %w
     m849a61f4: 'Creating the probe table: {0}',
+    // 删除了 %d 行,锁读出 %d 行,对不上;已回滚,语句未生效
+    m15721c4b: 'Deleted {0} row(s) but locked {1}; they do not match. Rolled back, the statement did not take effect',
     // 删除失败
     m72250c59: 'Delete failed',
     // 删除失败:%s
@@ -2496,6 +2504,8 @@
     m2593022a: 'Failed to fetch the execution plan (needs VIEW SERVER STATE and SHOWPLAN permissions): {0}',
     // 取执行计划失败:%w
     m34eb37c8: 'Failed to get the execution plan: {0}',
+    // 受影响的行超过上限 %d 行
+    ma4dee9ce: 'More rows are affected than the limit of {0}',
     // 变更内容中没有 DML/DDL 语句,无法确定变更类型
     m4ac2221e: 'The change has no DML/DDL statements, so its change type cannot be determined',
     // 变更内容损坏: %s
@@ -2568,6 +2578,8 @@
     mddb4088e: 'The rollback snapshot file no longer exists (past retention or deleted)',
     // 回滚快照的格式版本 %d 不认识
     m39f5aa41: 'Unknown rollback snapshot format version {0}',
+    // 回滚快照落盘失败,语句未生效:%w
+    mbfdbe302: 'Failed to write the rollback snapshot; the statement did not take effect: {0}',
     // 回调地址
     mbce6707c: 'Callback URL',
     // 回调地址必须以 %s 结尾
@@ -2846,6 +2858,8 @@
     m7b0ff132: 'Approval bot linked',
     // 已被 %s 终止
     m6e436095: 'Stopped by {0}',
+    // 带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行
+    m3a8dfe30: 'UPDATE with LIMIT: when rows tie in the order, the locking read and the update may pick different rows',
     // 平台里没有这个实例
     ma1c1a427: 'No such instance on the platform',
     // 库字段填 catalog,或 catalog.schema(字母、数字、下划线、连字符)
@@ -2986,12 +3000,18 @@
     mf604fce4: 'The push URL has no host name',
     // 描述不能超过 255 个字
     m4f09f59d: 'The description cannot exceed 255 characters',
+    // 提交失败,语句未生效:%w
+    m055edcc9: 'Commit failed; the statement did not take effect: {0}',
     // 提交失败:%s
     mc3c1bae2: 'Submit failed: {0}',
     // 操作失败
     m09e424b5: 'Operation failed',
     // 操作的参数要是一个 JSON 对象
     m544953c9: 'Operation parameters must be a JSON object',
+    // 改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效
+    m7291ec36: 'Changed {0} row(s) but locked {1} ({2} with changed values); they do not match. Rolled back, the statement did not take effect',
+    // 改动后按主键读回 %d 行,锁读出 %d 行,对不上;已回滚,语句未生效
+    m2ac54d7f: 'Read back {0} row(s) by primary key after the change but locked {1}; they do not match. Rolled back, the statement did not take effect',
     // 改名: %w
     me40e4117: 'Rename: {0}',
     // 敏感字段导出未获批准: %s
@@ -3148,6 +3168,8 @@
     mf52fe686: 'No real execution credentials configured',
     // 机器人令牌无效或已被撤销,请重新填写
     m16a562fa: 'The bot token is invalid or has been revoked. Enter it again',
+    // 条件里有易变函数 %s,锁读与执行可能取到不同的行
+    mb7ee6aed: 'The condition uses volatile function {0}; the locking read and the statement may see different rows',
     // 来源 IP 不在允许列表内
     mffa84872: 'Your source IP is not on the allowlist',
     // 来源 IP 不在该凭据的白名单内
@@ -3372,6 +3394,8 @@
     m1053a08c: 'The end time must be after the start time',
     // 结果通知
     mce5a58a8: 'Notify',
+    // 结果里没有主键列 %s
+    m1272bc22: 'Primary key column {0} is missing from the result',
     // 续跑所需的 binlog 已被清理
     m7a4d83e1: 'The binlog needed to resume has been purged',
     // 缺少 API 凭据
@@ -3486,6 +3510,8 @@
     m442a8637: 'Table {0} has no primary key',
     // 表 %s 未指定 DISTRIBUTE BY,DWS 将按默认策略分布,易造成数据倾斜
     me4ec580b: 'Table {0} has no DISTRIBUTE BY; DWS will distribute it by the default policy, which easily causes data skew',
+    // 表 %s 没有主键
+    mb08ccc47: 'Table {0} has no primary key',
     // 表 %s 的索引变更将以在线变更执行,须审批,请选择包含审批阶段的发布流程
     ma303ca3f: 'The index change on table {0} will run as an online change and needs approval; choose a release flow with an approval stage',
     // 表 %s 缺少表注释 (COMMENT)
@@ -3554,6 +3580,8 @@
     md65c6fb8: 'Unbind failed',
     // 订阅 binlog(%s): %w
     m8c968946: 'Subscribing to the binlog ({0}): {1}',
+    // 认不出的写法:%s
+    mc4e1b6d3: 'Unsupported statement form: {0}',
     // 认证失败次数过多,请稍后再试
     m1ec40582: 'Too many failed authentication attempts; please try again later',
     // 记录失败
@@ -3736,6 +3764,8 @@
     m6f1b2df5: 'Reading the table structure took more than {0} seconds',
     // 读取账号权限: %w
     md0d824d4: 'Reading account privileges: {0}',
+    // 读回的列与锁读时不一致
+    mf19645e2: 'Columns read back differ from the locking read',
     // 调用模型失败:%s
     maf5e0f70: 'Calling the model failed: {0}',
     // 调用模型超时
@@ -3896,6 +3926,8 @@
     mcf082e1b: 'The retry count must be 0 ~ {0} (0 = keep the current value)',
     // 链断了:它的前驱哈希接不上上一行 —— 中间有行被删除或插入
     m46d7bd06: 'The chain is broken: its previous hash does not match the row before, so rows were deleted or inserted in between',
+    // 锁读出的行有 %d 行没有被删除,与实际删除的行对不上;已回滚,语句未生效
+    m3aed3016: '{0} locked row(s) were not deleted; they do not match the rows actually deleted. Rolled back, the statement did not take effect',
     // 阶段不存在
     m2e053623: 'Stage not found',
     // 非法的对象名
