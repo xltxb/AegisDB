@@ -31,8 +31,10 @@ type RollbackStep struct {
 
 // RollbackStepOptions 是生成时的选项。
 type RollbackStepOptions struct {
-	Skip  map[string]bool // INSERT 时跳过的列(生成列等,由执行方实时查出),列名小写
-	Rules []SensitiveRule // 预览打码用;nil = 不打码
+	Skip map[string]bool // 跳过的列(生成列,由执行方实时查出),列名小写:INSERT 不写,UPDATE 不改回
+	// Overriding:PG 的表上有 GENERATED ALWAYS 标识列时,INSERT 要带 OVERRIDING SYSTEM VALUE 才能写回原值
+	Overriding bool
+	Rules      []SensitiveRule // 预览打码用;nil = 不打码
 }
 
 type rbDialect struct{ mysql bool }
@@ -84,7 +86,11 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 			for i, c := range cols {
 				names[i] = d.q(snap.Columns[c])
 			}
-			ins.w("INSERT INTO " + table + " (" + strings.Join(names, ", ") + ") VALUES (")
+			over := ""
+			if opt.Overriding && !d.mysql {
+				over = " OVERRIDING SYSTEM VALUE"
+			}
+			ins.w("INSERT INTO " + table + " (" + strings.Join(names, ", ") + ")" + over + " VALUES (")
 			for i, c := range cols {
 				if i > 0 {
 					ins.w(", ")
@@ -105,7 +111,7 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 			post := snap.Post[r]
 			var changed []int
 			for i := range snap.Columns {
-				if !isPK[i] && !pre[i].Equal(post[i]) {
+				if !isPK[i] && !opt.Skip[strings.ToLower(snap.Columns[i])] && !pre[i].Equal(post[i]) {
 					changed = append(changed, i)
 				}
 			}

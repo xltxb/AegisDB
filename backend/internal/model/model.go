@@ -888,6 +888,8 @@ type Approval struct {
 	// QueryGrantReqID 把一张单指回一次数据查询权限申请(tbl_query_grant_request,迁移 0066)。
 	// 和上面几个一样:通过之后要做的事是"生成那条查询授权",不是执行 Command(一句描述)。
 	QueryGrantReqID int64 `gorm:"column:query_grant_req_id;not null;default:0;index:idx_approval_qgr" json:"queryGrantReqId,omitempty"`
+	// RollbackSnapshotID 把一张单指回它要回滚的那份快照(tbl_rollback_snapshot,迁移 0077,#381)。
+	RollbackSnapshotID int64 `gorm:"column:rollback_snapshot_id;not null;default:0" json:"rollbackSnapshotId,omitempty"`
 	// Notice 是要审批人特别留意的一句话(规范中文),NoticeRef 是它的机器可读形式,界面按读者语言显示。
 	// 目前只有一种:生产大表上、在线变更做不了的 DDL ——"将直接执行,可能长时间锁表"。迁移 0049。
 	Notice    string   `gorm:"type:text" json:"notice,omitempty"`
@@ -1651,6 +1653,8 @@ const (
 	ApTypeOSC = "osc"
 	// ApTypeGrant:数据查询权限申请。通过之后生成那条查询授权(#173)。
 	ApTypeGrant = "grant"
+	// ApTypeRollback:按回滚快照把数据改回去(#381)。通过之后由发起人执行。
+	ApTypeRollback = "rollback"
 )
 
 // approvalKind 是一类工单在表上的样子:挂在哪个外键上,批准之后要不要人去执行。
@@ -1673,6 +1677,7 @@ var approvalKinds = []approvalKind{
 	{ApTypeExport, "export_job_id", func(a *Approval) int64 { return a.ExportJobID }, false},
 	{ApTypeOSC, "osc_job_id", func(a *Approval) int64 { return a.OSCJobID }, true},
 	{ApTypeGrant, "query_grant_req_id", func(a *Approval) int64 { return a.QueryGrantReqID }, false},
+	{ApTypeRollback, "rollback_snapshot_id", func(a *Approval) int64 { return a.RollbackSnapshotID }, true},
 }
 
 // ApprovalTypes lists every ticket type, command first.

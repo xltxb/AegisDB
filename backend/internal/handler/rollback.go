@@ -35,3 +35,22 @@ func (h *Handler) PreviewRollback(c *gin.Context) {
 		resp.FailErr(c, resp.CodeBadRequest, err)
 	}
 }
+
+// RequestRollback 从一份快照发起回滚单(#381):body {reason}。
+func (h *Handler) RequestRollback(c *gin.Context) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	ap, err := h.Svc.RequestRollback(middleware.CurrentUser(c), pathID(c), req.Reason)
+	switch err {
+	case nil:
+		resp.OK(c, gin.H{"id": ap.ID, "approvalNo": ap.ApNo})
+	case service.ErrNotFound:
+		resp.Fail(c, resp.CodeBadRequest, "回滚快照不存在")
+	case service.ErrForbidden:
+		resp.Fail(c, resp.CodeForbidden, "无权查看这份回滚快照")
+	default:
+		resp.FailErr(c, resp.CodeBadRequest, err)
+	}
+}

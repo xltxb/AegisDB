@@ -25,18 +25,19 @@ const sealPurpose = "rollback-snapshot"
 
 // Snapshot 是一份快照的内容。
 type Snapshot struct {
-	Version int       `json:"v"`
-	Engine  string    `json:"engine"`
-	Schema  string    `json:"schema,omitempty"`
-	Table   string    `json:"table"`
-	Verb    string    `json:"verb"`    // UPDATE / DELETE
-	Columns []string  `json:"columns"` // 列名,行里的值按这个顺序
-	Types   []string  `json:"types"`   // 数据库报的列类型(驱动的 DatabaseTypeName),供生成语句时参考
-	PK      []string  `json:"pk"`      // 主键列
-	SetCols []string  `json:"setCols"` // UPDATE 改的列
-	Pre     [][]Value `json:"pre"`     // 前像
-	Post    [][]Value `json:"post"`    // 后像(UPDATE;与 Pre 按主键一一对应,同序)
-	TakenAt time.Time `json:"takenAt"`
+	Version  int       `json:"v"`
+	Engine   string    `json:"engine"`
+	Database string    `json:"database,omitempty"` // 执行时所在的库(PG 的 current_database;MySQL 与 Schema 相同)
+	Schema   string    `json:"schema,omitempty"`   // 表所在的库 / schema,执行器总会解析出来,回滚语句一律带限定名
+	Table    string    `json:"table"`
+	Verb     string    `json:"verb"`    // UPDATE / DELETE
+	Columns  []string  `json:"columns"` // 列名,行里的值按这个顺序
+	Types    []string  `json:"types"`   // 数据库报的列类型(驱动的 DatabaseTypeName),供生成语句时参考
+	PK       []string  `json:"pk"`      // 主键列
+	SetCols  []string  `json:"setCols"` // UPDATE 改的列
+	Pre      [][]Value `json:"pre"`     // 前像
+	Post     [][]Value `json:"post"`    // 后像(UPDATE;与 Pre 按主键一一对应,同序)
+	TakenAt  time.Time `json:"takenAt"`
 }
 
 // Value 是一个列值。驱动交回的 Go 类型逐一保留,生成回滚语句时按原类型作参数,不经过文本往返。

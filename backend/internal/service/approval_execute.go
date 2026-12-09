@@ -73,6 +73,10 @@ func (s *Services) ExecuteApproved(actor *model.User, id int64, mfaCode string) 
 	if err := s.checkMFA(actor, conn, mfaCode); err != nil {
 		return nil, err
 	}
+	// 回滚单:Command 是一句描述,执行 = 按快照回滚;生成的回滚语句在那边逐条复判(#381)
+	if ap.RollbackSnapshotID > 0 {
+		return s.executeApprovedRollback(actor, ap, conn)
+	}
 
 	// 下发前**再判一次**。工单可能在待执行状态里放了很久,期间字典、实例归属、
 	// 发起人的角色都可能变 —— 这与发布流水线执行阶段的规则一致(发布不是执行旁路)。

@@ -192,8 +192,12 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	if err != nil {
 		return nil, 0, err
 	}
+	db, schema, err := r.resolveSchema()
+	if err != nil {
+		return nil, 0, err
+	}
 	snap := &rollback.Snapshot{
-		Version: rollback.FormatVersion, Engine: r.engine, Schema: p.Schema, Table: p.Table, Verb: p.Verb,
+		Version: rollback.FormatVersion, Engine: r.engine, Database: db, Schema: schema, Table: p.Table, Verb: p.Verb,
 		Columns: cols, Types: types, PK: pk, SetCols: p.SetCols, Pre: pre, TakenAt: time.Now(),
 	}
 	// 执行
@@ -235,6 +239,27 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 		snap.Post = post
 	}
 	return snap, affected, nil
+}
+
+// resolveSchema 解析表实际所在的库 / schema:回滚时不依赖会话的默认库与 search_path。
+func (r *rbRun) resolveSchema() (database, schema string, err error) {
+	if engineFamily(r.engine) == familyMySQL {
+		schema = r.plan.Schema
+		if schema == "" {
+			var db sql.NullString
+			if err := r.tx.QueryRowContext(r.ctx, "SELECT DATABASE()").Scan(&db); err != nil {
+				return "", "", err
+			}
+			if !db.Valid || db.String == "" {
+				return "", "", noSnapshot(apimsg.Errorf("会话没有选中库,认不出表 %s 在哪个库里", r.plan.Table))
+			}
+			schema = db.String
+		}
+		return schema, schema, nil
+	}
+	err = r.tx.QueryRowContext(r.ctx, `SELECT current_database(), n.nspname FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = $1::regclass`, r.plan.TableSQL).Scan(&database, &schema)
+	return database, schema, err
 }
 
 // primaryKey 实时读主键列(按主键里的顺序)。

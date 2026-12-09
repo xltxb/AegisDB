@@ -32,7 +32,7 @@ function canDecide(a: Approval) {
 
 // 行内状态比 a.status 多分了一档:approved 里"还没跑"和"跑过了"是两回事,而
 // 前者往往正等着看这一列的人去处理。挤在一个"已通过"里,他就看不见了。
-const MANUAL_EXEC_TYPES = new Set(['cmd', 'osc'])
+const MANUAL_EXEC_TYPES = new Set(['cmd', 'osc', 'rollback'])
 // 批准后不用人执行的几类,详情页落款说清"接下来归谁";导出单落在默认的"已完成"。
 const APPROVED_NOTE: Record<string, string> = { release: 'apExecuteByPipeline', window: 'apWindowLive', grant: 'apGrantLive' }
 function rowState(a: Approval) {

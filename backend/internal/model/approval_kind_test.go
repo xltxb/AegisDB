@@ -20,7 +20,7 @@ func TestApprovalKinds_TypeAndWhere(t *testing.T) {
 			t.Errorf("%+v 判成了 %q,应为 %q", c.a, got, c.want)
 		}
 	}
-	if w, _ := ApprovalTypeWhere(ApTypeCommand); w != "release_id = 0 AND window_id = 0 AND export_job_id = 0 AND osc_job_id = 0 AND query_grant_req_id = 0" {
+	if w, _ := ApprovalTypeWhere(ApTypeCommand); w != "release_id = 0 AND window_id = 0 AND export_job_id = 0 AND osc_job_id = 0 AND query_grant_req_id = 0 AND rollback_snapshot_id = 0" {
 		t.Errorf("命令单的条件不对: %s", w)
 	}
 	if w, _ := ApprovalTypeWhere(ApTypeGrant); w != "query_grant_req_id > 0" {

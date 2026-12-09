@@ -1304,6 +1304,25 @@ paths:
         - { name: sourceId, in: query, required: true, schema: { type: integer, format: int64 } }
       responses:
         '200': { description: OK }
+  /rollback-snapshots/{id}/rollback:
+    post:
+      tags: [connections]
+      summary: '[terminal] 从快照发起回滚单'
+      description: |
+        生成一张回滚单(审批单类型 rollback),按高危审批;批准后由发起人在审批页执行,与命令单一样(#381)。
+        执行时在一个事务里逐行回滚:插回前按主键查在不在,改回带后像条件;回滚前已被改过或插回的行跳过并在结果里列出。
+        快照已回滚过、已过期、已作废,或已有进行中的回滚单时拒绝。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties: { reason: { type: string } }
+      responses:
+        '200': { description: OK }
   /rollback-snapshots/{id}/preview:
     get:
       tags: [connections]

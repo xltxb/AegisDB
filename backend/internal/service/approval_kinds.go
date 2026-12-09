@@ -44,6 +44,8 @@ var approvalFlows = map[string]approvalFlow{
 	model.ApTypeCommand: awaitingExecution,
 	// 在线变更单的"执行"= 启动那次迁移(executeApprovedOSC),同样等发起人来点。
 	model.ApTypeOSC: awaitingExecution,
+	// 回滚单的"执行"= 按快照把数据改回去(executeApprovedRollback),同样等发起人来点。
+	model.ApTypeRollback: awaitingExecution,
 
 	// A release ticket authorises the pipeline; it does not run anything. The
 	// execute stage owns execution (and re-judges the statement before applying

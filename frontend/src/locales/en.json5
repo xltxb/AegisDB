@@ -716,7 +716,7 @@
   // Chinese string comes alongside it as the fallback (see lib/ruleText.ts).
   termOscRouted: '◆ Table {table} has about {rows} rows / {size}; not run directly, raised online-change ticket {no}',
   termOscNext: '  Run it from the Approvals page once approved; the pre-check runs again before it starts, and progress shows in the ticket',
-  apType_osc: 'Online change',
+  apType_osc: 'Online change', apType_rollback: 'Rollback',
   oscTitle: 'Online change', oscSize: 'about {rows} rows / {size}', oscAwaiting: 'Once approved, someone with the rights clicks Run here to start; the pre-check runs again first',
   oscCopied: 'Copied {n} / about {total} rows', oscReplayed: 'Replayed {n} rows', oscCutOvers: '{n} cut-over attempts',
   oscPaused: 'Paused', oscThrottled: 'Database busy, throttled', oscThrottledBy: 'Throttled: {reason}', oscPause: 'Pause', oscResume: 'Resume', oscAbort: 'Abort',
@@ -2294,6 +2294,8 @@
     mba778d5a: 'Your session is no longer valid; please sign in again',
     // 会话已过期，请重新登录
     m32f89bb4: 'Your session has expired; please sign in again',
+    // 会话没有选中库,认不出表 %s 在哪个库里
+    mf112f2c3: 'No database is selected in the session, so table {0} cannot be located',
     // 你修改了登录口令
     me71eac1c: 'you changed your sign-in password',
     // 你在网关里解除了绑定
@@ -2578,6 +2580,14 @@
     m519f19f9: 'Command intercepted; approval required',
     // 回复超过 %d MB,请缩小查询范围
     mfa5a2a06: 'The response is larger than {0} MB; narrow the query',
+    // 回滚单的实例与快照的实例不一致
+    m29d9dee7: 'The rollback ticket targets a different instance from the snapshot',
+    // 回滚失败,没有任何行被改动:%s
+    me060a0f7: 'Rollback failed; no rows were changed: {0}',
+    // 回滚完成 · 共 %d 行,全部回滚
+    m9f7ef393: 'Rollback done · all {0} row(s) rolled back',
+    // 回滚完成 · 共 %d 行,回滚 %d 行,跳过 %d 行(回滚前已被改过或插回,未覆盖):%s
+    m752c0f85: 'Rollback done · {0} row(s): {1} rolled back, {2} skipped (changed or re-inserted after the original change, left as they are): {3}',
     // 回滚快照不存在
     m1bbb76c7: 'Rollback snapshot not found',
     // 回滚快照已占满容量上限,这一份存不下;请清理或调高 rollback.maxTotalMB
@@ -2590,6 +2600,10 @@
     m39f5aa41: 'Unknown rollback snapshot format version {0}',
     // 回滚快照落盘失败,语句未生效:%w
     mbfdbe302: 'Failed to write the rollback snapshot; the statement did not take effect: {0}',
+    // 回滚第 %d 行(%s)失败,整份回滚已撤销:%w
+    m10b2dca9: 'Rolling back row {0} ({1}) failed; the whole rollback was undone: {2}',
+    // 回滚语句现在被禁止执行(%s),请联系管理员
+    me04bd42d: 'The rollback statements are now forbidden ({0}); contact an administrator',
     // 回调地址
     mbce6707c: 'Callback URL',
     // 回调地址必须以 %s 结尾
@@ -3016,6 +3030,8 @@
     mf604fce4: 'The push URL has no host name',
     // 描述不能超过 255 个字
     m4f09f59d: 'The description cannot exceed 255 characters',
+    // 提交失败,回滚没有生效:%w
+    mda6f9f3b: 'Commit failed; the rollback did not take effect: {0}',
     // 提交失败,语句未生效:%w
     m055edcc9: 'Commit failed; the statement did not take effect: {0}',
     // 提交失败:%s
@@ -3692,6 +3708,8 @@
     m955c6b93: 'Configure the script upload save path under [Settings · Gateway] first',
     // 请先在【系统设置 · 网关】配置数据导出保存路径
     m8edce81a: 'Configure the data export save path under [Settings · Gateway] first',
+    // 请填写回滚原因
+    me697f215: 'Please give a reason for the rollback',
     // 请填写处置说明
     mc30c2168: 'Please describe how it was handled',
     // 请填写文件名
@@ -3844,6 +3862,16 @@
     m8d8b1127: 'This bot has a webhook set, so the gateway receives nothing. Delete the webhook where the bot was used before',
     // 这个终端标签已关闭,语句没有执行
     mfe89908a: 'This terminal tab is closed; the statement was not executed',
+    // 这份快照已作废(原语句没有生效),不需要回滚
+    m635dd7d3: 'This snapshot is void (the original statement did not take effect); nothing to roll back',
+    // 这份快照已改由别的回滚单处理
+    m666d9a34: 'This snapshot is now handled by another rollback ticket',
+    // 这份快照已有回滚单 %s
+    m02e5d21c: 'This snapshot already has rollback ticket {0}',
+    // 这份快照已经回滚过了
+    m3ce66c4d: 'This snapshot has already been rolled back',
+    // 这份快照已过保留期,文件已删除,不能再回滚
+    m35e9c3fa: 'This snapshot is past retention and its file was deleted; it can no longer be rolled back',
     // 这份结果已过期(暂存 10 分钟),请重新执行查询
     m485b2ad7: 'This result has expired (kept for 10 minutes); please run the query again',
     // 这台实例上没有可连接的库(或当前账号看不到任何库)
@@ -3852,6 +3880,8 @@
     m167fe673: 'This instance is syncing metadata; check the results later',
     // 这台实例的终端会话已满(%d 条),请关闭闲置的终端标签后重试
     maeecb24c: 'Terminal sessions on this instance are full ({0}); close idle terminal tabs and try again',
+    // 这张回滚单的快照不存在
+    m7d0e455d: 'The snapshot of this rollback ticket does not exist',
     // 这张工单的在线变更任务不存在
     m19c84ac5: 'The online change task of this ticket does not exist',
     // 这张表上已经有一个在线变更在进行,请等它结束
