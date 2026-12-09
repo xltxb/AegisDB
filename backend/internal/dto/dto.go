@@ -339,9 +339,11 @@ type EnvTierCreateReq struct {
 	MaskSensitive     *bool `json:"maskSensitive"`
 	BizExportRestrict *bool `json:"bizExportRestrict"`
 	// 同上:不带 = 沿用模板分层(从 dev 复制出来的分层默认也允许自动执行,从 prod 复制的不允许)
-	AutoExecute *bool  `json:"autoExecute"`
-	ConnLayer   string `json:"connLayer"`
-	DefaultRole string `json:"defaultRole"`
+	AutoExecute *bool `json:"autoExecute"`
+	// 同上:不带 = 沿用模板分层
+	RollbackOptional *bool  `json:"rollbackOptional"`
+	ConnLayer        string `json:"connLayer"`
+	DefaultRole      string `json:"defaultRole"`
 }
 
 // EnvTierUpdateReq edits a tier. The code is immutable — it is the key the rule
@@ -360,6 +362,7 @@ type EnvTierUpdateReq struct {
 	MaskSensitive     *bool   `json:"maskSensitive"`
 	BizExportRestrict *bool   `json:"bizExportRestrict"`
 	AutoExecute       *bool   `json:"autoExecute"`
+	RollbackOptional  *bool   `json:"rollbackOptional"`
 	ConnLayer         *string `json:"connLayer"`
 	DefaultRole       *string `json:"defaultRole"`
 }

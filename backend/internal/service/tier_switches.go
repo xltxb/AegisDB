@@ -38,6 +38,16 @@ func (s *Services) tierAllowsAutoExecute(conn *model.Connection) bool {
 	return err == nil && t != nil && t.AutoExecute
 }
 
+// tierRollbackOptional:这台实例此刻所在的分层上,做不了回滚快照的语句能不能照常执行(#371)。
+// 开 = 放宽,所以分层解析不出来按**不能**:确认不了是哪一层,就拦下。
+func (s *Services) tierRollbackOptional(conn *model.Connection) bool {
+	if s.Repo == nil {
+		return false
+	}
+	t, err := s.tierOf(conn)
+	return err == nil && t != nil && t.RollbackOptional
+}
+
 // withTierMasking:分层关掉了脱敏,就让 ctx 下的执行跳过打码(gateway.WithMaskingOff)。
 func (s *Services) withTierMasking(ctx context.Context, conn *model.Connection) context.Context {
 	if s.tierMasks(conn) {

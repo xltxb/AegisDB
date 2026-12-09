@@ -40,3 +40,26 @@ test('分层页:脱敏与数据查询导出限制两列开关,点一下只改这
   expect(puts[1].code).toBe('prod')
   expect(puts[1].body).toMatchObject({ bizExportRestrict: false, maskSensitive: true, requireMfa: false })
 })
+
+// 2026-12:「回滚脚本可缺」开关(#371),默认 dev / uat 开;点一下只改这一项。
+test('分层页:回滚脚本可缺开关照服务端的值显示,点一下只改这一项', async ({ page }) => {
+  const puts: { code: string; body: any }[] = []
+  await stubCommon(page, {
+    tiers: [T('prod', true, { scanBaseline: true, rollbackOptional: false }), T('dev', false, { rollbackOptional: true })],
+    envs: [{ code: 'prod', displayName: 'PROD', tierCode: 'prod', sortOrder: 0 }, { code: 'dev', displayName: 'DEV', tierCode: 'dev', sortOrder: 1 }],
+  })
+  await page.route('**/api/v1/env-tiers/*', (r) => {
+    puts.push({ code: r.request().url().split('/').pop()!, body: r.request().postDataJSON() })
+    return r.fulfill(envelope({}))
+  })
+  await page.route('**/api/v1/connections*', (r) => r.fulfill(envelope([])))
+  await page.goto('/#/admin/env-tiers')
+
+  await expect(page.getByTestId('tier-th')).toContainText('回滚脚本可缺')
+  await expect(page.getByTestId('tier-rbopt-dev')).toHaveClass(ON)
+  await expect(page.getByTestId('tier-rbopt-prod')).not.toHaveClass(ON)
+  await page.getByTestId('tier-rbopt-prod').click()
+  await expect.poll(() => puts.length).toBe(1)
+  expect(puts[0].code).toBe('prod')
+  expect(puts[0].body).toMatchObject({ rollbackOptional: true, maskSensitive: true, strictNoWhere: true })
+})

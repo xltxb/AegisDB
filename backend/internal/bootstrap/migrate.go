@@ -68,5 +68,9 @@ func Migrate(cfg *Config, db *gorm.DB) error {
 		return err
 	}
 	// 迁移 0058:dev / uat 上打开「允许自动执行」一次(见该函数)。
-	return backfillTierAutoExecute(db)
+	if err := backfillTierAutoExecute(db); err != nil {
+		return err
+	}
+	// 迁移 0076:dev / uat 上打开「回滚脚本可缺」一次(见该函数)。
+	return backfillTierRollbackOptional(db)
 }

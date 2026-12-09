@@ -80,6 +80,8 @@ export interface EnvTier {
   bizExportRestrict: boolean
   /** 这一层上的发布流程能不能用「自动执行」阶段(不等人点「确认执行」)。默认只有 dev / uat 开。 */
   autoExecute: boolean
+  /** 做不了回滚快照的 UPDATE / DELETE 能不能照常执行(关 = 拦下)。默认只有 dev / uat 开。 */
+  rollbackOptional: boolean
   connLayer: string
   defaultRole: string
 }
