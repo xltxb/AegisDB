@@ -138,7 +138,56 @@ func mongoEmptyFilter(v any) bool {
 		return true
 	}
 	d, ok := v.(bson.D)
-	return ok && len(d) == 0
+	if !ok {
+		return false
+	}
+	for _, e := range d {
+		if !mongoTrivialTerm(e) {
+			return false
+		}
+	}
+	return true
+}
+
+// mongoTrivialTerm:过滤条件里一眼看得出恒真的一项(与 SQL 侧把 WHERE 1=1、WHERE true 当无条件的口径一致):
+// _id: {$exists: true}、$expr: true / 非零数、$and 里全是恒真项、$or 里有恒真项。认不出的一律不算。
+func mongoTrivialTerm(e bson.E) bool {
+	switch e.Key {
+	case "_id":
+		d, ok := e.Value.(bson.D)
+		return ok && len(d) == 1 && d[0].Key == "$exists" && mongoTruthy(d[0].Value)
+	case "$expr":
+		return mongoTruthy(e.Value)
+	case "$and", "$or":
+		a, ok := e.Value.(bson.A)
+		if !ok || len(a) == 0 {
+			return false
+		}
+		hit := false
+		for _, x := range a {
+			t := mongoEmptyFilter(x)
+			if e.Key == "$and" && !t {
+				return false
+			}
+			hit = hit || t
+		}
+		return hit
+	}
+	return false
+}
+
+func mongoTruthy(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case int32:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0
+	}
+	return false
 }
 
 // mongoUnscoped:无条件的多文档写。
@@ -210,8 +259,16 @@ func MongoHighRisk(cmd string) string {
 		case name == "killop" && c.Coll == "": // 停掉服务器上的操作(可能是别人的)
 			return "killOp"
 		case name == "runcommand" || name == "admincommand":
-			cn, _ := mongoCommandName(call)
+			cn, doc := mongoCommandName(call)
 			lc := strings.ToLower(cn)
+			// explain 包着的命令(verbosity 为 executionStats 时真的会跑)按里面那条看
+			for lc == "explain" && len(doc) > 0 {
+				inner, ok := doc[0].Value.(bson.D)
+				if !ok || len(inner) == 0 {
+					break
+				}
+				cn, doc, lc = inner[0].Key, inner, strings.ToLower(inner[0].Key)
+			}
 			if _, known := mongoCommandVerb[lc]; !known || mongoAdminCmds[lc] || lc == "mapreduce" {
 				return "runCommand " + cn
 			}

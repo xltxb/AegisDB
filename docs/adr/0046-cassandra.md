@@ -27,7 +27,7 @@ CQL 读起来像 SQL,但规则不同:写语句必须带完整主键;读语句不
    - 能力由整条语句定(BATCH 看里面),判定通过方言的 `StatementCapability` 取。
    - 高危字典:DROP、TRUNCATE、DELETE(含 BATCH 里的)、ALTER、GRANT、REVOKE,沿用各环境的配置。
    - 新规则 `cassandraHighRisk`,各环境都要审批:删 keyspace、改 keyspace(复制策略)、建 UDF / 自定义聚合 / 触发器
-     (在服务器上加载代码)、cqlsh 里读写客户端文件与换身份的命令(COPY、SOURCE、CAPTURE、LOGIN)、认不出的语句。
+     (在服务器上加载代码)、cqlsh 里读写客户端文件与换身份的命令(COPY、SOURCE、CAPTURE、LOGIN)、认不出的语句;建 / 改角色并赋超级用户(`SUPERUSER = true`,旧写法 `CREATE USER … SUPERUSER`)(#359)。
 4. **全表扫描的成本护栏**(严格模式,规则 `cassandraFullScan`):
    - 只看文本就知道的:没有 WHERE 的 SELECT、带 `ALLOW FILTERING` 的 SELECT。没有 WHERE 的 UPDATE / DELETE 与 TRUNCATE
      照旧按"不带 WHERE 的写"。

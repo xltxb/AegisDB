@@ -96,7 +96,7 @@ func cassandraBackupCopy(ctx context.Context, conn *model.Connection, cmd string
 	}
 
 	// 1. 读:先全部读出来,超过上限就不建表
-	q := `SELECT * FROM "` + ks + `"."` + src + `"`
+	q := "SELECT * FROM " + cqlQuoteIdent(ks) + "." + cqlQuoteIdent(src)
 	if p.where != "" {
 		q += " " + p.where
 	}
@@ -141,23 +141,23 @@ func cassandraBackupCopy(ctx context.Context, conn *model.Connection, cmd string
 	// 2. 建备份表:列、类型、static、主键
 	var defs, pks, cks []string
 	for _, c := range cols {
-		d := `"` + c.name + `" ` + c.typ
+		d := cqlQuoteIdent(c.name) + " " + c.typ
 		if c.kind == "static" {
 			d += " STATIC"
 		}
 		defs = append(defs, d)
 		switch c.kind {
 		case "partition_key":
-			pks = append(pks, `"`+c.name+`"`)
+			pks = append(pks, cqlQuoteIdent(c.name))
 		case "clustering":
-			cks = append(cks, `"`+c.name+`"`)
+			cks = append(cks, cqlQuoteIdent(c.name))
 		}
 	}
 	key := "(" + strings.Join(pks, ", ") + ")"
 	if len(cks) > 0 {
 		key += ", " + strings.Join(cks, ", ")
 	}
-	ddl := `CREATE TABLE "` + ks + `"."` + dst + `" (` + strings.Join(defs, ", ") + ", PRIMARY KEY (" + key + "))"
+	ddl := "CREATE TABLE " + cqlQuoteIdent(ks) + "." + cqlQuoteIdent(dst) + " (" + strings.Join(defs, ", ") + ", PRIMARY KEY (" + key + "))"
 	if err := s.Query(ddl).WithContext(ctx).Exec(); err != nil {
 		return 0, cqlErr(ctx, err)
 	}
@@ -166,15 +166,20 @@ func cassandraBackupCopy(ctx context.Context, conn *model.Connection, cmd string
 	names := make([]string, len(rcols))
 	marks := make([]string, len(rcols))
 	for i, c := range rcols {
-		names[i] = `"` + c.Name + `"`
+		names[i] = cqlQuoteIdent(c.Name)
 		marks[i] = "?"
 	}
-	ins := `INSERT INTO "` + ks + `"."` + dst + `" (` + strings.Join(names, ", ") + `) VALUES (` + strings.Join(marks, ", ") + `)`
+	ins := "INSERT INTO " + cqlQuoteIdent(ks) + "." + cqlQuoteIdent(dst) + " (" + strings.Join(names, ", ") + `) VALUES (` + strings.Join(marks, ", ") + `)`
 	for _, row := range rows {
 		if err := s.Query(ins, row...).WithContext(ctx).Consistency(gocql.LocalQuorum).Exec(); err != nil {
-			_ = s.Query(`DROP TABLE IF EXISTS "` + ks + `"."` + dst + `"`).WithContext(context.Background()).Exec()
+			_ = s.Query("DROP TABLE IF EXISTS " + cqlQuoteIdent(ks) + "." + cqlQuoteIdent(dst)).WithContext(context.Background()).Exec()
 			return 0, apimsg.Errorf("写备份表失败,已删掉不完整的备份表 %s:%w", dst, cqlErr(ctx, err))
 		}
 	}
 	return int64(len(rows)), nil
+}
+
+// cqlQuoteIdent:按 CQL 规则给标识符加双引号(里面的 " 加倍)。
+func cqlQuoteIdent(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

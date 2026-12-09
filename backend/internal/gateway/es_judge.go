@@ -439,6 +439,8 @@ func ElasticsearchHighRisk(text string) string {
 		return "script"
 	case c.API == "" && c.Method == "DELETE" && esWildIndex(c.Index):
 		return "DELETE " + c.Index
+	case c.API == "_data_stream" && c.Method == "DELETE" && (len(c.Rest) == 0 || esWildIndex(c.Rest[0])):
+		return "DELETE _data_stream/" + strings.Join(c.Rest, "/")
 	case cap == "select":
 		return ""
 	case c.API == "_cluster" || c.API == "_nodes" || c.API == "_snapshot" || c.API == "_slm" || c.API == "_license" ||

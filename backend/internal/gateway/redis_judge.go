@@ -287,10 +287,35 @@ func RedisHighRisk(line string) string {
 	if c.Name == "DEBUG" || redisHighRiskVerbs[v] {
 		return v
 	}
+	if n := redisScanCount(c); n > redisScanCountMax {
+		return v + " COUNT " + strconv.FormatInt(n, 10)
+	}
 	if _, known := redisCommands[v]; !known {
 		return v
 	}
 	return ""
+}
+
+// redisScanCountMax:SCAN 系列一次迭代的 COUNT 超过它时,一次调用就可能扫遍整个库、长时间占住服务器,
+// 和 KEYS 一样算高危。
+const redisScanCountMax = 100000
+
+// redisScanCount:SCAN / SSCAN / HSCAN / ZSCAN 的 COUNT 参数(没写或写错时为 0)。
+func redisScanCount(c *redisCmd) int64 {
+	switch c.Name {
+	case "SCAN", "SSCAN", "HSCAN", "ZSCAN":
+	default:
+		return 0
+	}
+	var n int64
+	for i := 0; i+1 < len(c.Args); i++ {
+		if strings.EqualFold(c.Args[i], "COUNT") {
+			if v, err := strconv.ParseInt(c.Args[i+1], 10, 64); err == nil && v > n {
+				n = v
+			}
+		}
+	}
+	return n
 }
 
 // redisLookup 查动词的能力。容器命令的子命令不在表里时不退回到命令名(CONFIG 的新子命令不当读)。

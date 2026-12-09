@@ -433,6 +433,9 @@ func CassandraHighRisk(text string) string {
 	case "SELECT", "DESCRIBE", "DESC", "LIST", "INSERT", "UPDATE", "DELETE", "BATCH", "TRUNCATE", "GRANT", "REVOKE":
 		return ""
 	case "CREATE", "ALTER", "DROP":
+		if (st.Verb == "CREATE" || st.Verb == "ALTER") && (st.Object == "ROLE" || st.Object == "USER") && cqlGrantsSuperuser(text) {
+			return st.Verb + " " + st.Object + " SUPERUSER"
+		}
 		if st.Object != "" {
 			return ""
 		}
@@ -441,6 +444,27 @@ func CassandraHighRisk(text string) string {
 		return ""
 	}
 	return cqlVerb(st)
+}
+
+// cqlGrantsSuperuser:建 / 改角色时赋超级用户:WITH SUPERUSER = true,或旧写法 CREATE / ALTER USER … SUPERUSER。
+func cqlGrantsSuperuser(text string) bool {
+	toks, err := cqlTokens(text)
+	if err != nil {
+		return false
+	}
+	for i, t := range toks {
+		if t.kind != 'w' || !t.is("SUPERUSER") {
+			continue
+		}
+		if i+2 < len(toks) && toks[i+1].kind == 'p' && toks[i+1].text == "=" {
+			if toks[i+2].is("true") {
+				return true
+			}
+			continue
+		}
+		return true // 旧写法:SUPERUSER 单独出现
+	}
+	return false
 }
 
 // cqlDictText:给高危字典扫的 SQL 词。
