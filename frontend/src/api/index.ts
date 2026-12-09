@@ -4,7 +4,7 @@ import { filenameFromDisposition } from '@/lib/download'
 import type { Branding } from '@/lib/brand'
 import { bizClientTimeoutMs } from '@/lib/bizResultView'
 import type {
-  APIClient, Approval, AsyncJob, AuditPage, AuditQuery, AuditRow, Connection, ConnectionSchema, DbObjects, EnvTier, Environment, ExecResp, ExecWindow,
+  APIClient, Approval, RollbackPreview, RollbackSnapshot, AsyncJob, AuditPage, AuditQuery, AuditRow, Connection, ConnectionSchema, DbObjects, EnvTier, Environment, ExecResp, ExecWindow,
   ExportJob, SchemaDiffConn, SchemaDiffOptions, SchemaDiffResp, QueryGrant, QueryGrantRequest, BizApplySource, BizQueryResult, BizQueryLimits, InvalidObject, LoginResp, SsoConfig, Me, Member, MetaSync, MetaSyncStatus, MetaTable, Notification, ObjectSource, Pipeline, Project, RecompileReport, Release, ReleasePage, ReviewCatalog,
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
@@ -582,6 +582,12 @@ export const api = {
   // 执行是发起人的动作,不是审批的副作用 —— 所以它是独立的一个调用。
   // 执行要等命令在库上跑完才回,可能远超默认的 15 秒 —— 不设客户端超时。中途断了也不要紧:
   // 工单上的执行状态(running → success / failed)才是结论,页面按它轮询。
+  // ---- rollback snapshots ----
+  rollbackSnapshots: (sourceKind: 'approval' | 'release', sourceId: number) =>
+    http.get<any, Envelope<RollbackSnapshot[]>>(`/rollback-snapshots?sourceKind=${sourceKind}&sourceId=${sourceId}`).then(ok).then((r) => r || []),
+  rollbackPreview: (id: number) => http.get<any, Envelope<RollbackPreview>>(`/rollback-snapshots/${id}/preview`).then(ok),
+  requestRollback: (id: number, reason: string) =>
+    http.post<any, Envelope<{ id: number; approvalNo: string }>>(`/rollback-snapshots/${id}/rollback`, { reason }).then(ok),
   executeApproval: (id: number) => http.post<any, Envelope<any>>(`/approvals/${id}/execute`, undefined, { timeout: 0 }).then(ok),
 
   // ---- audit ----

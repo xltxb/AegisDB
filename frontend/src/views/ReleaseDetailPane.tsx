@@ -7,6 +7,7 @@
 // clicking a stage shows the log or the review findings it produced rather than
 // a generic "failed".
 import { Fragment, useMemo, useState } from 'react'
+import RollbackPanel from '@/components/rollback/RollbackPanel'
 import clsx from 'clsx'
 import {
   Rocket, Check, Loader, Hourglass, CircleX, Minus, Play,
@@ -487,6 +488,8 @@ export default function ReleaseDetailPane({ open, openStage, codeTab, onCodeTab,
           </>
         )}
       </section>
+      {/* 回滚快照:执行阶段里 UPDATE / DELETE 做的快照,可预览、发起回滚 */}
+      <RollbackPanel sourceKind="release" sourceId={open.id} />
     </div>
   )
 }

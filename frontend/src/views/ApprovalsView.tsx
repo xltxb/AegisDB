@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { renderApText, renderRule } from '@/lib/ruleText'
 import OscJobPanel from '@/components/approvals/OscJobPanel'
+import RollbackPanel from '@/components/rollback/RollbackPanel'
 import { Inbox, GitPullRequestArrow, CircleCheckBig, CircleX, X, Play, Search, RotateCw, ChevronLeft, ChevronRight, Undo2, Loader } from 'lucide-react'
 import VSelect from '@/components/common/VSelect'
 import VButton from '@/components/common/VButton'
@@ -571,6 +572,8 @@ export default function ApprovalsView() {
               {(detail.notice || detail.noticeRef) && <div className="apnotice" data-testid="ap-notice">⚠ {renderRule(detail.noticeRef, detail.notice || '', { t, te })}</div>}
               {/* 在线变更单:进度与控制(审批前也显示变更内容、数据量与前置检查提示) */}
               {!!detail.oscJobId && <OscJobPanel jobId={detail.oscJobId} onChanged={load} />}
+              {/* 回滚快照:这张单执行时 UPDATE / DELETE 做的快照,可预览、发起回滚 */}
+              {detail.executedAt && <RollbackPanel sourceKind="approval" sourceId={detail.id} />}
               <div className="ml">{t('apChain')}</div>
               <div className="chain"><GitPullRequestArrow size={14} color="#8facff" />{chainText(detail)}{chatVia(detail) && <span className="via" data-testid="ap-decided-via">{t('apDecidedVia', { channel: chatVia(detail) })}</span>}</div>
               {detail.status === 'rejected' && detail.rejectReason && (
