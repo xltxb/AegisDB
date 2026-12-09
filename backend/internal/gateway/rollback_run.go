@@ -1,0 +1,182 @@
+package gateway
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"strings"
+	"time"
+
+	"aegisdb/internal/apimsg"
+	"aegisdb/internal/model"
+	"aegisdb/internal/rollback"
+)
+
+// 按快照执行回滚(回滚单,#381)。整份快照在一个事务里:逐行插回 / 改回,冲突行跳过;任何错误整体回滚。
+
+// RollbackRunResult 是一次回滚的结果。
+type RollbackRunResult struct {
+	Total   int      // 要回滚的行(UPDATE 里值没变的行不算)
+	Done    int      // 回滚了的行
+	Skipped []string // 跳过的行(主键),回滚前它已被人改过或插回
+	Ms      int
+}
+
+// RollbackStatementsFor 生成一份快照在这台实例上实际要执行的回滚语句(已实时查过生成列),供执行前复判。
+func RollbackStatementsFor(ctx context.Context, conn *model.Connection, snap *rollback.Snapshot) ([]RollbackStep, error) {
+	db, release, err := rollbackDB(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	opt, err := rollbackOptions(ctx, db, snap)
+	if err != nil {
+		return nil, err
+	}
+	return RollbackSteps(snap, opt)
+}
+
+func rollbackDB(ctx context.Context, conn *model.Connection) (*sql.DB, func(), error) {
+	if !RollbackEngineSupported(conn.Engine) {
+		return nil, nil, apimsg.Errorf("%s 暂不支持回滚快照", conn.Engine)
+	}
+	if db := sessionDB(ctx, conn); db != nil {
+		return db, func() {}, nil
+	}
+	return openConn(conn)
+}
+
+type rbQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// rollbackOptions 实时查表上的生成列(不写、不改回)与 PG 的 GENERATED ALWAYS 标识列(插回要 OVERRIDING SYSTEM VALUE)。
+func rollbackOptions(ctx context.Context, q rbQuerier, snap *rollback.Snapshot) (RollbackStepOptions, error) {
+	opt := RollbackStepOptions{Skip: map[string]bool{}}
+	mysql := engineFamily(snap.Engine) == familyMySQL
+	var rows *sql.Rows
+	var err error
+	if mysql {
+		rows, err = q.QueryContext(ctx, `SELECT COLUMN_NAME, 'g' FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DATABASE()) AND TABLE_NAME = ? AND UPPER(EXTRA) LIKE '%GENERATED%'`, snap.Schema, snap.Table)
+	} else {
+		d := rbDialect{}
+		rel := d.q(snap.Table)
+		if snap.Schema != "" {
+			rel = d.q(snap.Schema) + "." + rel
+		}
+		rows, err = q.QueryContext(ctx, `SELECT attname, CASE WHEN attgenerated <> '' THEN 'g' ELSE 'i' END FROM pg_attribute
+WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND (attgenerated <> '' OR attidentity = 'a')`, rel)
+	}
+	if err != nil {
+		return opt, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, kind string
+		if err := rows.Scan(&name, &kind); err != nil {
+			return opt, err
+		}
+		if kind == "g" {
+			opt.Skip[strings.ToLower(name)] = true
+		} else {
+			opt.Overriding = true
+		}
+	}
+	return opt, rows.Err()
+}
+
+// RunRollback 在一个事务里按快照回滚。
+func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Snapshot, timeout time.Duration) (RollbackRunResult, error) {
+	var out RollbackRunResult
+	db, release, err := rollbackDB(ctx, conn)
+	if err != nil {
+		return out, err
+	}
+	defer release()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	start := time.Now()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer c.Close()
+	tx, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	opt, err := rollbackOptions(ctx, tx, snap)
+	if err != nil {
+		return out, err
+	}
+	steps, err := RollbackSteps(snap, opt)
+	if err != nil {
+		return out, err
+	}
+	pkIdx, err := rbIndexOf(snap.Columns, snap.PK)
+	if err != nil {
+		return out, err
+	}
+	out.Total = len(steps)
+	for _, st := range steps {
+		if st.Check != "" {
+			var n int
+			if err := tx.QueryRowContext(ctx, st.Check, st.CheckArgs...).Scan(&n); err != nil {
+				return out, err
+			}
+			if n > 0 {
+				out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
+				continue
+			}
+		}
+		res, err := tx.ExecContext(ctx, st.SQL, st.Args...)
+		if err != nil {
+			return out, apimsg.Errorf("回滚第 %d 行(%s)失败,整份回滚已撤销:%w", st.Row+1, rbKeyText(snap, pkIdx, st.Row), err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
+			continue
+		}
+		out.Done++
+	}
+	if err := tx.Commit(); err != nil {
+		return out, apimsg.Errorf("提交失败,回滚没有生效:%w", err)
+	}
+	committed = true
+	out.Ms = int(time.Since(start).Milliseconds())
+	return out, nil
+}
+
+// rbKeyText:一行的主键,写成 列=值。
+func rbKeyText(snap *rollback.Snapshot, pkIdx []int, row int) string {
+	parts := make([]string, len(pkIdx))
+	for i, ix := range pkIdx {
+		v := snap.Pre[row][ix]
+		s := v.S
+		switch v.K {
+		case "n":
+			s = "NULL"
+		case "t":
+			s = v.T
+		case "b":
+			s = "0x" + strings.ToUpper(hex.EncodeToString(v.B))
+		case "x":
+			s = "false"
+			if v.X {
+				s = "true"
+			}
+		}
+		parts[i] = snap.PK[i] + "=" + s
+	}
+	return strings.Join(parts, ",")
+}

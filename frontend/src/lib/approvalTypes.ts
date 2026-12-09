@@ -13,6 +13,7 @@ export const APPROVAL_TYPE_LABEL: Record<ApprovalType, string> = {
   export: 'apType_export',
   osc: 'apType_osc',
   grant: 'apType_grant',
+  rollback: 'apType_rollback',
 }
 
 /** 按上表的顺序列出全部类型(筛选下拉框的顺序)。 */
