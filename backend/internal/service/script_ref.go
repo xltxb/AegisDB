@@ -268,7 +268,7 @@ func (s *Services) runApprovedScript(ctx context.Context, actor *model.User, ap 
 			return gateway.ExecResult{Output: m.S, OutputRef: m.Ref, Rows: i, Err: err}
 		}
 		// ctx 带着调用方开的专用连接:整份脚本同一个会话
-		res := s.Executor.Run(flow.Context(ctx), conn, execs[i], s.approvalExecTimeout())
+		res := s.runStmt(flow.Context(ctx), conn, execs[i], s.approvalExecTimeout())
 		flow.Update(res.Binds)
 		if res.Err != nil && flow.ContinueOnError() {
 			failed = append(failed, model.Itoa(i+1))

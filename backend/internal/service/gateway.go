@@ -445,9 +445,9 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 	stmts, execs := gateway.SplitExec(conn.Engine, sql)
 	if len(stmts) <= 1 {
 		if len(execs) == 1 && gateway.IsMSSQL(conn.Engine) { // 去掉了 GO 行的那一批
-			return s.Executor.Run(ctx, conn, execs[0], timeout)
+			return s.runStmt(ctx, conn, execs[0], timeout)
 		}
-		return s.Executor.Run(ctx, conn, sql, timeout)
+		return s.runStmt(ctx, conn, sql, timeout)
 	}
 	// 一批语句在同一条连接上逐条跑:SET、BEGIN … COMMIT、临时表这类依赖会话的写法才连得上。
 	// 从前逐条从池里取,相邻两条可能落在两条不同的物理连接上。
@@ -474,7 +474,7 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 			ctx = gateway.WithServerOutput(ctx, on)
 		}
 		flow.Observe(one)
-		res := s.Executor.Run(flow.Context(ctx), conn, execs[i], timeout)
+		res := s.runStmt(flow.Context(ctx), conn, execs[i], timeout)
 		flow.Update(res.Binds) // PL/SQL 改了绑定变量:后面的语句看到新值
 		ms += res.Ms
 		simulated = simulated && res.Simulated

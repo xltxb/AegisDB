@@ -118,6 +118,11 @@ func (s *Services) ExecuteApproved(actor *model.User, id int64, mfaCode string) 
 	// 整张单在一条专用连接上执行,跑完当场断开(见 execSession):审批单常是跑得久的 DDL,
 	// 执行期间连接不能被池子换掉,也不该占着同一台实例上别人终端要用的那几条。
 	ctx, done := s.execSession(context.Background(), conn)
+	// UPDATE / DELETE 执行前做回滚快照(#373);做不了时按分层的「回滚脚本可缺」照常执行或拦下
+	hook := s.newRollbackHook(conn, RollbackSnapshotMeta{SourceKind: model.RollbackFromApproval, SourceID: ap.ID, CreatedBy: actor.ID})
+	if hook != nil {
+		ctx = withRollbackHook(ctx, hook)
+	}
 	var res gateway.ExecResult
 	if ap.ScriptUploadID > 0 {
 		// 脚本工单带的是引用而不是正文:重新读文件、校验哈希仍与审查时一致、逐条
@@ -130,6 +135,15 @@ func (s *Services) ExecuteApproved(actor *model.User, id int64, mfaCode string) 
 		res = s.execCommand(ctx, conn, ap.Command, s.approvalExecTimeout())
 	}
 	done()
+	// 第一条就被回滚策略拦下:什么都没有下发,把占位退回,单子仍是「已批准」——
+	// 改写后重新提单,或管理员打开分层的「回滚脚本可缺」后再执行
+	if hook != nil && hook.blocked && hook.executed == 0 {
+		if err := s.Repo.UnclaimApprovalExecution(ap.ID); err != nil {
+			slog.Error("failed to unclaim approval after rollback block", "apNo", ap.ApNo, "err", err)
+		}
+		return nil, apimsg.Errorf("%s", apimsg.M{S: res.Output, Ref: res.OutputRef})
+	}
+	res = hook.decorate(res)
 
 	// 这张单最后怎么样了,以**库那边收没收下**为准。从前只存了输出和行数,失败的
 	// 原因确实写在输出里,却没有任何东西说那段文字是一次失败 —— 于是一条跑挂的
