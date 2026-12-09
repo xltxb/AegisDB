@@ -61,3 +61,39 @@ func TestRunRollback_GeneratedAndIdentity(t *testing.T) {
 		})
 	}
 }
+
+// 整单回滚(#389):先 UPDATE 再 DELETE 同一批行,两份快照按执行的倒序在一个事务里回滚,正好回到执行前;
+// 顺序反了,UPDATE 的回滚找不到行(行已删)被跳过 —— 顺序确实要紧。
+func TestRunRollbackMany_ReverseOrder(t *testing.T) {
+	for name, conn := range rbConns(t) {
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_many", "CREATE TABLE rb_many (id INT PRIMARY KEY, v VARCHAR(8))",
+				"INSERT INTO rb_many VALUES (1, 'a'), (2, 'b'), (3, 'c')")
+			before := rbQuery(t, conn, "SELECT * FROM rb_many ORDER BY id")
+			ok := func(*rollback.Snapshot) error { return nil }
+			ctx := context.Background()
+			_, upd, err := RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_many SET v = 'x' WHERE id <= 2", 100, 30*time.Second, ok)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, del, err := RunWithRollbackSnapshot(ctx, conn, "DELETE FROM rb_many WHERE id <= 2", 100, 30*time.Second, ok)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := RunRollbackMany(ctx, conn, []*rollback.Snapshot{del, upd}, 30*time.Second)
+			if err != nil || res[0].Done != 2 || res[1].Done != 2 || len(res[0].Skipped)+len(res[1].Skipped) != 0 {
+				t.Fatalf("倒序回滚: %+v %v", res, err)
+			}
+			if got := rbQuery(t, conn, "SELECT * FROM rb_many ORDER BY id"); !rbSame(got, before) {
+				t.Fatalf("倒序回滚后不一致:\n%v\n%v", got, before)
+			}
+			// 再来一次,顺序反过来:UPDATE 的回滚改不到(行还没插回),被跳过
+			_, upd, _ = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_many SET v = 'x' WHERE id <= 2", 100, 30*time.Second, ok)
+			_, del, _ = RunWithRollbackSnapshot(ctx, conn, "DELETE FROM rb_many WHERE id <= 2", 100, 30*time.Second, ok)
+			res, err = RunRollbackMany(ctx, conn, []*rollback.Snapshot{upd, del}, 30*time.Second)
+			if err != nil || len(res[0].Skipped) != 2 {
+				t.Errorf("正序回滚时 UPDATE 的两行应被跳过: %+v %v", res, err)
+			}
+		})
+	}
+}

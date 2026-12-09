@@ -585,6 +585,8 @@ export const api = {
   // ---- rollback snapshots ----
   rollbackSnapshots: (sourceKind: 'approval' | 'release', sourceId: number) =>
     http.get<any, Envelope<RollbackSnapshot[]>>(`/rollback-snapshots?sourceKind=${sourceKind}&sourceId=${sourceId}`).then(ok).then((r) => r || []),
+  requestRollbackWhole: (sourceKind: 'approval' | 'release', sourceId: number, reason: string) =>
+    http.post<any, Envelope<{ id: number; approvalNo: string }>>('/rollback-tickets', { sourceKind, sourceId, reason }).then(ok),
   rollbackPreview: (id: number) => http.get<any, Envelope<RollbackPreview>>(`/rollback-snapshots/${id}/preview`).then(ok),
   requestRollback: (id: number, reason: string) =>
     http.post<any, Envelope<{ id: number; approvalNo: string }>>(`/rollback-snapshots/${id}/rollback`, { reason }).then(ok),

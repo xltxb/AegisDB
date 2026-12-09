@@ -424,6 +424,7 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/rollback-snapshots", h.ListRollbackSnapshots)
 		a.GET("/rollback-snapshots/:id/preview", h.PreviewRollback)
 		a.POST("/rollback-snapshots/:id/rollback", menu("terminal"), h.RequestRollback)
+		a.POST("/rollback-tickets", menu("terminal"), h.RequestRollbackBySource) // 整单回滚(#389)
 		a.POST("/approvals/:id/reject", menu("approve"), h.RejectApproval)
 		// 撤回挂在 terminal 菜单下,不是 approve:发起人常常是从终端提交的那个人,
 		// 他不一定有审批菜单 —— 而这张单本来就是他的。

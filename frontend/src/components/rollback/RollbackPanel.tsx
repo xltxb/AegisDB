@@ -49,11 +49,14 @@ export default function RollbackPanel({ sourceKind, sourceId }: Props) {
     }
   }
 
+  // id = -1:整单回滚(这张单上所有还能回滚的快照,按执行的倒序)
   async function submit(id: number) {
     if (!reason.trim()) return
     setBusy(true)
     try {
-      const r = await api.requestRollback(id, reason.trim())
+      const r = id === -1
+        ? await api.requestRollbackWhole(sourceKind, sourceId, reason.trim())
+        : await api.requestRollback(id, reason.trim())
       useUIStore.getState().notify(t('rbRequested', { no: r.approvalNo }), 'success')
       setAsking(0)
       setReason('')
@@ -66,9 +69,28 @@ export default function RollbackPanel({ sourceKind, sourceId }: Props) {
   }
 
   if (!rows.length) return null
+  const live = rows.filter((r) => ACTIVE.has(r.status) && r.sizeBytes > 0)
   return (
     <div className="rbpanel" data-testid="rb-panel">
-      <div className="ml">{t('rbTitle')}</div>
+      <div className="rbtop">
+        <div className="ml">{t('rbTitle')}</div>
+        <span className="rbsp" />
+        {live.length >= 2 && asking !== -1 && (
+          <VButton variant="danger" height="28px" onClick={() => { setAsking(-1); setReason('') }} data-testid="rb-request-all">
+            <Undo2 size={13} />{t('rbRequestAll', { n: live.length })}
+          </VButton>
+        )}
+      </div>
+      {asking === -1 && (
+        <div className="rbask rbrow">
+          <div className="rbhint">{t('rbRequestAllHint')}</div>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('rbReasonPh')} data-testid="rb-reason-all" />
+          <div className="rbbtns">
+            <VButton variant="secondary" height="30px" onClick={() => setAsking(0)}>{t('btnCancel')}</VButton>
+            <VButton variant="danger" height="30px" disabled={busy || !reason.trim()} onClick={() => submit(-1)} data-testid="rb-submit-all">{t('rbSubmit')}</VButton>
+          </div>
+        </div>
+      )}
       {rows.map((r) => {
         const pv = open[r.id]
         const table = [r.schemaName, r.tableName].filter(Boolean).join('.')

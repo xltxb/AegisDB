@@ -88,7 +88,18 @@ WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND (attgenera
 
 // RunRollback 在一个事务里按快照回滚。
 func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Snapshot, timeout time.Duration) (RollbackRunResult, error) {
-	var out RollbackRunResult
+	res, err := RunRollbackMany(ctx, conn, []*rollback.Snapshot{snap}, timeout)
+	if len(res) == 1 {
+		return res[0], err
+	}
+	return RollbackRunResult{}, err
+}
+
+// RunRollbackMany 在**一个事务**里按给定顺序回滚多份快照(整单回滚,#389:调用方按执行的倒序传入)。
+// 后一份看得到前一份在同一事务里的改动,所以先 UPDATE 再 DELETE 同一批行,倒序回滚后正好回到执行前。
+// 任一份出错整体撤销;结果与快照一一对应。
+func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollback.Snapshot, timeout time.Duration) ([]RollbackRunResult, error) {
+	out := make([]RollbackRunResult, len(snaps))
 	db, release, err := rollbackDB(ctx, conn)
 	if err != nil {
 		return out, err
@@ -115,24 +126,41 @@ func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Sna
 			_ = tx.Rollback()
 		}
 	}()
+	for i, snap := range snaps {
+		if err := runRollbackTx(ctx, tx, snap, &out[i]); err != nil {
+			return out, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return out, apimsg.Errorf("提交失败,回滚没有生效:%w", err)
+	}
+	committed = true
+	ms := int(time.Since(start).Milliseconds())
+	for i := range out {
+		out[i].Ms = ms
+	}
+	return out, nil
+}
+
+func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out *RollbackRunResult) error {
 	opt, err := rollbackOptions(ctx, tx, snap)
 	if err != nil {
-		return out, err
+		return err
 	}
 	steps, err := RollbackSteps(snap, opt)
 	if err != nil {
-		return out, err
+		return err
 	}
 	pkIdx, err := rbIndexOf(snap.Columns, snap.PK)
 	if err != nil {
-		return out, err
+		return err
 	}
 	out.Total = len(steps)
 	for _, st := range steps {
 		if st.Check != "" {
 			var n int
 			if err := tx.QueryRowContext(ctx, st.Check, st.CheckArgs...).Scan(&n); err != nil {
-				return out, err
+				return err
 			}
 			if n > 0 {
 				out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
@@ -141,7 +169,7 @@ func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Sna
 		}
 		res, err := tx.ExecContext(ctx, st.SQL, st.Args...)
 		if err != nil {
-			return out, apimsg.Errorf("回滚第 %d 行(%s)失败,整份回滚已撤销:%w", st.Row+1, rbKeyText(snap, pkIdx, st.Row), err)
+			return apimsg.Errorf("回滚第 %d 行(%s)失败,整份回滚已撤销:%w", st.Row+1, rbKeyText(snap, pkIdx, st.Row), err)
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
@@ -149,12 +177,7 @@ func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Sna
 		}
 		out.Done++
 	}
-	if err := tx.Commit(); err != nil {
-		return out, apimsg.Errorf("提交失败,回滚没有生效:%w", err)
-	}
-	committed = true
-	out.Ms = int(time.Since(start).Milliseconds())
-	return out, nil
+	return nil
 }
 
 // rbKeyText:一行的主键,写成 列=值。

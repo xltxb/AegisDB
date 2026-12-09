@@ -12,3 +12,4 @@
 .rbask textarea { width: 100%; min-height: 60px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--border-default); border-radius: 6px; font: 400 12.5px var(--font-body); background: var(--bg-input, transparent); color: var(--text-default); box-sizing: border-box; }
 .rbbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .rbpv pre { margin: 6px 0 0; max-height: 320px; overflow: auto; padding: 8px; border-radius: 6px; background: var(--bg-subtle); font: 400 12px/1.5 var(--font-mono); white-space: pre; }
+.rbtop { display: flex; align-items: center; gap: 8px; }
