@@ -809,7 +809,7 @@
     cosmosCrossPartition: 'Strict mode · Cosmos DB cross-partition query (no filter on the partition key; fans out to every partition and is billed in RU)',
     cassandraHighRisk: 'Cassandra high-risk operation {op} (dropping or altering a keyspace, UDFs and triggers that load code on the server, cqlsh commands that read or write client files or switch identity, an unrecognised command) · needs approval',
     cassandraFullScan: 'Strict mode · Cassandra full table scan (no filter on the partition key, or ALLOW FILTERING; slows the cluster down)',
-    dynamoHighRisk: 'DynamoDB high-risk operation {op} (deleting a table, restoring, importing or exporting a whole table, changing backups and global tables, streaming data out to Kinesis, changing resource policies, an unrecognised command) · needs approval',
+    dynamoHighRisk: 'DynamoDB high-risk operation {op} (deleting a table, restoring, importing or exporting a whole table, changing backups and global tables, streaming data out to Kinesis, turning on TTL, stopping a Kinesis stream, changing resource policies, an unrecognised command) · needs approval',
     dynamoFullScan: 'Strict mode · DynamoDB full table scan (no filter on the partition key; billed by data read)',
     esHighRisk: 'Elasticsearch high-risk operation {op} (running a script on the server, deleting several indices, changing cluster / node / snapshot / license / security configuration, pulling data from a remote cluster, cancelling other tasks, an unrecognised endpoint) · needs approval',
     redisHighRisk: 'Redis high-risk operation {op} (flushing a database, walking every key, running a script on the server, changing server configuration / persistence / replication / cluster, loading modules, debugging, changing ACLs, an unrecognised command) · needs approval',
@@ -2429,6 +2429,8 @@
     m37152ef2: 'Setting {0} must be a positive integer',
     // 参数不合法
     m9ff1dab7: 'Invalid parameters',
+    // 参数里有只差大小写的键:%s
+    m3e3c7e95: 'The parameters have keys differing only in case: {0}',
     // 参数错误
     m3e64edf2: 'Invalid parameters',
     // 参数错误: %s

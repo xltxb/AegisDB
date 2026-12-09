@@ -51,7 +51,7 @@ func TestDynamo_Judgement(t *testing.T) {
 		// 结构
 		{`CreateTable {"TableName": "t", "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}], "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}], "BillingMode": "PAY_PER_REQUEST"}`, "ddl", "deny", "allow"},
 		{`UpdateTable {"TableName": "t", "BillingMode": "PAY_PER_REQUEST"}`, "ddl", "deny", "allow"},
-		{`UpdateTimeToLive {"TableName": "t", "TimeToLiveSpecification": {"Enabled": true, "AttributeName": "exp"}}`, "ddl", "deny", "allow"},
+		{`UpdateTimeToLive {"TableName": "t", "TimeToLiveSpecification": {"Enabled": true, "AttributeName": "exp"}}`, "ddl", "deny", "approve"}, // 开启 TTL 会批量过期删除(#353)
 		// 高危:删表、恢复导入导出、资源策略
 		{`DeleteTable {"TableName": "t"}`, "ddl", "deny", "approve"},
 		{`ExportTableToPointInTime {"TableArn": "arn:x", "S3Bucket": "b"}`, "ddl", "deny", "approve"},
@@ -128,6 +128,13 @@ func TestDynamo_Parse(t *testing.T) {
 		{`pk > 'a'`, "pk", false},
 		{`NOT pk = 'a'`, "pk", false},
 		{`x = 'pk = 1'`, "pk", false},
+		// #353:嵌套路径不是顶层的分区键;属性与属性比较不算按键过滤;参数占位符算
+		{`x.pk = 'a'`, "pk", false},
+		{`m.pk = 'a' AND status = 'b'`, "pk", false},
+		{`x[0].pk = 'a'`, "pk", false},
+		{`pk = pk`, "pk", false},
+		{`pk = ?`, "pk", true},
+		{`pk = 1`, "pk", true},
 	} {
 		st, err := ddbParseStmt("SELECT * FROM t WHERE " + c.where)
 		if err != nil {
@@ -202,5 +209,26 @@ func TestDynamo_ReadOnlyAndValues(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(res.Columns, ","), "s") {
 		t.Fatal(res.Columns)
+	}
+}
+
+// 只差大小写的参数键拒绝;发送的是判定解析出的参数;开启 TTL、停止流出算高危(#353)。
+func TestDynamo_ParamTightening(t *testing.T) {
+	for _, cmd := range []string{
+		`BatchExecuteStatement {"Statements": [{"Statement": "SELECT * FROM t WHERE pk = 'a'"}], "statements": [{"Statement": "DELETE FROM t WHERE pk = 'a'"}]}`,
+		`PutItem {"TableName": "t", "Item": {"pk": {"S": "a"}}, "tablename": "u"}`,
+		`UpdateItem {"TableName": "t", "Key": {"pk": {"S": "a"}, "PK": {"S": "b"}}}`,
+	} {
+		if _, err := dynamoParse(cmd); err == nil {
+			t.Errorf("只差大小写的键应被拒: %s", cmd)
+		}
+	}
+	for cmd, op := range map[string]string{
+		`UpdateTimeToLive {"TableName": "t", "TimeToLiveSpecification": {"Enabled": true, "AttributeName": "exp"}}`: "UpdateTimeToLive",
+		`DisableKinesisStreamingDestination {"TableName": "t", "StreamArn": "arn"}`:                                 "DisableKinesisStreamingDestination",
+	} {
+		if got := DynamoHighRisk(cmd); got != op {
+			t.Errorf("%s:高危 %q,应为 %q", cmd, got, op)
+		}
 	}
 }

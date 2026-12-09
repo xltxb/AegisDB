@@ -208,8 +208,13 @@ func ddbKeyed(where []ddbTok, key string) bool {
 		if t.is("OR") || t.is("NOT") {
 			return false
 		}
-		if n, ok := t.name(); ok && n == key && i+1 < len(where) {
-			if nx := where[i+1]; (nx.kind == 'p' && nx.text == "=") || nx.is("IN") {
+		// 顶层的分区键属性(前面不是 . 或 [ —— x.pk 是嵌套路径),与字面量 / 参数 / 列表比较(pk = pk 不算,#353)
+		if n, ok := t.name(); ok && n == key && i+2 < len(where) && !ddbAfterPath(where, i) {
+			nx, rhs := where[i+1], where[i+2]
+			switch {
+			case nx.kind == 'p' && nx.text == "=" && ddbLiteral(rhs):
+				keyed = true
+			case nx.is("IN") && rhs.kind == 'p' && (rhs.text == "[" || rhs.text == "("):
 				keyed = true
 			}
 		}
@@ -250,6 +255,43 @@ var dynamoHighAPIs = map[string]bool{
 	"ImportTable": true, "ExportTableToPointInTime": true, "UpdateContinuousBackups": true, "CreateGlobalTable": true,
 	"UpdateGlobalTable": true, "UpdateGlobalTableSettings": true, "EnableKinesisStreamingDestination": true,
 	"UpdateKinesisStreamingDestination": true, "PutResourcePolicy": true, "DeleteResourcePolicy": true,
+	// 开启 TTL:按那个属性批量过期删除;停止流出:下游按变更同步的数据断掉(#353)
+	"UpdateTimeToLive": true, "DisableKinesisStreamingDestination": true,
+}
+
+// ddbAfterPath:第 i 个词前面是 . 或 [ —— 它是嵌套路径里的一段,不是顶层属性。
+func ddbAfterPath(toks []ddbTok, i int) bool {
+	return i > 0 && toks[i-1].kind == 'p' && (toks[i-1].text == "." || toks[i-1].text == "[")
+}
+
+// ddbLiteral:字面量(字符串、数字)或参数占位符。
+func ddbLiteral(t ddbTok) bool {
+	return t.kind == 's' || t.kind == 'n' || (t.kind == 'p' && t.text == "?")
+}
+
+// ddbCaseDupKey:任一层里只差大小写的两个键,返回其中一个;没有时返回 ""。
+func ddbCaseDupKey(v any) string {
+	switch x := v.(type) {
+	case map[string]any:
+		seen := map[string]bool{}
+		for k, sub := range x {
+			lk := strings.ToLower(k)
+			if seen[lk] {
+				return k
+			}
+			seen[lk] = true
+			if d := ddbCaseDupKey(sub); d != "" {
+				return d
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if d := ddbCaseDupKey(e); d != "" {
+				return d
+			}
+		}
+	}
+	return ""
 }
 
 // ddbCmd 是解析好的一条命令:PartiQL 语句,或 API 调用。
@@ -293,6 +335,9 @@ func dynamoParse(text string) (*ddbCmd, error) {
 		b, ok := v.(map[string]any)
 		if !ok {
 			return nil, apimsg.Errorf("API 的参数要是一个 JSON 对象")
+		}
+		if k := ddbCaseDupKey(b); k != "" { // 判定只认其中一个,服务器怎么读说不准(#353)
+			return nil, apimsg.Errorf("参数里有只差大小写的键:%s", k)
 		}
 		c.Body = b
 	}
