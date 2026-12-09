@@ -677,6 +677,14 @@
   apExecTime: '执行时间',
   apStatus: '状态',
   // 工单类型 —— 由三个外键推出来的,不是表上的一列(见 model.ApprovalType)
+  rbTitle: '回滚快照', rbStmt: '第 {pos} 条', rbRows: '{n} 行', rbExpires: '保留到 {at}', rbPreview: '预览回滚语句', rbHide: '收起', rbRequest: '发起回滚',
+  rbRequestHint: '将生成一张回滚单,按高危审批,批准后在审批页执行。执行时逐行改回:回滚前已被别人改过或插回的行会跳过,不会覆盖。', rbReasonPh: '回滚原因(必填)', rbSubmit: '提交回滚单',
+  rbRequested: '已生成回滚单 {no},等待审批', rbLoading: '加载中…', rbPreviewHint: '共 {n} 行要回滚,值已按脱敏规则打码:', rbTruncated: '(只列出前 {n} 行)',
+  rbSt_pending: '状态未确认', rbSt_available: '可回滚', rbSt_expired: '已过期', rbSt_rolled_back: '已回滚', rbSt_partial: '部分回滚', rbSt_void: '已作废',
+  setRbMaxRows: '回滚快照行数上限', setRbMaxRowsD: '审批单与发布执行里的 UPDATE / DELETE 执行前会备份受影响的行。单条语句超过这个行数就做不了快照,按分层的「回滚脚本可缺」拦下或照常执行。默认 10000。',
+  setRbRetention: '回滚快照保留天数', setRbRetentionD: '快照文件在网关上保留多少天,过期后删除,不能再发起回滚。默认 7 天。',
+  setRbMaxTotal: '回滚快照总容量(MB)', setRbMaxTotalD: '所有快照文件合计的上限,超过后新的快照存不下(按做不了快照处理)。默认 10240 MB。',
+  setRbPath: '回滚快照存放目录', setRbPathD: '快照文件(加密)存放的绝对路径。留空则使用网关工作目录下的 rollback。', setRbPathPlaceholder: '例如 /data/aegisdb/rollback',
   apTypeAll: '全部类型',
   apType_cmd: '命令单', apType_release: '升级单', apType_window: '窗口单', apType_export: '导出单', apType_grant: '权限申请',
   // 审计事件类型 —— 迁移 0039 起是审计行上的一列,不是算出来的

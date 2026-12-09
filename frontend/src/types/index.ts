@@ -394,6 +394,8 @@ export interface Approval {
   execStatus?: 'success' | 'failed' | 'running' | ''
   /** 在线变更工单(生产大表加 / 删索引)挂的任务 */
   oscJobId?: number
+  /** 回滚单指回的那份快照(#381)。 */
+  rollbackSnapshotId?: number
   /** 要审批人特别留意的一句话(生产大表直接 DDL,可能长时间锁表) */
   notice?: string
   noticeRef?: RuleRef
@@ -1469,3 +1471,33 @@ export interface OnCallInput {
 export interface OnCallShift { start: string; end: string; primary?: OnCallPerson; secondary?: OnCallPerson }
 
 export interface IncidentPage { id: number; incidentId: number; level: number; reason: string; userId: number; userName: string; channel: string; ok: boolean; error?: string; createdAt: string }
+
+/** 回滚快照(数据变更回滚脚本):一条 UPDATE / DELETE 执行前锁读出的行。 */
+export interface RollbackSnapshot {
+  id: number
+  sourceKind: 'approval' | 'release'
+  sourceId: number
+  stageId: number
+  stmtPos: number
+  connectionId: number
+  engine: string
+  schemaName: string
+  tableName: string
+  verb: 'UPDATE' | 'DELETE'
+  pkCols: string
+  setCols: string
+  rowCount: number
+  statement: string
+  sizeBytes: number
+  status: 'pending' | 'available' | 'expired' | 'rolled_back' | 'partial' | 'void'
+  rollbackApprovalId: number
+  createdAt: string
+  expiresAt: string
+}
+
+export interface RollbackPreview {
+  snapshot: RollbackSnapshot
+  steps: { row: number; kind: 'insert' | 'update'; preview: string }[]
+  total: number
+  truncated: boolean
+}

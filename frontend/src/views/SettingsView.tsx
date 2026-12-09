@@ -130,6 +130,11 @@ const INITIAL = {
   exportMaxBytes: num(2000000000),
   exportTimeout: num(1800), // per-job export execution budget, seconds
   exportRetention: num(3), // 归档在服务器上保留几天,0 = 永久保留
+  // 回滚快照(数据变更回滚脚本):单条语句最多备份几行、保留几天、存放目录、总容量上限(MB)
+  rbMaxRows: num(10000),
+  rbRetention: num(7),
+  rbPath: '',
+  rbMaxTotalMB: num(10240),
   // 元数据同步。默认**关着** —— 打开它意味着这台网关会周期性地登录每一台实例,
   // 那必须是一次明确的决定,不能因为升级了一个版本就自己开始跑。
   metaEnabled: false,
@@ -237,6 +242,10 @@ function formOf(g: Record<string, string | undefined>): Form {
     exportTimeout: Number(parse(g['export.execTimeout'], 1800)) || 1800,
     // `|| 3` 会把用户设的 0(永久保留)悄悄改回 3,所以这里不能用它兜底。
     exportRetention: Math.max(0, Number(parse(g['export.retentionDays'], 3))),
+    rbMaxRows: Math.max(1, Number(parse(g['rollback.maxRows'], 10000))),
+    rbRetention: Math.max(1, Number(parse(g['rollback.retentionDays'], 7))),
+    rbPath: parse<string>(g['rollback.savePath'], ''),
+    rbMaxTotalMB: Math.max(1, Number(parse(g['rollback.maxTotalMB'], 10240))),
     execTimeout: clampInt(parse(g['gateway.execTimeout'], 30), 30, 1, 3600),
     resultPageSize: clampInt(parse(g['terminal.resultPageSize'], 1000), 1000, 100, 50000),
     approvalExecTimeout: clampInt(parse(g['gateway.approvalExecTimeout'], 3600), 3600, 1, 86400),
@@ -305,6 +314,10 @@ function settingsPayload(f: Form) {
     'export.execTimeout': Math.max(1, Math.round(Number(f.exportTimeout) || 1800)),
     // 0 = 永久保留,和 maxRows 的 0=不限一致;负数是笔误,归零
     'export.retentionDays': Math.max(0, Math.round(Number(f.exportRetention) || 0)),
+    'rollback.maxRows': Math.max(1, Math.round(Number(f.rbMaxRows) || 10000)),
+    'rollback.retentionDays': Math.max(1, Math.round(Number(f.rbRetention) || 7)),
+    'rollback.savePath': f.rbPath.trim(),
+    'rollback.maxTotalMB': Math.max(1, Math.round(Number(f.rbMaxTotalMB) || 10240)),
     'meta.sync.enabled': f.metaEnabled,
     'meta.sync.intervalHours': clampInt(f.metaIntervalHrs, 24, 1, 720),
     'bizQuery.defaultMaxRows': bizInt(f.bizDefaultMaxRows, 1000),
@@ -637,7 +650,11 @@ export default function SettingsView() {
             <Row title="setExportMaxRows" desc="setExportMaxRowsD"><div className="w160"><NumInput {...n('exportMaxRows')} min="0" /></div></Row>
             <Row title="setExportMaxBytes" desc="setExportMaxBytesD"><div className="w160"><NumInput {...n('exportMaxBytes')} min="0" /></div></Row>
             <Row title="setExportTimeout" desc="setExportTimeoutD"><div className="w160"><NumInput {...n('exportTimeout')} min="1" /></div></Row>
-            <Row title="setExportRetention" desc="setExportRetentionD" last><div className="w160"><NumInput {...n('exportRetention')} min="0" /></div></Row>
+            <Row title="setExportRetention" desc="setExportRetentionD"><div className="w160"><NumInput {...n('exportRetention')} min="0" /></div></Row>
+            <Row title="setRbMaxRows" desc="setRbMaxRowsD"><div className="w160"><NumInput {...n('rbMaxRows')} min="1" data-testid="set-rb-rows" /></div></Row>
+            <Row title="setRbRetention" desc="setRbRetentionD"><div className="w160"><NumInput {...n('rbRetention')} min="1" data-testid="set-rb-days" /></div></Row>
+            <Row title="setRbMaxTotal" desc="setRbMaxTotalD"><div className="w160"><NumInput {...n('rbMaxTotalMB')} min="1" data-testid="set-rb-total" /></div></Row>
+            <Row title="setRbPath" desc="setRbPathD" last><input {...tx('rbPath')} className="pathinput" placeholder={t('setRbPathPlaceholder')} data-testid="set-rb-path" /></Row>
           </section>
 
           {/* 业务方数据查询 */}
