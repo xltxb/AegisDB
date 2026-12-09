@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { Upload, FileCode2, RotateCw, ShieldAlert, FolderCog, ListChecks, ChevronDown, Download, Command, ClipboardPaste } from 'lucide-react'
+import { Upload, FileCode2, RotateCw, ShieldAlert, FolderCog, ListChecks, ChevronDown, Download, Command, ClipboardPaste, Undo2 } from 'lucide-react'
 import '@xterm/xterm/css/xterm.css'
 import ApprovalModal from '@/components/modals/ApprovalModal'
+import RollbackPanel from '@/components/rollback/RollbackPanel'
 import ScriptScanModal from '@/components/modals/ScriptScanModal'
 import ScriptPrepModal from '@/components/modals/ScriptPrepModal'
 import SnippetModal from '@/components/modals/SnippetModal'
@@ -88,6 +89,8 @@ export default function TerminalSession({
   const uploads = useObservable(s.uploads) ?? []
   const pickOpen = useObservable(s.pickOpen)
   const pickPos = useObservable(s.pickPos)
+  const rbSources = useObservable(s.rbSources) ?? []
+  const [rbOpen, setRbOpen] = useState(false)
 
   return (
     <div {...rest} className={clsx('session', className)}>
@@ -128,6 +131,20 @@ export default function TerminalSession({
       </div>
 
       <div className="xterm-wrap"><div ref={termEl} className="xterm-host" /></div>
+
+      {/* 本标签的回滚快照(#391):终端里直接执行的 UPDATE / DELETE 做的快照,最近 5 次,可预览、发起回滚 */}
+      {rbSources.length > 0 && (
+        <div className="rbstrip" data-testid="term-rb">
+          <button type="button" className="rbtoggle" onClick={() => setRbOpen(!rbOpen)} data-testid="term-rb-toggle">
+            <Undo2 size={13} />{t('termRbTitle', { n: rbSources.length })}<ChevronDown size={12} className={clsx(rbOpen && 'up')} />
+          </button>
+          {rbOpen && (
+            <div className="rbbody">
+              {rbSources.map((id) => <RollbackPanel key={id} sourceKind="terminal" sourceId={id} />)}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 底部状态栏。左边回答"此刻这条会话是什么",右边是快捷键 —— 后者原先只写在
           开场白里,滚两屏就再也找不到了,而它恰恰是要反复用的东西。 */}

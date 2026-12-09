@@ -30,7 +30,7 @@ const rollbackPreviewMax = 200
 
 // RollbackSnapshotsOf 列一张单据上的快照;actor 要能访问快照所在的实例。
 func (s *Services) RollbackSnapshotsOf(actor *model.User, kind string, sourceID int64) ([]model.RollbackSnapshot, error) {
-	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease {
+	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease && kind != model.RollbackFromTerminal {
 		return nil, ErrBadRequest
 	}
 	rows, err := s.Repo.RollbackSnapshotsOf(kind, sourceID)

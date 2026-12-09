@@ -50,6 +50,8 @@ export interface ExecPayload {
   // DBMS_OUTPUT(终端开了 SET SERVEROUTPUT ON,Oracle)
   serverOutput?: string[]
   serverOutputTruncated?: boolean
+  /** 这次执行做了回滚快照时,快照挂在的审计记录(#391) */
+  rollbackSourceId?: number
   // 绑定变量的新值(SQL*Plus 的 VARIABLE,Oracle)
   binds?: { name: string; type: string; value: string; null: boolean }[]
   intercepted?: boolean

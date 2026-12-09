@@ -583,9 +583,9 @@ export const api = {
   // 执行要等命令在库上跑完才回,可能远超默认的 15 秒 —— 不设客户端超时。中途断了也不要紧:
   // 工单上的执行状态(running → success / failed)才是结论,页面按它轮询。
   // ---- rollback snapshots ----
-  rollbackSnapshots: (sourceKind: 'approval' | 'release', sourceId: number) =>
+  rollbackSnapshots: (sourceKind: 'approval' | 'release' | 'terminal', sourceId: number) =>
     http.get<any, Envelope<RollbackSnapshot[]>>(`/rollback-snapshots?sourceKind=${sourceKind}&sourceId=${sourceId}`).then(ok).then((r) => r || []),
-  requestRollbackWhole: (sourceKind: 'approval' | 'release', sourceId: number, reason: string) =>
+  requestRollbackWhole: (sourceKind: 'approval' | 'release' | 'terminal', sourceId: number, reason: string) =>
     http.post<any, Envelope<{ id: number; approvalNo: string }>>('/rollback-tickets', { sourceKind, sourceId, reason }).then(ok),
   rollbackPreview: (id: number) => http.get<any, Envelope<RollbackPreview>>(`/rollback-snapshots/${id}/preview`).then(ok),
   requestRollback: (id: number, reason: string) =>

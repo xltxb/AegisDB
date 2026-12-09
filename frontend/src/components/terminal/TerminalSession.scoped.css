@@ -139,3 +139,8 @@
 .mfa-btn.ghost:hover { background: var(--surface-sunken); }
 .mfa-btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
 .mfa-btn.primary:hover { background: var(--accent-hover); }
+/* 本标签的回滚快照(#391) */
+.rbstrip { border-top: 1px solid var(--border-default); padding: 6px 12px; max-height: 45%; overflow: auto; }
+.rbtoggle { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; cursor: pointer; font: 600 12px var(--font-body); color: var(--text-default); }
+.rbtoggle .up { transform: rotate(180deg); }
+.rbbody { padding-bottom: 6px; }

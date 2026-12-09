@@ -14,7 +14,7 @@ import { useUIStore } from '@/stores/ui'
 import type { RollbackPreview, RollbackSnapshot } from '@/types'
 import './RollbackPanel.scoped.css'
 
-interface Props { sourceKind: 'approval' | 'release'; sourceId: number }
+interface Props { sourceKind: 'approval' | 'release' | 'terminal'; sourceId: number }
 
 const ACTIVE = new Set(['available', 'pending'])
 

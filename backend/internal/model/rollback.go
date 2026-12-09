@@ -49,4 +49,5 @@ const (
 const (
 	RollbackFromApproval = "approval"
 	RollbackFromRelease  = "release"
+	RollbackFromTerminal = "terminal" // 终端直接执行(#391):source_id 是那次执行的审计记录
 )

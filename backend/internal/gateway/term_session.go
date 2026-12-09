@@ -26,6 +26,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,6 +70,10 @@ type termSession struct {
 	lastUsed time.Time
 	busy     int  // 正在执行或排队的请求数:清理时跳过,一条跑两小时的 ALTER 不算空闲
 	closed   bool // 已关闭:在 termSessions 锁下设置;持有 sem 的人据此放弃,不再新建连接
+	// 用户在这个标签里自己开的事务(#391):回滚快照要另开事务,会把用户的事务隐式提交掉,所以有就不做快照。
+	// 记的是开事务那一刻的物理连接序号(opens):断线重连之后会话已经没了,标记随之失效。只在持有 sem 时读写。
+	userTxAt int64 // BEGIN / START TRANSACTION / XA / LOCK TABLES 之后,到 COMMIT / ROLLBACK 为止
+	noAutoAt int64 // SET autocommit = 0 之后,到 SET autocommit = 1 为止
 }
 
 var termSessions = struct {
@@ -312,4 +317,34 @@ func TermSessionCount(userID int64) int {
 		}
 	}
 	return n
+}
+
+// termTxnEffect:一条语句对"用户自己的事务"的影响(#391)。宁可多判"开了":判错的代价只是少做一次快照。
+var (
+	termTxBeginRe = regexp.MustCompile(`(?is)^\s*(BEGIN|START\s+TRANSACTION|XA\s+(START|BEGIN)|LOCK\s+TABLES?|SAVEPOINT)\b`)
+	termTxEndRe   = regexp.MustCompile(`(?is)^\s*(COMMIT|END|ABORT|XA\s+(COMMIT|ROLLBACK)|UNLOCK\s+TABLES?|ROLLBACK(\s+WORK)?\s*;?\s*$|ROLLBACK\s+(AND\s+(NO\s+)?CHAIN|RELEASE))`)
+	termAutoOffRe = regexp.MustCompile(`(?is)^\s*SET\b.*\bautocommit\s*(=|:=|\s+TO\s+)\s*(0|OFF|FALSE)\b`)
+	termAutoOnRe  = regexp.MustCompile(`(?is)^\s*SET\b.*\bautocommit\s*(=|:=|\s+TO\s+)\s*(1|ON|TRUE)\b`)
+)
+
+// noteTermTxn 在标签的语句执行成功之后记下它对事务的影响。调用方持有 sem(lease)。
+func (l *termLease) noteTermTxn(query string) {
+	q := StripComments(query)
+	now := l.ts.opens.Load()
+	switch {
+	case termAutoOffRe.MatchString(q):
+		l.ts.noAutoAt = now
+	case termAutoOnRe.MatchString(q):
+		l.ts.noAutoAt = 0
+	case termTxEndRe.MatchString(q):
+		l.ts.userTxAt = 0
+	case termTxBeginRe.MatchString(q):
+		l.ts.userTxAt = now
+	}
+}
+
+// userTxn:这个标签此刻是否可能在用户自己的事务里(断线重连过的不算)。
+func (l *termLease) userTxn() bool {
+	now := l.ts.opens.Load()
+	return (l.ts.userTxAt != 0 && l.ts.userTxAt == now) || (l.ts.noAutoAt != 0 && l.ts.noAutoAt == now)
 }

@@ -22,7 +22,8 @@ type rollbackHookKey struct{}
 
 type rollbackHook struct {
 	meta     RollbackSnapshotMeta // 来源;StmtPos 逐条填
-	optional bool                 // 分层的「回滚脚本可缺」
+	optional bool                 // 分层的「回滚脚本可缺」;终端恒为真
+	terminal bool                 // 终端直接执行:提示语不同
 	pos      int                  // 已经走到第几条(从 1 起)
 
 	snapshots []int64        // 生成的快照
@@ -107,10 +108,18 @@ func (h *rollbackHook) decorate(res gateway.ExecResult) gateway.ExecResult {
 		return res
 	}
 	m := apimsg.M{S: res.Output, Ref: res.OutputRef}
-	if n := len(h.snapshots); n > 0 {
+	if n := len(h.snapshots); n > 0 && h.terminal {
+		m = apimsg.Sprintf("%s · 已生成回滚快照 %d 份,可在结果下方预览、发起回滚", m, n)
+	} else if n > 0 {
 		m = apimsg.Sprintf("%s · 已生成回滚快照 %d 份,可在单据详情里发起回滚", m, n)
 	}
-	if len(h.missing) > 0 {
+	if len(h.missing) > 0 && h.terminal {
+		list := make([]string, len(h.missing))
+		for i, x := range h.missing {
+			list[i] = apimsg.Sprintf("第 %d 条:%s", x.pos, x.err).S
+		}
+		m = apimsg.Sprintf("%s · 以下语句没有回滚脚本:%s", m, strings.Join(list, ";"))
+	} else if len(h.missing) > 0 {
 		list := make([]string, len(h.missing))
 		for i, x := range h.missing {
 			list[i] = apimsg.Sprintf("第 %d 条:%s", x.pos, x.err).S
