@@ -1,0 +1,472 @@
+package gateway
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"aegisdb/internal/apimsg"
+	"aegisdb/internal/engines"
+	"aegisdb/internal/model"
+	"aegisdb/internal/rollback"
+	"aegisdb/pkg/sqlutil"
+)
+
+// 事务内备份执行器(数据变更回滚脚本,#369)。
+//
+// 一条单表 UPDATE / DELETE 在一个事务里跑:
+//
+//  1. 可重复读隔离级别下 BEGIN(MySQL 的锁读带间隙锁、PG 的快照固定,锁读与执行之间插不进新行)
+//  2. 读主键;SELECT … FOR UPDATE 锁读前像,超过上限就放弃
+//  3. 执行原语句,核对影响行数;DELETE 再确认前像里的主键都已不在,UPDATE 按主键读回后像
+//  4. persist 把快照落盘(调用方负责),成功了才 COMMIT;任何一步失败 ROLLBACK
+//
+// 做不了备份(引擎、写法、没有主键、超上限、认不出的列值)时返回 *NoSnapshotError,此时原语句**没有执行**,
+// 调用方按环境策略决定拦下还是照常执行。原语句执行或提交失败时返回别的错误,改动没有生效。
+
+// NoSnapshotError:这条语句做不了回滚快照,原语句没有执行。Err 是给人看的原因(走文案表)。
+type NoSnapshotError struct {
+	Reason string
+	Err    error
+}
+
+func (e *NoSnapshotError) Error() string { return e.Reason }
+func (e *NoSnapshotError) Unwrap() error { return e.Err }
+
+func noSnapshot(err error) error { return &NoSnapshotError{Reason: err.Error(), Err: err} }
+
+// RollbackEngineSupported:第一版支持的引擎 —— 有行级事务与 FOR UPDATE 的 MySQL 系、PG 系。
+// StarRocks / Doris(没有行级事务)、CockroachDB(只有可串行化 / 读已提交)、Redshift(没有 FOR UPDATE)、
+// DWS(待核)不在内。
+func RollbackEngineSupported(engine string) bool {
+	switch engines.Resolve(engine).ID {
+	case engines.MySQL, engines.MariaDB, engines.TiDB, engines.OceanBase, engines.PolarDB, engines.Aurora,
+		engines.Postgres, engines.PolarDBPG:
+		return true
+	}
+	return false
+}
+
+func rollbackDialect(engine string) sqlutil.DMLDialect {
+	if engineFamily(engine) == familyMySQL {
+		return sqlutil.DMLMySQL
+	}
+	return sqlutil.DMLPostgres
+}
+
+// RollbackPlan:这条语句能不能做快照;能做时返回解析结果。不碰数据库。
+func RollbackPlan(engine, stmt string) (*sqlutil.DML, error) {
+	if !RollbackEngineSupported(engine) {
+		return nil, noSnapshot(apimsg.Errorf("%s 暂不支持回滚快照", engine))
+	}
+	d, err := sqlutil.ParseDML(stmt, rollbackDialect(engine))
+	if err != nil {
+		var u *sqlutil.ErrDMLUnsupported
+		if errors.As(err, &u) {
+			return nil, noSnapshot(apimsg.Errorf("认不出的写法:%s", u.Reason))
+		}
+		return nil, noSnapshot(apimsg.Errorf("认不出的写法:%s", err.Error()))
+	}
+	if d.Volatile != "" {
+		return nil, noSnapshot(apimsg.Errorf("条件里有易变函数 %s,锁读与执行可能取到不同的行", d.Volatile))
+	}
+	if d.Verb == "UPDATE" && d.Limit != "" {
+		return nil, noSnapshot(apimsg.Errorf("带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行"))
+	}
+	return d, nil
+}
+
+// RollbackPersist 在提交前被调用,把快照落盘;返回错误时事务回滚、原语句不生效。
+type RollbackPersist func(*rollback.Snapshot) error
+
+// RunWithRollbackSnapshot 在事务里执行一条 UPDATE / DELETE 并做快照。见文件头。
+func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt string, maxRows int, timeout time.Duration, persist RollbackPersist) (ExecResult, *rollback.Snapshot, error) {
+	plan, err := RollbackPlan(conn.Engine, stmt)
+	if err != nil {
+		return ExecResult{}, nil, err
+	}
+	db := sessionDB(ctx, conn)
+	if db == nil {
+		d, release, err := openConn(conn)
+		if err != nil {
+			return ExecResult{}, nil, err
+		}
+		defer release()
+		db = d
+	}
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	start := time.Now()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		return ExecResult{}, nil, err
+	}
+	defer c.Close()
+	tx, err := c.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return ExecResult{}, nil, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	r := rbRun{ctx: ctx, tx: tx, engine: conn.Engine, plan: plan}
+	snap, affected, err := r.run(stmt, maxRows)
+	if err != nil {
+		return ExecResult{}, nil, err
+	}
+	if err := persist(snap); err != nil {
+		return ExecResult{}, nil, apimsg.Errorf("回滚快照落盘失败,语句未生效:%w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return ExecResult{}, snap, apimsg.Errorf("提交失败,语句未生效:%w", err)
+	}
+	committed = true
+	ms := int(time.Since(start).Milliseconds())
+	return ExecResult{Rows: int(affected), Ms: ms, Output: fmt.Sprintf("%d row(s) affected", affected)}, snap, nil
+}
+
+type rbRun struct {
+	ctx    context.Context
+	tx     *sql.Tx
+	engine string
+	plan   *sqlutil.DML
+}
+
+func (r *rbRun) q(name string) string {
+	if engineFamily(r.engine) == familyMySQL {
+		return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+	}
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
+func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error) {
+	p := r.plan
+	pk, err := r.primaryKey()
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(pk) == 0 {
+		return nil, 0, noSnapshot(apimsg.Errorf("表 %s 没有主键", p.Table))
+	}
+	for _, c := range p.SetCols {
+		for _, k := range pk {
+			if strings.EqualFold(c, k) {
+				return nil, 0, noSnapshot(apimsg.Errorf("UPDATE 改了主键列 %s", c))
+			}
+		}
+	}
+	// 前像
+	from := p.TableSQL
+	if p.Only {
+		from = "ONLY " + from
+	}
+	if p.Alias != "" {
+		from += " AS " + r.q(p.Alias)
+	}
+	sel := "SELECT * FROM " + from
+	if p.Where != "" {
+		sel += " WHERE " + p.Where
+	}
+	if p.OrderBy != "" {
+		sel += " ORDER BY " + p.OrderBy
+	}
+	if p.Limit != "" {
+		sel += " LIMIT " + p.Limit
+	}
+	sel += " FOR UPDATE"
+	cols, types, pre, err := r.read(sel, nil, maxRows)
+	if err != nil {
+		return nil, 0, err
+	}
+	pkIdx, err := rbIndexOf(cols, pk)
+	if err != nil {
+		return nil, 0, err
+	}
+	snap := &rollback.Snapshot{
+		Version: rollback.FormatVersion, Engine: r.engine, Schema: p.Schema, Table: p.Table, Verb: p.Verb,
+		Columns: cols, Types: types, PK: pk, SetCols: p.SetCols, Pre: pre, TakenAt: time.Now(),
+	}
+	// 执行
+	res, err := r.tx.ExecContext(r.ctx, stmt)
+	if err != nil {
+		return nil, 0, err
+	}
+	affected, _ := res.RowsAffected()
+	switch p.Verb {
+	case "DELETE":
+		if affected != int64(len(pre)) {
+			return nil, 0, apimsg.Errorf("删除了 %d 行,锁读出 %d 行,对不上;已回滚,语句未生效", affected, len(pre))
+		}
+		left, err := r.countByPK(pk, pkIdx, pre)
+		if err != nil {
+			return nil, 0, err
+		}
+		if left != 0 {
+			return nil, 0, apimsg.Errorf("锁读出的行有 %d 行没有被删除,与实际删除的行对不上;已回滚,语句未生效", left)
+		}
+	case "UPDATE":
+		post, err := r.readByPK(cols, pk, pkIdx, pre)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(post) != len(pre) {
+			return nil, 0, apimsg.Errorf("改动后按主键读回 %d 行,锁读出 %d 行,对不上;已回滚,语句未生效", len(post), len(pre))
+		}
+		changed := 0
+		for i := range pre {
+			if !rowEqual(pre[i], post[i]) {
+				changed++
+			}
+		}
+		// MySQL 默认报"改动了的行",PG 报"匹配到的行"
+		if affected != int64(changed) && affected != int64(len(pre)) {
+			return nil, 0, apimsg.Errorf("改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效", affected, len(pre), changed)
+		}
+		snap.Post = post
+	}
+	return snap, affected, nil
+}
+
+// primaryKey 实时读主键列(按主键里的顺序)。
+func (r *rbRun) primaryKey() ([]string, error) {
+	p := r.plan
+	var rows *sql.Rows
+	var err error
+	if engineFamily(r.engine) == familyMySQL {
+		q := `SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
+WHERE CONSTRAINT_NAME = 'PRIMARY' AND TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DATABASE()) AND TABLE_NAME = ?
+ORDER BY ORDINAL_POSITION`
+		rows, err = r.tx.QueryContext(r.ctx, q, p.Schema, p.Table)
+	} else {
+		q := `SELECT a.attname FROM pg_index i
+JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+WHERE i.indrelid = $1::regclass AND i.indisprimary
+ORDER BY array_position(i.indkey::int2[], a.attnum)`
+		rows, err = r.tx.QueryContext(r.ctx, q, p.TableSQL)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// read 读一个结果集,值装进 rollback.Value;超过 maxRows 行时放弃(maxRows <= 0 不限)。
+func (r *rbRun) read(query string, args []any, maxRows int) ([]string, []string, [][]rollback.Value, error) {
+	rows, err := r.tx.QueryContext(r.ctx, query, args...)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	cts, _ := rows.ColumnTypes()
+	types := make([]string, len(cols))
+	for i, ct := range cts {
+		types[i] = ct.DatabaseTypeName()
+	}
+	var out [][]rollback.Value
+	for rows.Next() {
+		if maxRows > 0 && len(out) >= maxRows {
+			return nil, nil, nil, noSnapshot(apimsg.Errorf("受影响的行超过上限 %d 行", maxRows))
+		}
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, nil, nil, err
+		}
+		row := make([]rollback.Value, len(cols))
+		for i, v := range vals {
+			rv, err := rollbackValueOf(v, types[i], engineFamily(r.engine) == familyMySQL)
+			if err != nil {
+				return nil, nil, nil, noSnapshot(apimsg.Errorf("列 %s:%s", cols[i], err.Error()))
+			}
+			row[i] = rv
+		}
+		out = append(out, row)
+	}
+	return cols, types, out, rows.Err()
+}
+
+// mysqlBinaryTypes:MySQL 里值按原始字节保存的列类型;其余列驱动交回的 []byte 是文本。
+var mysqlBinaryTypes = map[string]bool{
+	"BINARY": true, "VARBINARY": true, "BLOB": true, "TINYBLOB": true, "MEDIUMBLOB": true, "LONGBLOB": true,
+	"BIT": true, "GEOMETRY": true, "POINT": true, "LINESTRING": true, "POLYGON": true,
+}
+
+// rollbackValueOf 把扫描出的值装进 rollback.Value。MySQL 的文本协议把字符串、数字、JSON 等都交回 []byte,
+// 按列类型区分:二进制类型保留字节,其余按文本存(数字存成十进制文本,由数据库按列类型转换回去)。
+//
+// 同一张表,不带参数的查询走文本协议(数字交回 []byte),带参数的走二进制协议(数字交回 int64 / float64)。
+// 两种读法的值要能比较,所以 MySQL 的数字一律存成文本。浮点的文本形式两边可能不同(1e20 与 1e+20),
+// 那只会让"值变了没有"判成变了 —— 核对行数时对不上就放弃,方向是保守的。
+func rollbackValueOf(v any, dbType string, mysql bool) (rollback.Value, error) {
+	if mysql {
+		switch x := v.(type) {
+		case []byte:
+			if !mysqlBinaryTypes[strings.ToUpper(dbType)] {
+				return rollback.Value{K: "s", S: string(x)}, nil
+			}
+		case int64:
+			return rollback.Value{K: "s", S: strconv.FormatInt(x, 10)}, nil
+		case uint64:
+			return rollback.Value{K: "s", S: strconv.FormatUint(x, 10)}, nil
+		case float64:
+			return rollback.Value{K: "s", S: strconv.FormatFloat(x, 'g', -1, 64)}, nil
+		case float32:
+			return rollback.Value{K: "s", S: strconv.FormatFloat(float64(x), 'g', -1, 32)}, nil
+		}
+	}
+	return rollback.Of(v)
+}
+
+func rbIndexOf(cols, names []string) ([]int, error) {
+	out := make([]int, len(names))
+	for i, n := range names {
+		out[i] = -1
+		for j, c := range cols {
+			if c == n {
+				out[i] = j
+				break
+			}
+		}
+		if out[i] < 0 {
+			return nil, noSnapshot(apimsg.Errorf("结果里没有主键列 %s", n))
+		}
+	}
+	return out, nil
+}
+
+func rowEqual(a, b []rollback.Value) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !a[i].Equal(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+const rbBatch = 500
+
+// pkWhere 拼"主键 IN (…)"的条件与参数,一批最多 rbBatch 行。
+func (r *rbRun) pkWhere(pk []string, pkIdx []int, rows [][]rollback.Value) (string, []any, error) {
+	mysql := engineFamily(r.engine) == familyMySQL
+	n := 0
+	ph := func() string {
+		n++
+		if mysql {
+			return "?"
+		}
+		return fmt.Sprintf("$%d", n)
+	}
+	cols := make([]string, len(pk))
+	for i, c := range pk {
+		cols[i] = r.q(c)
+	}
+	var tuples []string
+	var args []any
+	for _, row := range rows {
+		parts := make([]string, len(pkIdx))
+		for i, ix := range pkIdx {
+			v, err := row[ix].Go()
+			if err != nil {
+				return "", nil, err
+			}
+			parts[i] = ph()
+			args = append(args, v)
+		}
+		tuples = append(tuples, "("+strings.Join(parts, ", ")+")")
+	}
+	return "(" + strings.Join(cols, ", ") + ") IN (" + strings.Join(tuples, ", ") + ")", args, nil
+}
+
+func (r *rbRun) target() string {
+	if r.plan.Only {
+		return "ONLY " + r.plan.TableSQL
+	}
+	return r.plan.TableSQL
+}
+
+func (r *rbRun) countByPK(pk []string, pkIdx []int, rows [][]rollback.Value) (int, error) {
+	total := 0
+	for s := 0; s < len(rows); s += rbBatch {
+		e := min(s+rbBatch, len(rows))
+		w, args, err := r.pkWhere(pk, pkIdx, rows[s:e])
+		if err != nil {
+			return 0, err
+		}
+		var n int
+		if err := r.tx.QueryRowContext(r.ctx, "SELECT COUNT(*) FROM "+r.target()+" WHERE "+w, args...).Scan(&n); err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+// readByPK 按主键读回改动后的行,顺序与 rows 一致。
+func (r *rbRun) readByPK(cols, pk []string, pkIdx []int, rows [][]rollback.Value) ([][]rollback.Value, error) {
+	key := func(row []rollback.Value) string {
+		var b strings.Builder
+		for _, ix := range pkIdx {
+			v := row[ix]
+			b.WriteString(v.K + "\x00" + v.S + "\x00" + string(v.B) + "\x00" + v.T + "\x01")
+		}
+		return b.String()
+	}
+	got := map[string][]rollback.Value{}
+	for s := 0; s < len(rows); s += rbBatch {
+		e := min(s+rbBatch, len(rows))
+		w, args, err := r.pkWhere(pk, pkIdx, rows[s:e])
+		if err != nil {
+			return nil, err
+		}
+		qc := make([]string, len(cols))
+		for i, c := range cols {
+			qc[i] = r.q(c)
+		}
+		rc, _, post, err := r.read("SELECT "+strings.Join(qc, ", ")+" FROM "+r.target()+" WHERE "+w, args, 0)
+		if err != nil {
+			return nil, err
+		}
+		if len(rc) != len(cols) {
+			return nil, apimsg.Errorf("读回的列与锁读时不一致")
+		}
+		for _, row := range post {
+			got[key(row)] = row
+		}
+	}
+	out := make([][]rollback.Value, 0, len(rows))
+	for _, row := range rows {
+		if p, ok := got[key(row)]; ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
