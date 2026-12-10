@@ -3318,8 +3318,6 @@
     m6cb37188: 'Key not found: {0}',
     // 没有找到集合 %s
     md79cea20: 'Collection {0} not found',
-    // 没有插入任何行,不需要回滚快照
-    m2a44e84e: 'No rows were inserted; no rollback snapshot needed',
     // 没有这个审批机器人渠道
     m1f930af0: 'No such approval bot channel',
     // 没有选定库,无法确定表 %s 的数据量
