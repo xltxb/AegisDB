@@ -2552,6 +2552,8 @@
     m2593022a: 'Failed to fetch the execution plan (needs VIEW SERVER STATE and SHOWPLAN permissions): {0}',
     // 取执行计划失败:%w
     m34eb37c8: 'Failed to get the execution plan: {0}',
+    // 受影响的行数据量超过上限 %d MB
+    mdc174c06: 'The affected rows exceed the size limit of {0} MB',
     // 受影响的行超过上限 %d 行
     ma4dee9ce: 'More rows are affected than the limit of {0}',
     // 变更内容中没有 DML/DDL 语句,无法确定变更类型
@@ -2628,6 +2630,8 @@
     m752c0f85: 'Rollback done · {0} row(s): {1} rolled back, {2} skipped (changed or re-inserted after the original change, left as they are): {3}',
     // 回滚快照不存在
     m1bbb76c7: 'Rollback snapshot not found',
+    // 回滚快照存不下:%w
+    mf5c9c93f: 'The rollback snapshot could not be stored: {0}',
     // 回滚快照已占满容量上限,这一份存不下;请清理或调高 rollback.maxTotalMB
     m91641c4b: 'Rollback snapshots have reached the capacity limit; this one cannot be stored. Clean up or raise rollback.maxTotalMB',
     // 回滚快照文件校验失败:文件被改动或替换过,或网关密钥已更换
@@ -2636,8 +2640,6 @@
     mddb4088e: 'The rollback snapshot file no longer exists (past retention or deleted)',
     // 回滚快照的格式版本 %d 不认识
     m39f5aa41: 'Unknown rollback snapshot format version {0}',
-    // 回滚快照落盘失败,语句未生效:%w
-    mbfdbe302: 'Failed to write the rollback snapshot; the statement did not take effect: {0}',
     // 回滚第 %d 行(%s)失败,整份回滚已撤销:%w
     m10b2dca9: 'Rolling back row {0} ({1}) failed; the whole rollback was undone: {2}',
     // 回滚语句现在被禁止执行(%s),请联系管理员

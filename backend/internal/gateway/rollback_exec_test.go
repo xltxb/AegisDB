@@ -158,11 +158,11 @@ func TestRunWithRollbackSnapshot(t *testing.T) {
 				t.Errorf("无主键表不应被改: %v", got)
 			}
 
-			// 落盘失败:语句不生效
+			// 落盘失败:语句不生效,按"做不了快照"交给调用方的策略(#403)
 			_, _, err = RunWithRollbackSnapshot(ctx, conn, "DELETE FROM "+tbl+" WHERE id = 4", 100, 30*time.Second,
 				func(*rollback.Snapshot) error { return errors.New("磁盘满") })
-			if err == nil || errors.As(err, &ns) {
-				t.Fatalf("落盘失败应报错: %v", err)
+			if !errors.As(err, &ns) {
+				t.Fatalf("落盘失败应算做不了快照: %v", err)
 			}
 			if got := rbQuery(t, conn, "SELECT count(*) FROM "+tbl+" WHERE id = 4"); got[0][0] != "1" {
 				t.Errorf("落盘失败时语句不应生效: %v", got)

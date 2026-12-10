@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"aegisdb/internal/apimsg"
@@ -51,9 +52,19 @@ func (s *Services) RollbackRetentionDays() int {
 	return d
 }
 
+// DefaultRollbackDir 是快照的默认存放目录(相对后端的运行目录)。
+const DefaultRollbackDir = "rollback"
+
+// rollbackDir:设置留空(设置页保存时会把空串写进去)回落到默认目录。
 func (s *Services) rollbackDir() string {
-	return s.settingString("rollback.savePath", "rollback")
+	if p := strings.TrimSpace(s.settingString("rollback.savePath", "")); p != "" {
+		return p
+	}
+	return DefaultRollbackDir
 }
+
+// rollbackSaveMu 把"查已用量 + 写文件 + 建记录"串起来,并发保存不会一起越过总容量上限。
+var rollbackSaveMu sync.Mutex
 
 func (s *Services) rollbackMaxTotalBytes() int64 {
 	mb := s.settingInt("rollback.maxTotalMB", defaultRollbackMaxTotalMB)
@@ -89,6 +100,8 @@ func (s *Services) SaveRollbackSnapshot(meta RollbackSnapshotMeta, snap *rollbac
 	if err != nil {
 		return nil, err
 	}
+	rollbackSaveMu.Lock()
+	defer rollbackSaveMu.Unlock()
 	used, err := s.Repo.RollbackSnapshotBytes()
 	if err != nil {
 		return nil, err

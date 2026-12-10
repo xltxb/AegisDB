@@ -126,3 +126,16 @@ func TestRollbackStore_SweepAndCapacity(t *testing.T) {
 		t.Errorf("超过容量应拒绝: %v", err)
 	}
 }
+
+// 设置页把「快照存放目录」留空保存(存进去的是空串)时回落到默认目录,而不是让落盘失败(#403)。
+func TestRollbackStore_EmptyDirFallsBack(t *testing.T) {
+	s, _ := rollbackTestServices(t)
+	for _, v := range []string{`""`, `"   "`} {
+		if err := s.Repo.SetSetting("rollback.savePath", v); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.rollbackDir(); got != DefaultRollbackDir {
+			t.Fatalf("留空 %s 应回落到默认目录,实际 %q", v, got)
+		}
+	}
+}
