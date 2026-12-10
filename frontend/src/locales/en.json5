@@ -3274,6 +3274,8 @@
     mffa84872: 'Your source IP is not on the allowlist',
     // 来源 IP 不在该凭据的白名单内
     m6c800abc: 'Your source IP is not on this credential\'s allowlist',
+    // 查不出表上的触发器:%s
+    mbd13c547: 'Could not check the table\'s triggers: {0}',
     // 查询要写 FROM 容器名,例如 SELECT * FROM orders o WHERE o.id = '1'
     m69ec4e71: 'A query must name the container after FROM, e.g. SELECT * FROM orders o WHERE o.id = \'1\'',
     // 标记失败
@@ -3596,8 +3598,8 @@
     md158bd86: 'The masking method must be partial / full / hash',
     // 自动执行
     mb0120a79: 'Auto-execute',
-    // 自增列写了 0,是否生成自增值取决于 sql_mode,认不出插入行的主键
-    m8f10da1e: 'The auto-increment column is given 0; whether that generates a value depends on sql_mode, so the inserted key cannot be told',
+    // 自增列写的不是正整数,是否生成自增值取决于 sql_mode,认不出插入行的主键
+    m90fc68f4: 'The auto-increment column is not given a positive integer; whether that generates a value depends on sql_mode, so the inserted key cannot be told',
     // 至少保留一个分层标签
     mfc9decee: 'At least one tier label must remain',
     // 至少保留一个环境
@@ -3634,6 +3636,8 @@
     m00058e06: 'Table {0}.{1} does not exist',
     // 表上有 GENERATED ALWAYS 的标识列,Oracle 插不回原来的值,这份快照不能回滚
     m8bb52af5: 'The table has a GENERATED ALWAYS identity column; Oracle cannot insert the original values back, so this snapshot cannot be rolled back',
+    // 表上有 INSERT 触发器,可能改写主键,认不出插入行
+    mbff978b0: 'The table has an INSERT trigger that may rewrite the key, so the inserted rows cannot be told',
     // 表上有启用的触发器,SQL Server 不许 OUTPUT 取回插入的行
     m007e4eb7: 'The table has enabled triggers; SQL Server does not allow OUTPUT to return the inserted rows',
     // 表名 %s 不符合命名规范 %s
@@ -3658,6 +3662,8 @@
     m0a4eb652: 'More documents to back up than the limit of {0}; no backup container was created. Narrow the condition, or raise maxRows on the backup point',
     // 要备份的行超过上限 %d 行,未建备份表;请缩小条件,或在备份点上调高 maxRows
     mf5ed5874: 'More rows to back up than the limit of {0}; no backup table was created. Narrow the condition, or raise maxRows on the backup point',
+    // 要插入的主键已经有 %d 行存在,认不出插入行
+    mb9343e72: '{0} row(s) with the keys to be inserted already exist, so the inserted rows cannot be told',
     // 规则不存在
     m3b1ed1cc: 'Rule not found',
     // 规则参数不是合法 JSON
@@ -4034,6 +4040,8 @@
     m04e3ff94: 'This statement is not in the diagnosis snapshot',
     // 这条语句在库 %s 上执行,而实例连接的是 %s,无法取执行计划
     mdefcf80e: 'This statement runs in database {0} but the instance connects to {1}, so no plan can be fetched',
+    // 这条语句没有生成自增值,认不出插入行的主键;已回滚,语句未生效
+    m2cee3a41: 'The statement generated no auto-increment value, so the inserted key cannot be told; rolled back, the statement did not take effect',
     // 进度不存在或已过期
     mce4611b2: 'Progress not found or expired',
     // 连不上 PagerDuty

@@ -62,3 +62,17 @@ func TestParseDML_Insert(t *testing.T) {
 		}
 	}
 }
+
+// MySQL 的 -- 后跟控制字符也是注释(服务器把 0x00-0x20、0x7F 都当分隔),解析器要和它一致(#405)。
+func TestParseDML_MySQLDashDashControl(t *testing.T) {
+	d, err := ParseDML("INSERT INTO t (v, id) VALUES ('n' --\x01 '\n, 100) #', 7)", DMLMySQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.InsertRows) != 1 || len(d.InsertRows[0]) != 2 || strings.TrimSpace(d.InsertRows[0][1]) != "100" {
+		t.Fatalf("应按注释读成 ('n', 100): %+v", d.InsertRows)
+	}
+	if d, err := ParseDML("UPDATE t SET a = 1--1 WHERE id = 2", DMLMySQL); err != nil || !strings.Contains(d.Where, "id = 2") {
+		t.Fatalf("1--1 仍是减负一: %+v %v", d, err)
+	}
+}
