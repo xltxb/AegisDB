@@ -180,6 +180,12 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 	r := rbRun{ctx: ctx, tx: tx, engine: conn.Engine, plan: plan}
 	snap, affected, err := r.run(stmt, maxRows)
 	if err != nil {
+		// 超时或被取消时,驱动报的常常不是 context 的错误(Oracle 报 ORA-01013 "User requested cancel"):
+		// 与 realRun 一样包一层,让上层认得出是超时 / 取消(#424)
+		var ns *NoSnapshotError
+		if ctx.Err() != nil && !errors.Is(err, ctx.Err()) && !errors.As(err, &ns) {
+			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
+		}
 		return ExecResult{}, nil, err
 	}
 	dropUnchangedRows(snap)
