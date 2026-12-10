@@ -159,3 +159,32 @@ func TestMSSQLSession_KeepsStateAcrossStatements(t *testing.T) {
 		t.Errorf("临时表应在下一条语句里还在: %v", err)
 	}
 }
+
+// 快照路径超时时报的是超时(#424):驱动原样的报错(PG 的 canceling statement、Oracle 的 ORA-01013)包一层,
+// 上层 errors.Is 得出 context.DeadlineExceeded。
+func TestRollbackSnapshot_TimeoutIsReported(t *testing.T) {
+	conn, ok := rbConns(t)["PostgreSQL"]
+	if !ok {
+		t.Skip("没有 PG")
+	}
+	rawExec(t, conn, "DROP TABLE IF EXISTS rb_slow", "CREATE TABLE rb_slow (id INT PRIMARY KEY, a INT)", "INSERT INTO rb_slow VALUES (1, 0)")
+	// 另一条连接先锁住这一行:锁读等不到锁,超时
+	db, release, err := openConn(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx := context.Background()
+	holder, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	if _, err := holder.ExecContext(ctx, "SELECT 1 FROM rb_slow WHERE id = 1 FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_slow SET a = 1 WHERE id = 1", 100, 300*time.Millisecond, func(*rollback.Snapshot) error { return nil })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("应认得出是超时: %v", err)
+	}
+}

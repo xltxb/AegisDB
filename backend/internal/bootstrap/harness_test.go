@@ -40,6 +40,9 @@ func newTestApp(t *testing.T, opts ...func(*Config)) *testApp {
 
 	cfg := &Config{}
 	cfg.Server.Mode = "release"
+	// 与生产默认一致。不设的话是 0,种进 gateway.execTimeout 后被抬到下限 1 秒:机器一忙(或 Oracle 刚起),
+	// 带回滚快照的终端语句(要先查字典)就会超时,报 ORA-01013(#424)
+	cfg.Gateway.ExecTimeoutSeconds = 30
 	cfg.Database.Driver = "postgres"
 	cfg.Database.AutoMigrate = false
 	cfg.Database.Seed = true
