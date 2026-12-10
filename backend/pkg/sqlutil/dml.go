@@ -21,7 +21,7 @@ const (
 
 // DML 是一条单表 UPDATE / DELETE 的轮廓。
 type DML struct {
-	Verb     string   // UPDATE / DELETE
+	Verb     string   // UPDATE / DELETE / INSERT
 	Schema   string   // 库 / schema,没写时为 ""
 	Table    string   // 表名(去掉引号)
 	TableSQL string   // 原文里的表引用(带引号与库名),拼语句时原样用
@@ -32,6 +32,14 @@ type DML struct {
 	OrderBy  string   // ORDER BY 之后的原文(MySQL)
 	Limit    string   // LIMIT 之后的原文(MySQL)
 	Volatile string   // 条件或排序里出现的易变函数(RAND、NOW …),没有时为 ""
+
+	// INSERT(#393):列清单(没写时为空);写法(values / select / default / set);VALUES 与 SET 写法
+	// 每一行每一格的原文(顶层逗号分开),供按显式主键取插入了哪几行。
+	InsertCols []string
+	InsertKind string
+	InsertRows [][]string
+	// StmtEnd:语句原文在最后一个词之后的位置(去掉了结尾的分号与注释),要在语句后面接 RETURNING 时用。
+	StmtEnd int
 }
 
 // ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
@@ -242,10 +250,12 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	case toks[0].is("DELETE"):
 		out.Verb = "DELETE"
 		i = 1
+	case toks[0].is("INSERT"):
+		return parseInsert(sql, toks, d)
 	case toks[0].is("WITH"):
 		return nil, unsupported("带 WITH 的语句")
 	default:
-		return nil, unsupported("不是 UPDATE / DELETE")
+		return nil, unsupported("不是 UPDATE / DELETE / INSERT")
 	}
 	// 修饰词
 	for i < len(toks) {

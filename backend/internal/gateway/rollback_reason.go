@@ -23,8 +23,8 @@ func dmlReason(u *sqlutil.ErrDMLUnsupported) error {
 		return apimsg.Errorf("WHERE 后面是空的")
 	case "一次只能是一条语句":
 		return apimsg.Errorf("一次只能是一条语句")
-	case "不是 UPDATE / DELETE":
-		return apimsg.Errorf("不是 UPDATE / DELETE")
+	case "不是 UPDATE / DELETE / INSERT":
+		return apimsg.Errorf("不是 UPDATE / DELETE / INSERT")
 	case "多表 DELETE":
 		return apimsg.Errorf("多表 DELETE")
 	case "多表写法":
@@ -33,6 +33,8 @@ func dmlReason(u *sqlutil.ErrDMLUnsupported) error {
 		return apimsg.Errorf("字符串的引号没有合上")
 	case "字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode":
 		return apimsg.Errorf("字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode")
+	case "带 %s 的写法":
+		return apimsg.Errorf("带 %s 的写法", u.Args...)
 	case "带 %s 的多表写法":
 		return apimsg.Errorf("带 %s 的多表写法", u.Args...)
 	case "带 IGNORE 的写法":
@@ -53,16 +55,24 @@ func dmlReason(u *sqlutil.ErrDMLUnsupported) error {
 		return apimsg.Errorf("表名层级太多:%s", u.Args...)
 	case "表后面带 %s":
 		return apimsg.Errorf("表后面带 %s", u.Args...)
+	case "认不出 INSERT 的列清单":
+		return apimsg.Errorf("认不出 INSERT 的列清单")
 	case "认不出 LIMIT":
 		return apimsg.Errorf("认不出 LIMIT")
 	case "认不出 ORDER BY":
 		return apimsg.Errorf("认不出 ORDER BY")
 	case "认不出 SET 的列":
 		return apimsg.Errorf("认不出 SET 的列")
+	case "认不出 VALUES":
+		return apimsg.Errorf("认不出 VALUES")
+	case "认不出 VALUES 之后的内容":
+		return apimsg.Errorf("认不出 VALUES 之后的内容")
 	case "认不出别名":
 		return apimsg.Errorf("认不出别名")
 	case "认不出的 DELETE":
 		return apimsg.Errorf("认不出的 DELETE")
+	case "认不出的 INSERT":
+		return apimsg.Errorf("认不出的 INSERT")
 	case "认不出表之后的内容":
 		return apimsg.Errorf("认不出表之后的内容")
 	case "认不出表名":

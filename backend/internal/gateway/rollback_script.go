@@ -147,6 +147,31 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 			}
 			out = append(out, RollbackStep{Row: r, Kind: "update", SQL: b.sql.String(), Args: b.args, Preview: b.preview.String()})
 		}
+	case "INSERT":
+		// 插入的行按主键删掉,条件带上插入时的各列(生成列除外):插入之后被改过的行改不到 0 行,跳过(#393)
+		for r, post := range snap.Post {
+			var b rbBuilder
+			b.d = d
+			b.w("DELETE FROM " + table + " WHERE ")
+			if err := b.pkCond(snap, pkIdx, post, masked); err != nil {
+				return nil, err
+			}
+			for i, c := range snap.Columns {
+				if isPK[i] || opt.Skip[strings.ToLower(c)] {
+					continue
+				}
+				b.w(" AND " + d.q(c))
+				if d.mysql {
+					b.w(" <=> ")
+				} else {
+					b.w(" IS NOT DISTINCT FROM ")
+				}
+				if err := b.val(post[i], masked[i]); err != nil {
+					return nil, err
+				}
+			}
+			out = append(out, RollbackStep{Row: r, Kind: "delete", SQL: b.sql.String(), Args: b.args, Preview: b.preview.String()})
+		}
 	default:
 		return nil, apimsg.Errorf("快照的语句类型 %s 不认识", snap.Verb)
 	}

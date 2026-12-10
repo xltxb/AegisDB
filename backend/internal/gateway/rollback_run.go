@@ -184,7 +184,11 @@ func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out
 func rbKeyText(snap *rollback.Snapshot, pkIdx []int, row int) string {
 	parts := make([]string, len(pkIdx))
 	for i, ix := range pkIdx {
-		v := snap.Pre[row][ix]
+		rows := snap.Pre
+		if snap.Verb == "INSERT" {
+			rows = snap.Post
+		}
+		v := rows[row][ix]
 		s := v.S
 		switch v.K {
 		case "n":

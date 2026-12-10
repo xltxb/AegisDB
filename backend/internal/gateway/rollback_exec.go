@@ -75,6 +75,9 @@ func RollbackPlan(engine, stmt string) (*sqlutil.DML, error) {
 	if d.Volatile != "" {
 		return nil, noSnapshot(apimsg.Errorf("条件里有易变函数 %s,锁读与执行可能取到不同的行", d.Volatile))
 	}
+	if d.Verb == "INSERT" && engineFamily(engine) == familyMySQL {
+		return nil, noSnapshot(apimsg.Errorf("MySQL 系的 INSERT 暂不做回滚快照"))
+	}
 	if d.Verb == "UPDATE" && d.Limit != "" {
 		return nil, noSnapshot(apimsg.Errorf("带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行"))
 	}
@@ -145,7 +148,10 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 	if err != nil {
 		return ExecResult{}, nil, err
 	}
-	if err := persist(snap); err != nil {
+	// 没有改到任何行(条件没匹配上、没插入):照常提交,不留一份空快照,也不算"做不了快照"
+	if len(snap.Pre) == 0 && len(snap.Post) == 0 {
+		snap = nil
+	} else if err := persist(snap); err != nil {
 		return ExecResult{}, nil, apimsg.Errorf("回滚快照落盘失败,语句未生效:%w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -179,6 +185,9 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	}
 	if len(pk) == 0 {
 		return nil, 0, noSnapshot(apimsg.Errorf("表 %s 没有主键", p.Table))
+	}
+	if p.Verb == "INSERT" {
+		return r.runInsert(stmt, pk, maxRows)
 	}
 	for _, c := range p.SetCols {
 		for _, k := range pk {
@@ -548,4 +557,86 @@ func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, e
 		return true, nil
 	}
 	return false, err
+}
+
+// runInsert:INSERT 的快照(#393)。PG:原语句后面接 RETURNING <主键>,拿到插入了哪几行;再按主键读回插入时的整行
+// 作为后像。回滚 = 按主键删除、且各列仍等于插入时的值。超上限时整个事务回滚,按做不了快照处理。
+func (r *rbRun) runInsert(stmt string, pk []string, maxRows int) (*rollback.Snapshot, int64, error) {
+	p := r.plan
+	db, schema, err := r.resolveSchema()
+	if err != nil {
+		return nil, 0, err
+	}
+	qpk := make([]string, len(pk))
+	for i, c := range pk {
+		qpk[i] = r.q(c)
+	}
+	text := stmt
+	if p.StmtEnd > 0 && p.StmtEnd <= len(stmt) {
+		text = stmt[:p.StmtEnd]
+	}
+	_, _, keys, err := r.read(text+"\nRETURNING "+strings.Join(qpk, ", "), nil, maxRows)
+	if err != nil {
+		return nil, 0, err
+	}
+	snap := &rollback.Snapshot{
+		Version: rollback.FormatVersion, Engine: r.engine, Database: db, Schema: schema, Table: p.Table, Verb: "INSERT",
+		PK: pk, TakenAt: time.Now(),
+	}
+	if len(keys) == 0 {
+		return snap, 0, nil // 没插入任何行:照常提交,不留快照(见 RunWithRollbackSnapshot)
+	}
+	keyIdx := make([]int, len(pk))
+	for i := range keyIdx {
+		keyIdx[i] = i
+	}
+	cols, types, post, err := r.readRowsByKeys(pk, keyIdx, keys)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(post) != len(keys) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效", len(keys), len(post))
+	}
+	snap.Columns, snap.Types, snap.Post = cols, types, post
+	return snap, int64(len(keys)), nil
+}
+
+// readRowsByKeys 按主键读整行(SELECT *),顺序与 keys 一致。keys 的每一行在 keyIdx 处是主键值。
+func (r *rbRun) readRowsByKeys(pk []string, keyIdx []int, keys [][]rollback.Value) ([]string, []string, [][]rollback.Value, error) {
+	keyOf := func(row []rollback.Value, idx []int) string {
+		var b strings.Builder
+		for _, ix := range idx {
+			v := row[ix]
+			b.WriteString(v.K + "\x00" + v.S + "\x00" + string(v.B) + "\x00" + v.T + "\x01")
+		}
+		return b.String()
+	}
+	var cols, types []string
+	got := map[string][]rollback.Value{}
+	for s := 0; s < len(keys); s += rbBatch {
+		e := min(s+rbBatch, len(keys))
+		w, args, err := r.pkWhere(pk, keyIdx, keys[s:e])
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		c, ty, rows, err := r.read("SELECT * FROM "+r.target()+" WHERE "+w, args, 0)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		cols, types = c, ty
+		idx, err := rbIndexOf(cols, pk)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for _, row := range rows {
+			got[keyOf(row, idx)] = row
+		}
+	}
+	out := make([][]rollback.Value, 0, len(keys))
+	for _, k := range keys {
+		if row, ok := got[keyOf(k, keyIdx)]; ok {
+			out = append(out, row)
+		}
+	}
+	return cols, types, out, nil
 }

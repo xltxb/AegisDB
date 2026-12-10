@@ -62,7 +62,7 @@ func (s *Services) runStmt(ctx context.Context, conn *model.Connection, stmt str
 		return s.Executor.Run(ctx, conn, stmt, timeout)
 	}
 	h.pos++
-	if v := strings.ToUpper(gateway.ParseVerb(stmt)); v != "UPDATE" && v != "DELETE" {
+	if v := strings.ToUpper(gateway.ParseVerb(stmt)); v != "UPDATE" && v != "DELETE" && v != "INSERT" {
 		h.executed++
 		return s.Executor.Run(ctx, conn, stmt, timeout)
 	}
@@ -77,6 +77,9 @@ func (s *Services) runStmt(ctx context.Context, conn *model.Connection, stmt str
 	})
 	var ns *gateway.NoSnapshotError
 	switch {
+	case err == nil && row == nil: // 没有改到任何行:不留快照
+		h.executed++
+		return res
 	case err == nil:
 		// 确认失败时快照停在 pending:改动已经提交,回滚语句带冲突检查,照样可以发起
 		_ = s.ConfirmRollbackSnapshot(row.ID)
