@@ -44,6 +44,9 @@ type DML struct {
 	StmtEnd int
 	// InsertBodyPos:INSERT 里 VALUES / SELECT / DEFAULT VALUES 开始的位置(SQL Server 在它前面插 OUTPUT,#399)。
 	InsertBodyPos int
+	// PGBackslash:PG 的普通字符串里有反斜杠。这里按 standard_conforming_strings=on 解析(反斜杠是普通字符);
+	// 服务器不是 on 时两边对字符串在哪结束的看法会不同,执行器要先核对这个设置(#407)。
+	PGBackslash bool
 }
 
 // ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
@@ -128,8 +131,6 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 			switch d {
 			case DMLMySQL:
 				mode = quoteRejectBackslash
-			case DMLPostgres:
-				mode = quoteRejectBackslashPG // 反斜杠是不是转义取决于 standard_conforming_strings
 			}
 			j, err := dmlQuoted(s, i, c, mode)
 			if err != nil {
@@ -224,10 +225,9 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 }
 
 const (
-	quoteLiteral           = iota // 反斜杠是普通字符(PG 的标准字符串)
-	quoteEscape                   // 反斜杠转义下一个字符(PG 的 E'')
-	quoteRejectBackslash          // 遇到反斜杠就拒绝(MySQL)
-	quoteRejectBackslashPG        // 遇到反斜杠就拒绝(PG 的普通字符串:是不是转义取决于 standard_conforming_strings)
+	quoteLiteral         = iota // 反斜杠是普通字符(PG 的标准字符串)
+	quoteEscape                 // 反斜杠转义下一个字符(PG 的 E'')
+	quoteRejectBackslash        // 遇到反斜杠就拒绝(MySQL)
 )
 
 // dmlQuoted 读一个引号串,返回它之后的位置。
@@ -242,8 +242,6 @@ func dmlQuoted(s string, i int, q byte, mode int) (int, error) {
 		switch {
 		case s[j] == '\\' && mode == quoteRejectBackslash:
 			return 0, unsupported("字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode")
-		case s[j] == '\\' && mode == quoteRejectBackslashPG:
-			return 0, unsupported("字符串里有反斜杠,它是不是转义取决于服务器的 standard_conforming_strings")
 		case s[j] == '\\' && mode == quoteEscape:
 			j += 2
 			continue
@@ -423,6 +421,11 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	}
 	if d == DMLPostgres {
 		pgLower(toks[start:i], parts)
+		for _, t := range toks {
+			if t.kind == 's' && strings.HasPrefix(t.text, "'") && strings.Contains(t.text, `\`) {
+				out.PGBackslash = true
+			}
+		}
 	}
 	if d == DMLOracle {
 		oracleUpper(toks[start:i], parts)

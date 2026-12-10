@@ -49,8 +49,6 @@ func dmlReason(u *sqlutil.ErrDMLUnsupported) error {
 		return apimsg.Errorf("注释没有合上")
 	case "块注释里套了块注释":
 		return apimsg.Errorf("块注释里套了块注释")
-	case "字符串里有反斜杠,它是不是转义取决于服务器的 standard_conforming_strings":
-		return apimsg.Errorf("字符串里有反斜杠,它是不是转义取决于服务器的 standard_conforming_strings")
 	case "空语句":
 		return apimsg.Errorf("空语句")
 	case "美元引号没有合上":

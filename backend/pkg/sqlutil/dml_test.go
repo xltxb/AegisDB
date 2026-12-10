@@ -91,8 +91,6 @@ func TestParseDML_ServerAlignment(t *testing.T) {
 		{DMLMSSQL, "UPDATE t SET a = 1 /* /* */ WHERE id = 1 --*/ WHERE id = 2"},
 		{DMLMySQL, "UPDATE t /*M!100000 JOIN u ON u.k = t.id */ SET c = 9 WHERE t.id = 1"},
 		{DMLMySQL, "UPDATE t /*m!100000 JOIN u ON u.k = t.id */ SET c = 9 WHERE t.id = 1"},
-		{DMLPostgres, `UPDATE t SET a = 1 WHERE id = 1 OR 'x' = '\''; INSERT INTO log VALUES (1); --'`},
-		{DMLPostgres, `UPDATE t SET a = length('\'') WHERE id = 2 --') WHERE id = 1`},
 		{DMLMSSQL, "UPDATE t SET a = 2 WHERE id = 1 CHECKPOINT"},
 		{DMLMSSQL, "DELETE FROM t WHERE id = 1 RECEIVE * FROM q"},
 	} {
@@ -113,6 +111,16 @@ func TestParseDML_ServerAlignment(t *testing.T) {
 		if _, err := ParseDML(c.sql, c.d); err != nil {
 			t.Errorf("%v %s: 应认得出: %v", c.d, c.sql, err)
 		}
+	}
+	// PG 普通字符串里的反斜杠:按 standard_conforming_strings=on 解析,并标出来让执行器核对设置
+	for _, q := range []string{`UPDATE t SET a = 1 WHERE id = 1 OR 'x' = '\''; INSERT INTO log VALUES (1); --'`,
+		`UPDATE t SET a = length('\'') WHERE id = 2 --') WHERE id = 1`, `UPDATE t SET b = '\x00ff'::bytea WHERE id = 1`} {
+		if d, err := ParseDML(q, DMLPostgres); err == nil && !d.PGBackslash {
+			t.Errorf("%s: 应标出普通字符串里的反斜杠", q)
+		}
+	}
+	if d, err := ParseDML(`UPDATE t SET a = E'x\'y' WHERE id = 1`, DMLPostgres); err != nil || d.PGBackslash {
+		t.Errorf("E'' 不受 standard_conforming_strings 影响,不该标出: %+v %v", d, err)
 	}
 	// PG 不加引号的表名按小写
 	if d, err := ParseDML(`UPDATE Public.ZZP SET a = 1 WHERE id = 1`, DMLPostgres); err != nil || d.Table != "zzp" || d.Schema != "public" {
