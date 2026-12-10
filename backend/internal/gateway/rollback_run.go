@@ -56,7 +56,13 @@ func rollbackOptions(ctx context.Context, q rbQuerier, snap *rollback.Snapshot) 
 	mysql := engineFamily(snap.Engine) == familyMySQL
 	var rows *sql.Rows
 	var err error
-	if mysql {
+	if IsOracleEngine(snap.Engine) {
+		// 虚拟列不写不改;GENERATED ALWAYS 的标识列插不回原值(#397)
+		rows, err = q.QueryContext(ctx, `SELECT column_name, 'g' FROM all_tab_cols
+WHERE owner = :1 AND table_name = :2 AND virtual_column = 'YES' AND hidden_column = 'NO'
+UNION ALL SELECT column_name, 'i' FROM all_tab_identity_cols
+WHERE owner = :3 AND table_name = :4 AND generation_type = 'ALWAYS'`, snap.Schema, snap.Table, snap.Schema, snap.Table)
+	} else if mysql {
 		rows, err = q.QueryContext(ctx, `SELECT COLUMN_NAME, 'g' FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DATABASE()) AND TABLE_NAME = ? AND UPPER(EXTRA) LIKE '%GENERATED%'`, snap.Schema, snap.Table)
 	} else {

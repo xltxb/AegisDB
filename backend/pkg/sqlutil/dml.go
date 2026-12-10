@@ -17,6 +17,7 @@ type DMLDialect int
 const (
 	DMLMySQL    DMLDialect = iota // MySQL、MariaDB、TiDB、OceanBase(MySQL 模式)、PolarDB …
 	DMLPostgres                   // PostgreSQL、PolarDB-PG …
+	DMLOracle                     // Oracle(#397):不加引号的名字按大写,q'[…]' 字符串,DELETE 可不写 FROM
 )
 
 // DML 是一条单表 UPDATE / DELETE 的轮廓。
@@ -97,6 +98,22 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 				return nil, unsupported("注释没有合上")
 			}
 			i += j + 4
+		case d == DMLOracle && (c == 'q' || c == 'Q' || ((c == 'n' || c == 'N') && i+1 < len(s) && (s[i+1] == 'q' || s[i+1] == 'Q'))) &&
+			oracleQQuote(s, i) > 0:
+			j := oracleQQuote(s, i)
+			out = append(out, dmlTok{'s', s[i:j], i, j})
+			i = j
+		case (c == 'n' || c == 'N') && d != DMLPostgres && i+1 < len(s) && s[i+1] == '\'':
+			mode := quoteLiteral
+			if d == DMLMySQL {
+				mode = quoteRejectBackslash
+			}
+			j, err := dmlQuoted(s, i+1, '\'', mode)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, dmlTok{'s', s[i:j], i, j})
+			i = j
 		case c == '\'' || (c == '"' && d == DMLMySQL):
 			mode := quoteLiteral
 			if d == DMLMySQL {
@@ -132,7 +149,7 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 			}
 			out = append(out, dmlTok{'p', s[i:j], i, j})
 			i = j
-		case c == '`' && d == DMLMySQL, c == '"' && d == DMLPostgres:
+		case c == '`' && d == DMLMySQL, c == '"' && (d == DMLPostgres || d == DMLOracle):
 			j := i + 1
 			var b strings.Builder
 			for {
@@ -154,7 +171,7 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 			i = j + 1
 		case isWordStart(c):
 			j := i
-			for j < len(s) && isWordPart(s[j]) {
+			for j < len(s) && (isWordPart(s[j]) || d == DMLOracle && s[j] == '#') {
 				j++
 			}
 			out = append(out, dmlTok{'w', s[i:j], i, j})
@@ -219,6 +236,51 @@ var dmlVolatile = map[string]bool{
 	"CURTIME": true, "CURRENT_TIME": true, "CURDATE": true, "CURRENT_DATE": true, "UTC_TIMESTAMP": true,
 	"UNIX_TIMESTAMP": true, "CLOCK_TIMESTAMP": true, "STATEMENT_TIMESTAMP": true, "TIMEOFDAY": true,
 	"NEXTVAL": true, "SETVAL": true, "LAST_INSERT_ID": true, "CONNECTION_ID": true, "SLEEP": true, "PG_SLEEP": true,
+	// Oracle(#397)
+	"SYSTIMESTAMP": true, "ROWNUM": true, "SYS_GUID": true, "DBMS_RANDOM": true,
+}
+
+// oracleBareVolatile:Oracle 里不带括号就生效的易变写法。ROWNUM 常用来分批删(WHERE ROWNUM <= 1000),但锁读与执行
+// 可能挑中不同的行。
+var oracleBareVolatile = map[string]bool{"SYSDATE": true, "SYSTIMESTAMP": true, "ROWNUM": true, "DBMS_RANDOM": true, "CURRENT_DATE": true}
+
+// oracleUpper:Oracle 不加引号的名字按大写存(与数据字典一致)。toks 是表名那几个词,parts 与它的标识符一一对应。
+func oracleUpper(toks []dmlTok, parts []string) {
+	k := 0
+	for _, t := range toks {
+		if t.kind == 'w' {
+			parts[k] = strings.ToUpper(t.text)
+			k++
+		} else if t.kind == 'q' {
+			k++
+		}
+	}
+}
+
+// oracleChecks:Oracle 里认不出的写法:表后面接 @dblink;顶层的 RETURN / RETURNING、LOG ERRORS。
+func oracleChecks(toks []dmlTok, i int) error {
+	if i < len(toks) && toks[i].kind == 'p' && toks[i].text == "@" {
+		return unsupported("表后面带 %s", "@dblink")
+	}
+	depth := 0
+	for j := i; j < len(toks); j++ {
+		t := toks[j]
+		if t.kind == 'p' && t.text == "(" {
+			depth++
+		} else if t.kind == 'p' && t.text == ")" {
+			depth--
+		}
+		if depth != 0 {
+			continue
+		}
+		if t.is("RETURN") || t.is("RETURNING") {
+			return unsupported("带 RETURNING 的写法")
+		}
+		if t.is("LOG") && j+1 < len(toks) && toks[j+1].is("ERRORS") {
+			return unsupported("带 %s 的写法", "LOG ERRORS")
+		}
+	}
+	return nil
 }
 
 // clauseEnd:顶层出现这些词时,当前子句结束。
@@ -269,10 +331,11 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 		break
 	}
 	if out.Verb == "DELETE" {
-		if i >= len(toks) || !toks[i].is("FROM") {
+		if i < len(toks) && toks[i].is("FROM") {
+			i++
+		} else if d != DMLOracle { // Oracle 的 DELETE 可以不写 FROM
 			return nil, unsupported("多表 DELETE")
 		}
-		i++
 	}
 	if d == DMLPostgres && i < len(toks) && toks[i].is("ONLY") {
 		out.Only = true
@@ -298,6 +361,12 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	}
 	if len(parts) > 2 {
 		return nil, unsupported("表名层级太多:%s", strings.Join(parts, "."))
+	}
+	if d == DMLOracle {
+		oracleUpper(toks[start:i], parts)
+		if err := oracleChecks(toks, i); err != nil {
+			return nil, err
+		}
 	}
 	out.Table = parts[len(parts)-1]
 	if len(parts) == 2 {
@@ -382,10 +451,10 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 			if t.kind != 'w' || !dmlVolatile[strings.ToUpper(t.text)] {
 				continue
 			}
-			// 列名恰好叫 now 时不算:函数后面跟括号,或是不带括号的 CURRENT_* / LOCALTIME* 写法
+			// 列名恰好叫 now 时不算:函数后面跟括号,或是不带括号的 CURRENT_* / LOCALTIME* 写法,或 Oracle 不带括号的那几个
 			u := strings.ToUpper(t.text)
 			call := j+1 < len(ts) && ts[j+1].kind == 'p' && ts[j+1].text == "("
-			if call || strings.HasPrefix(u, "CURRENT_") || strings.HasPrefix(u, "LOCAL") {
+			if call || strings.HasPrefix(u, "CURRENT_") || strings.HasPrefix(u, "LOCAL") || d == DMLOracle && oracleBareVolatile[u] {
 				out.Volatile = u
 				break
 			}
@@ -487,4 +556,33 @@ func setColumns(set []dmlTok, d *DML) ([]string, error) {
 		return nil, unsupported("UPDATE 没有改任何列")
 	}
 	return cols, nil
+}
+
+// oracleQQuote:Oracle 的替代引号 q'X…X'(nq'…' 同理),返回它之后的位置;不是时返回 0。
+// X 是 [ { ( < 时用对应的右括号收尾,否则用同一个字符。
+func oracleQQuote(s string, i int) int {
+	j := i
+	if s[j] == 'n' || s[j] == 'N' {
+		j++
+	}
+	if j+2 >= len(s) || (s[j] != 'q' && s[j] != 'Q') || s[j+1] != '\'' {
+		return 0
+	}
+	open := s[j+2]
+	closeCh := open
+	switch open {
+	case '[':
+		closeCh = ']'
+	case '{':
+		closeCh = '}'
+	case '(':
+		closeCh = ')'
+	case '<':
+		closeCh = '>'
+	}
+	k := strings.Index(s[j+3:], string(closeCh)+"'")
+	if k < 0 {
+		return 0
+	}
+	return j + 3 + k + 2
 }
