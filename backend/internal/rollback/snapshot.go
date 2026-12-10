@@ -38,6 +38,8 @@ type Snapshot struct {
 	Pre      [][]Value `json:"pre"`     // 前像
 	Post     [][]Value `json:"post"`    // 后像(UPDATE;与 Pre 按主键一一对应,同序)
 	TakenAt  time.Time `json:"takenAt"`
+	// TimeZone:MySQL 系做快照时会话的 time_zone。TIMESTAMP 按会话时区读写,回滚时切到同一个时区(#417)。
+	TimeZone string `json:"tz,omitempty"`
 }
 
 // Value 是一个列值。驱动交回的 Go 类型逐一保留,生成回滚语句时按原类型作参数,不经过文本往返。

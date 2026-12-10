@@ -142,7 +142,7 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 			}
 			for _, c := range changed {
 				b.w(" AND ")
-				if err := b.nsEq(d.q(snap.Columns[c]), post[c], masked[c]); err != nil {
+				if err := b.nsEq(d.q(snap.Columns[c]), rbColType(snap, c), post[c], masked[c]); err != nil {
 					return nil, err
 				}
 			}
@@ -162,7 +162,7 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 					continue
 				}
 				b.w(" AND ")
-				if err := b.nsEq(d.q(c), post[i], masked[i]); err != nil {
+				if err := b.nsEq(d.q(c), rbColType(snap, i), post[i], masked[i]); err != nil {
 					return nil, err
 				}
 			}
@@ -229,17 +229,52 @@ func (b *rbBuilder) val(v rollback.Value, mask string) error {
 }
 
 // nsEq 写一个把两个 NULL 当相等的比较:MySQL <=>,PG IS NOT DISTINCT FROM,Oracle (列 = 值 OR 列 IS NULL AND 值 IS NULL)(#397)。
-func (b *rbBuilder) nsEq(col string, v rollback.Value, mask string) error {
+// rbColType:第 i 列的类型名(大写);旧快照没有时为 ""。
+func rbColType(snap *rollback.Snapshot, i int) string {
+	if i < len(snap.Types) {
+		return strings.ToUpper(snap.Types[i])
+	}
+	return ""
+}
+
+// rbStringTypes:按排序规则比较的字符串类型。MySQL、SQL Server 的默认排序规则不区分大小写(MySQL 还不区分
+// 重音),别人后来只改了大小写的值用 = 比会当成"没改过",回滚时被覆盖。这些列另外按精确值比(#417)。
+var rbStringTypes = map[string]bool{
+	"CHAR": true, "VARCHAR": true, "TEXT": true, "TINYTEXT": true, "MEDIUMTEXT": true, "LONGTEXT": true,
+	"ENUM": true, "SET": true, "NCHAR": true, "NVARCHAR": true,
+}
+
+func (b *rbBuilder) nsEq(col, typ string, v rollback.Value, mask string) error {
+	exact := rbStringTypes[typ] && v.K != "n" && v.K != "nb"
 	switch {
 	case b.d.mysql:
 		b.w(col + " <=> ")
-		return b.val(v, mask)
+		if err := b.val(v, mask); err != nil {
+			return err
+		}
+		if exact {
+			// 两边都转成 utf8mb4 再按字节比:与列的字符集、排序规则无关
+			b.w(" AND CAST(CONVERT(" + col + " USING utf8mb4) AS BINARY) = CAST(CONVERT(")
+			if err := b.val(v, mask); err != nil {
+				return err
+			}
+			b.w(" USING utf8mb4) AS BINARY)")
+		}
+		return nil
 	case b.d.oracle || b.d.mssql:
 		// 不用 DECODE:它按第一个比较值(这里是字符串参数)的类型比,NUMBER 列会被转成文本去比(-0.5 变成 '-.5')。
 		// 列 = :x 时 Oracle 把参数转成列的类型;两个 NULL 由后半句兜住。
 		b.w("(" + col + " = ")
 		if err := b.val(v, mask); err != nil {
 			return err
+		}
+		if exact && b.d.mssql {
+			// 两边都转成 NVARCHAR 再按字节比(UTF-16):与列的排序规则、代码页无关
+			b.w(" AND CAST(CAST(" + col + " AS NVARCHAR(MAX)) AS VARBINARY(MAX)) = CAST(CAST(")
+			if err := b.val(v, mask); err != nil {
+				return err
+			}
+			b.w(" AS NVARCHAR(MAX)) AS VARBINARY(MAX))")
 		}
 		b.w(" OR " + col + " IS NULL AND ")
 		if err := b.val(v, mask); err != nil {
