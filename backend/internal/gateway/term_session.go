@@ -325,6 +325,8 @@ var (
 	termTxEndRe   = regexp.MustCompile(`(?is)^\s*(COMMIT|END|ABORT|XA\s+(COMMIT|ROLLBACK)|UNLOCK\s+TABLES?|ROLLBACK(\s+WORK)?\s*;?\s*$|ROLLBACK\s+(AND\s+(NO\s+)?CHAIN|RELEASE))`)
 	termAutoOffRe = regexp.MustCompile(`(?is)^\s*SET\b.*\bautocommit\s*(=|:=|\s+TO\s+)\s*(0|OFF|FALSE)\b`)
 	termAutoOnRe  = regexp.MustCompile(`(?is)^\s*SET\b.*\bautocommit\s*(=|:=|\s+TO\s+)\s*(1|ON|TRUE)\b`)
+	// COMMIT / ROLLBACK AND CHAIN 收掉当前事务后立刻开一个新的:仍在事务里(#413)
+	termTxChainRe = regexp.MustCompile(`(?is)^\s*(COMMIT|ROLLBACK|END|ABORT)(\s+(WORK|TRANSACTION))?\s+AND\s+CHAIN\b`)
 )
 
 // noteTermTxn 在标签的语句执行成功之后记下它对事务的影响。调用方持有 sem(lease)。
@@ -336,6 +338,8 @@ func (l *termLease) noteTermTxn(query string) {
 		l.ts.noAutoAt = now
 	case termAutoOnRe.MatchString(q):
 		l.ts.noAutoAt = 0
+	case termTxChainRe.MatchString(q):
+		l.ts.userTxAt = now
 	case termTxEndRe.MatchString(q):
 		l.ts.userTxAt = 0
 	case termTxBeginRe.MatchString(q):
