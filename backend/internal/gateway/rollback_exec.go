@@ -48,7 +48,7 @@ func noSnapshot(err error) error { return &NoSnapshotError{Reason: err.Error(), 
 func RollbackEngineSupported(engine string) bool {
 	switch engines.Resolve(engine).ID {
 	case engines.MySQL, engines.MariaDB, engines.TiDB, engines.OceanBase, engines.PolarDB, engines.Aurora,
-		engines.Postgres, engines.PolarDBPG, engines.Oracle:
+		engines.Postgres, engines.PolarDBPG, engines.Oracle, engines.MSSQL:
 		return true
 	}
 	return false
@@ -57,6 +57,9 @@ func RollbackEngineSupported(engine string) bool {
 func rollbackDialect(engine string) sqlutil.DMLDialect {
 	if IsOracleEngine(engine) {
 		return sqlutil.DMLOracle
+	}
+	if isMSSQL(engine) {
+		return sqlutil.DMLMSSQL
 	}
 	if engineFamily(engine) == familyMySQL {
 		return sqlutil.DMLMySQL
@@ -195,6 +198,9 @@ func (r *rbRun) q(name string) string {
 	if engineFamily(r.engine) == familyMySQL {
 		return "`" + strings.ReplaceAll(name, "`", "``") + "`"
 	}
+	if isMSSQL(r.engine) {
+		return "[" + strings.ReplaceAll(name, "]", "]]") + "]"
+	}
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
@@ -222,7 +228,10 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	if p.Only {
 		from = "ONLY " + from
 	}
-	if p.Alias != "" && IsOracleEngine(r.engine) {
+	if isMSSQL(r.engine) {
+		// SQL Server:UPDLOCK 锁住读到的行,HOLDLOCK 锁住条件命中的范围(可串行化的范围锁),锁读与执行之间插不进新行(#399)
+		from += " WITH (UPDLOCK, HOLDLOCK)"
+	} else if p.Alias != "" && IsOracleEngine(r.engine) {
 		from += " " + r.q(p.Alias) // Oracle 的表别名不写 AS
 	} else if p.Alias != "" {
 		from += " AS " + r.q(p.Alias)
@@ -237,7 +246,9 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	if p.Limit != "" {
 		sel += " LIMIT " + p.Limit
 	}
-	sel += " FOR UPDATE"
+	if !isMSSQL(r.engine) {
+		sel += " FOR UPDATE"
+	}
 	cols, types, pre, err := r.read(sel, nil, maxRows)
 	if err != nil {
 		return nil, 0, err
@@ -287,7 +298,7 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 			}
 		}
 		// MySQL 默认报"改动了的行",PG / Oracle 报"匹配到的行";Oracle 在读已提交下可能多改到新插入的行,只认锁读行数
-		if IsOracleEngine(r.engine) && affected != int64(len(pre)) || affected != int64(changed) && affected != int64(len(pre)) {
+		if (IsOracleEngine(r.engine) || isMSSQL(r.engine)) && affected != int64(len(pre)) || affected != int64(changed) && affected != int64(len(pre)) {
 			return nil, 0, apimsg.Errorf("改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效", affected, len(pre), changed)
 		}
 		snap.Post = post
@@ -297,6 +308,11 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 
 // resolveSchema 解析表实际所在的库 / schema:回滚时不依赖会话的默认库与 search_path。
 func (r *rbRun) resolveSchema() (database, schema string, err error) {
+	if isMSSQL(r.engine) {
+		schema = r.plan.Schema
+		err = r.tx.QueryRowContext(r.ctx, "SELECT DB_NAME(), COALESCE(CAST(@p1 AS sysname), SCHEMA_NAME())", sqlNullIfEmpty(schema)).Scan(&database, &schema)
+		return database, schema, err
+	}
 	if IsOracleEngine(r.engine) {
 		schema = r.plan.Schema
 		if schema == "" {
@@ -328,7 +344,26 @@ func (r *rbRun) primaryKey() ([]string, error) {
 	p := r.plan
 	var rows *sql.Rows
 	var err error
-	if IsOracleEngine(r.engine) {
+	if isMSSQL(r.engine) {
+		_, owner, err := r.resolveSchema()
+		if err != nil {
+			return nil, err
+		}
+		obj := r.q(owner) + "." + r.q(p.Table)
+		// text / ntext / image / xml / CLR 类型不能用 = 比较,回滚语句的条件写不出来(#399)
+		var bad int
+		if err := r.tx.QueryRowContext(r.ctx, `SELECT COUNT(*) FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(@p1) AND (t.name IN ('text', 'ntext', 'image', 'xml', 'sql_variant', 'geography', 'geometry', 'hierarchyid') OR t.is_assembly_type = 1)`, obj).Scan(&bad); err != nil {
+			return nil, err
+		}
+		if bad > 0 {
+			return nil, noSnapshot(apimsg.Errorf("表 %s 有 text / ntext / image / xml 等不能比较的列,回滚语句写不出比较条件", p.Table))
+		}
+		rows, err = r.tx.QueryContext(r.ctx, `SELECT c.name FROM sys.indexes i
+JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE i.is_primary_key = 1 AND i.object_id = OBJECT_ID(@p1) ORDER BY ic.key_ordinal`, obj)
+	} else if IsOracleEngine(r.engine) {
 		_, owner, err := r.resolveSchema()
 		if err != nil {
 			return nil, err
@@ -403,7 +438,7 @@ func (r *rbRun) read(query string, args []any, maxRows int) ([]string, []string,
 		}
 		row := make([]rollback.Value, len(cols))
 		for i, v := range vals {
-			rv, err := rollbackValueOf(v, types[i], engineFamily(r.engine) == familyMySQL)
+			rv, err := rollbackValueOfFor(r.engine, v, types[i])
 			if err != nil {
 				return nil, nil, nil, noSnapshot(apimsg.Errorf("列 %s:%s", cols[i], err.Error()))
 			}
@@ -481,6 +516,7 @@ const rbBatch = 500
 func (r *rbRun) pkWhere(pk []string, pkIdx []int, rows [][]rollback.Value) (string, []any, error) {
 	mysql := engineFamily(r.engine) == familyMySQL
 	oracle := IsOracleEngine(r.engine)
+	mssql := isMSSQL(r.engine)
 	n := 0
 	ph := func() string {
 		n++
@@ -489,6 +525,9 @@ func (r *rbRun) pkWhere(pk []string, pkIdx []int, rows [][]rollback.Value) (stri
 		}
 		if oracle {
 			return fmt.Sprintf(":%d", n)
+		}
+		if mssql {
+			return fmt.Sprintf("@p%d", n)
 		}
 		return fmt.Sprintf("$%d", n)
 	}
@@ -585,6 +624,12 @@ func (r *rbRun) readByPK(cols, pk []string, pkIdx []int, rows [][]rollback.Value
 //   - TiDB:查本会话的事务(information_schema.tidb_trx)。
 //   - PG:事务开始时间与这条语句的开始时间不同,说明在显式事务里。
 func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, error) {
+	if isMSSQL(engine) {
+		// 开着的事务,或 SET IMPLICIT_TRANSACTIONS ON(@@OPTIONS 的第 2 位)
+		var n, opts int
+		err := c.QueryRowContext(ctx, "SELECT @@TRANCOUNT, @@OPTIONS & 2").Scan(&n, &opts)
+		return n > 0 || opts != 0, err
+	}
 	if IsOracleEngine(engine) {
 		var id sql.NullString
 		err := c.QueryRowContext(ctx, "SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual").Scan(&id)
@@ -628,6 +673,9 @@ func (r *rbRun) runInsert(stmt string, pk []string, maxRows int) (*rollback.Snap
 	}
 	if IsOracleEngine(r.engine) {
 		return r.runInsertOracle(stmt, pk, maxRows, schema)
+	}
+	if isMSSQL(r.engine) {
+		return r.runInsertMSSQL(stmt, pk, maxRows, db, schema)
 	}
 	qpk := make([]string, len(pk))
 	for i, c := range pk {
@@ -996,4 +1044,79 @@ func oracleLiteral(cell string) (string, bool) {
 		return strings.ReplaceAll(inner, "''", "'"), true
 	}
 	return "", false
+}
+
+// sqlNullIfEmpty:空串按 NULL 绑定。
+func sqlNullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// rollbackValueOfFor:按引擎把扫描出的值装进 rollback.Value。SQL Server 的 decimal / money 等由驱动交回 []byte 文本,
+// uniqueidentifier 交回 16 字节(前三段是小端) —— 存成 GUID 文本,绑定回去时由服务器按列类型转换。
+func rollbackValueOfFor(engine string, v any, dbType string) (rollback.Value, error) {
+	if isMSSQL(engine) {
+		if t := strings.ToUpper(dbType); v == nil && (t == "BINARY" || t == "VARBINARY") {
+			return rollback.Value{K: "nb"}, nil
+		}
+		if b, ok := v.([]byte); ok {
+			switch t := strings.ToUpper(dbType); {
+			case t == "UNIQUEIDENTIFIER" && len(b) == 16:
+				return rollback.Value{K: "s", S: fmt.Sprintf("%X-%X-%X-%X-%X",
+					[]byte{b[3], b[2], b[1], b[0]}, []byte{b[5], b[4]}, []byte{b[7], b[6]}, b[8:10], b[10:])}, nil
+			case t != "BINARY" && t != "VARBINARY" && t != "IMAGE" && t != "TIMESTAMP" && t != "ROWVERSION":
+				return rollback.Value{K: "s", S: string(b)}, nil
+			}
+		}
+		return rollback.Of(v)
+	}
+	return rollbackValueOf(v, dbType, engineFamily(engine) == familyMySQL)
+}
+
+// runInsertMSSQL:SQL Server 的 INSERT 快照(#399)。在 VALUES / SELECT 前面插 OUTPUT inserted.<主键>,取回插入了
+// 哪几行(VALUES 与 SELECT 都行),再按主键读回整行。表上有启用的触发器时 SQL Server 不许不带 INTO 的 OUTPUT,不做。
+func (r *rbRun) runInsertMSSQL(stmt string, pk []string, maxRows int, db, schema string) (*rollback.Snapshot, int64, error) {
+	p := r.plan
+	obj := r.q(schema) + "." + r.q(p.Table)
+	var trig int
+	if err := r.tx.QueryRowContext(r.ctx, "SELECT COUNT(*) FROM sys.triggers WHERE parent_id = OBJECT_ID(@p1) AND is_disabled = 0", obj).Scan(&trig); err != nil {
+		return nil, 0, err
+	}
+	if trig > 0 {
+		return nil, 0, noSnapshot(apimsg.Errorf("表上有启用的触发器,SQL Server 不许 OUTPUT 取回插入的行"))
+	}
+	if p.InsertBodyPos <= 0 || p.StmtEnd <= p.InsertBodyPos || p.StmtEnd > len(stmt) {
+		return nil, 0, noSnapshot(apimsg.Errorf("认不出的 INSERT"))
+	}
+	outs := make([]string, len(pk))
+	for i, c := range pk {
+		outs[i] = "inserted." + r.q(c)
+	}
+	text := stmt[:p.InsertBodyPos] + "OUTPUT " + strings.Join(outs, ", ") + " " + stmt[p.InsertBodyPos:p.StmtEnd]
+	_, _, keys, err := r.read(text, nil, maxRows)
+	if err != nil {
+		return nil, 0, err
+	}
+	snap := &rollback.Snapshot{
+		Version: rollback.FormatVersion, Engine: r.engine, Database: db, Schema: schema, Table: p.Table, Verb: "INSERT",
+		PK: pk, TakenAt: time.Now(),
+	}
+	if len(keys) == 0 {
+		return snap, 0, nil
+	}
+	keyIdx := make([]int, len(pk))
+	for i := range keyIdx {
+		keyIdx[i] = i
+	}
+	rc, types, post, err := r.readRowsByKeys(pk, keyIdx, keys)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(post) != len(keys) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效", len(keys), len(post))
+	}
+	snap.Columns, snap.Types, snap.Post = rc, types, post
+	return snap, int64(len(keys)), nil
 }

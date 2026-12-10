@@ -37,18 +37,21 @@ type RollbackStepOptions struct {
 	Rules      []SensitiveRule // 预览打码用;nil = 不打码
 }
 
-type rbDialect struct{ mysql, oracle bool }
+type rbDialect struct{ mysql, oracle, mssql bool }
 
 func (d rbDialect) q(name string) string {
 	if d.mysql {
 		return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+	}
+	if d.mssql {
+		return "[" + strings.ReplaceAll(name, "]", "]]") + "]"
 	}
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 // RollbackSteps 按快照生成回滚语句。
 func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]RollbackStep, error) {
-	d := rbDialect{mysql: engineFamily(snap.Engine) == familyMySQL, oracle: IsOracleEngine(snap.Engine)}
+	d := rbDialect{mysql: engineFamily(snap.Engine) == familyMySQL, oracle: IsOracleEngine(snap.Engine), mssql: isMSSQL(snap.Engine)}
 	table := d.q(snap.Table)
 	if snap.Schema != "" {
 		table = d.q(snap.Schema) + "." + table
@@ -90,7 +93,7 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 				names[i] = d.q(snap.Columns[c])
 			}
 			over := ""
-			if opt.Overriding && !d.mysql {
+			if opt.Overriding && !d.mysql && !d.oracle && !d.mssql { // 只有 PG 有 OVERRIDING SYSTEM VALUE
 				over = " OVERRIDING SYSTEM VALUE"
 			}
 			ins.w("INSERT INTO " + table + " (" + strings.Join(names, ", ") + ")" + over + " VALUES (")
@@ -215,6 +218,8 @@ func (b *rbBuilder) val(v rollback.Value, mask string) error {
 		b.sql.WriteString("?")
 	case b.d.oracle:
 		fmt.Fprintf(&b.sql, ":%d", len(b.args))
+	case b.d.mssql:
+		fmt.Fprintf(&b.sql, "@p%d", len(b.args))
 	default:
 		fmt.Fprintf(&b.sql, "$%d", len(b.args))
 	}
@@ -228,7 +233,7 @@ func (b *rbBuilder) nsEq(col string, v rollback.Value, mask string) error {
 	case b.d.mysql:
 		b.w(col + " <=> ")
 		return b.val(v, mask)
-	case b.d.oracle:
+	case b.d.oracle || b.d.mssql:
 		// 不用 DECODE:它按第一个比较值(这里是字符串参数)的类型比,NUMBER 列会被转成文本去比(-0.5 变成 '-.5')。
 		// 列 = :x 时 Oracle 把参数转成列的类型;两个 NULL 由后半句兜住。
 		b.w("(" + col + " = ")
@@ -286,6 +291,9 @@ func (d rbDialect) literal(v rollback.Value, mask string) string {
 		if mask == "" {
 			if d.oracle {
 				return "HEXTORAW('" + strings.ToUpper(hex.EncodeToString(v.B)) + "')"
+			}
+			if d.mssql {
+				return "0x" + strings.ToUpper(hex.EncodeToString(v.B))
 			}
 			if d.mysql {
 				return "X'" + hex.EncodeToString(v.B) + "'"

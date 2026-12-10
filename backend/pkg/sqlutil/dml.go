@@ -18,6 +18,7 @@ const (
 	DMLMySQL    DMLDialect = iota // MySQL、MariaDB、TiDB、OceanBase(MySQL 模式)、PolarDB …
 	DMLPostgres                   // PostgreSQL、PolarDB-PG …
 	DMLOracle                     // Oracle(#397):不加引号的名字按大写,q'[…]' 字符串,DELETE 可不写 FROM
+	DMLMSSQL                      // SQL Server(#399):[方括号] 标识符,DELETE 可不写 FROM,一批里可以不写分号
 )
 
 // DML 是一条单表 UPDATE / DELETE 的轮廓。
@@ -41,6 +42,8 @@ type DML struct {
 	InsertRows [][]string
 	// StmtEnd:语句原文在最后一个词之后的位置(去掉了结尾的分号与注释),要在语句后面接 RETURNING 时用。
 	StmtEnd int
+	// InsertBodyPos:INSERT 里 VALUES / SELECT / DEFAULT VALUES 开始的位置(SQL Server 在它前面插 OUTPUT,#399)。
+	InsertBodyPos int
 }
 
 // ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
@@ -149,7 +152,27 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 			}
 			out = append(out, dmlTok{'p', s[i:j], i, j})
 			i = j
-		case c == '`' && d == DMLMySQL, c == '"' && (d == DMLPostgres || d == DMLOracle):
+		case c == '[' && d == DMLMSSQL:
+			j := i + 1
+			var b strings.Builder
+			for {
+				if j >= len(s) {
+					return nil, unsupported("标识符的引号没有合上")
+				}
+				if s[j] == ']' {
+					if j+1 < len(s) && s[j+1] == ']' {
+						b.WriteByte(']')
+						j += 2
+						continue
+					}
+					break
+				}
+				b.WriteByte(s[j])
+				j++
+			}
+			out = append(out, dmlTok{'q', b.String(), i, j + 1})
+			i = j + 1
+		case c == '`' && d == DMLMySQL, c == '"' && (d == DMLPostgres || d == DMLOracle || d == DMLMSSQL):
 			j := i + 1
 			var b strings.Builder
 			for {
@@ -238,6 +261,9 @@ var dmlVolatile = map[string]bool{
 	"NEXTVAL": true, "SETVAL": true, "LAST_INSERT_ID": true, "CONNECTION_ID": true, "SLEEP": true, "PG_SLEEP": true,
 	// Oracle(#397)
 	"SYSTIMESTAMP": true, "ROWNUM": true, "SYS_GUID": true, "DBMS_RANDOM": true,
+	// SQL Server(#399)
+	"GETDATE": true, "GETUTCDATE": true, "SYSDATETIME": true, "SYSUTCDATETIME": true, "SYSDATETIMEOFFSET": true,
+	"NEWID": true, "NEWSEQUENTIALID": true, "CRYPT_GEN_RANDOM": true,
 }
 
 // oracleBareVolatile:Oracle 里不带括号就生效的易变写法。ROWNUM 常用来分批删(WHERE ROWNUM <= 1000),但锁读与执行
@@ -327,13 +353,15 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 			continue
 		case toks[i].is("IGNORE"):
 			return nil, unsupported("带 IGNORE 的写法")
+		case d == DMLMSSQL && toks[i].is("TOP"):
+			return nil, unsupported("带 %s 的写法", "TOP")
 		}
 		break
 	}
 	if out.Verb == "DELETE" {
 		if i < len(toks) && toks[i].is("FROM") {
 			i++
-		} else if d != DMLOracle { // Oracle 的 DELETE 可以不写 FROM
+		} else if d != DMLOracle && d != DMLMSSQL { // Oracle / SQL Server 的 DELETE 可以不写 FROM
 			return nil, unsupported("多表 DELETE")
 		}
 	}
@@ -365,6 +393,11 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	if d == DMLOracle {
 		oracleUpper(toks[start:i], parts)
 		if err := oracleChecks(toks, i); err != nil {
+			return nil, err
+		}
+	}
+	if d == DMLMSSQL {
+		if err := mssqlChecks(toks, i, out.Verb); err != nil {
 			return nil, err
 		}
 	}
@@ -585,4 +618,55 @@ func oracleQQuote(s string, i int) int {
 		return 0
 	}
 	return j + 3 + k + 2
+}
+
+// mssqlStmtWords:SQL Server 里会开始一条新语句的词。一批里可以不写分号,"UPDATE … WHERE a = 1 UPDATE t2 …"
+// 是两条语句 —— 把后一条当成条件的一部分拼进锁读语句,它会被真的执行。顶层出现这些词一律认不出(#399)。
+var mssqlStmtWords = map[string]bool{
+	"UPDATE": true, "DELETE": true, "INSERT": true, "MERGE": true, "EXEC": true, "EXECUTE": true, "DECLARE": true,
+	"BEGIN": true, "IF": true, "WHILE": true, "CREATE": true, "DROP": true, "ALTER": true, "TRUNCATE": true,
+	"USE": true, "PRINT": true, "RETURN": true, "GO": true, "GRANT": true, "REVOKE": true, "DENY": true, "COMMIT": true,
+	"ROLLBACK": true, "SAVE": true, "WAITFOR": true, "RAISERROR": true, "THROW": true, "BULK": true, "DBCC": true,
+	"BACKUP": true, "RESTORE": true, "KILL": true, "SHUTDOWN": true, "SELECT": true, "WITH": true, "OUTPUT": true, "OPTION": true,
+}
+
+// mssqlChecks:表之后(i 起)认不出的写法:表提示 WITH (…)、顶层的语句关键字、OUTPUT、OPTION;UPDATE 的 SET 只许一次。
+// INSERT 的 VALUES / SELECT 由 parseInsert 另外处理,这里只看它前面的部分(列清单之前)。
+func mssqlChecks(toks []dmlTok, i int, verb string) error {
+	depth := 0
+	sets := 0
+	for j := i; j < len(toks); j++ {
+		t := toks[j]
+		if t.kind == 'p' && t.text == "(" {
+			depth++
+			continue
+		}
+		if t.kind == 'p' && t.text == ")" {
+			depth--
+			continue
+		}
+		if depth != 0 || t.kind != 'w' {
+			continue
+		}
+		u := strings.ToUpper(t.text)
+		if verb == "INSERT" && (u == "VALUES" || u == "SELECT" || u == "DEFAULT") {
+			return nil
+		}
+		if j == i && u == "WITH" {
+			return unsupported("表后面带 %s", "WITH (…)")
+		}
+		if u == "SET" && verb == "UPDATE" {
+			sets++
+			if sets == 1 {
+				continue
+			}
+		}
+		if u == "OUTPUT" || u == "OPTION" {
+			return unsupported("带 %s 的写法", u)
+		}
+		if mssqlStmtWords[u] || u == "SET" {
+			return unsupported("一次只能是一条语句")
+		}
+	}
+	return nil
 }
