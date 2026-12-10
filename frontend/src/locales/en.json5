@@ -3034,6 +3034,8 @@
     m332f1c97: 'Enter an API key before turning on AI assist',
     // 打开 DBMS_OUTPUT 失败: %w
     m7912817d: 'Failed to enable DBMS_OUTPUT: {0}',
+    // 执行会话正处在语句自己开的事务里(或判断不了),回滚快照要另开事务,会把它提交掉
+    m6d01fec3: 'The execution session is inside a transaction the statements opened (or this cannot be told); a rollback snapshot needs its own transaction, which would commit it',
     // 执行变更
     m857b509c: 'Execute',
     // 执行后校验

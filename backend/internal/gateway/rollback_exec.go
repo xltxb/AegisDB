@@ -106,6 +106,8 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, err
 	}
 	db := sessionDB(ctx, conn)
+	// 专用会话(审批单、发布执行)上同样可能有用户自己的事务(工单里写了 BEGIN):与终端一样先查(#413)
+	checkTxn := db != nil
 	term := false
 	if db == nil && HasTermSession(ctx) {
 		// 终端标签页:在这个标签独占的连接上做,并且避开用户自己开的事务(#391)
@@ -118,7 +120,7 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 			if l.userTxn() {
 				return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签里有你自己开的事务(或关了自动提交),回滚快照要另开事务,会把它提交掉"))
 			}
-			db, term = l.sess.db, true
+			db, term, checkTxn = l.sess.db, true, true
 		}
 	}
 	if db == nil {
@@ -140,10 +142,17 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, err
 	}
 	defer c.Close()
-	if term {
+	if checkTxn {
 		if in, err := connInTransaction(ctx, c, conn.Engine); err != nil || in {
-			return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签的会话正处在事务里(或判断不了),回滚快照要另开事务,会把它提交掉"))
+			if term {
+				return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签的会话正处在事务里(或判断不了),回滚快照要另开事务,会把它提交掉"))
+			}
+			return ExecResult{}, nil, noSnapshot(apimsg.Errorf("执行会话正处在语句自己开的事务里(或判断不了),回滚快照要另开事务,会把它提交掉"))
 		}
+	}
+	// SQL Server:BeginTx 设的隔离级别会留在会话上,用完恢复成原来的(#413)
+	if isMSSQL(conn.Engine) {
+		defer mssqlIsolationRestorer(ctx, c)()
 	}
 	// 选了 schema(Oracle):这条连接上先切过去,用完切回(与 RealRun 同一个做法)
 	if schema := oracleTargetSchema(conn); schema != "" {
@@ -720,8 +729,10 @@ func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, e
 		return id.Valid && id.String != "", err
 	}
 	if engineFamily(engine) != familyMySQL {
+		// 事务块里事务开始时间早于这条语句的开始时间;不在事务块里时,这条语句自己就是事务,两者相等。
+		// 不读 pg_stat_activity:关掉 track_activities 时那里看不出(#413)
 		var in bool
-		err := c.QueryRowContext(ctx, `SELECT xact_start IS DISTINCT FROM query_start FROM pg_stat_activity WHERE pid = pg_backend_pid()`).Scan(&in)
+		err := c.QueryRowContext(ctx, `SELECT transaction_timestamp() <> statement_timestamp()`).Scan(&in)
 		return in, err
 	}
 	var auto int
@@ -742,6 +753,19 @@ func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, e
 		return true, nil
 	}
 	return false, err
+}
+
+// mssqlIsolationRestorer 记下会话当前的隔离级别,返回把它恢复回去的函数。读不出就按默认的读已提交恢复。
+func mssqlIsolationRestorer(ctx context.Context, c *sql.Conn) func() {
+	var lvl int
+	if err := c.QueryRowContext(ctx, "SELECT transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id = @@SPID").Scan(&lvl); err != nil {
+		lvl = 2
+	}
+	name := map[int]string{1: "READ UNCOMMITTED", 2: "READ COMMITTED", 3: "REPEATABLE READ", 4: "SERIALIZABLE", 5: "SNAPSHOT"}[lvl]
+	if name == "" {
+		name = "READ COMMITTED"
+	}
+	return func() { _, _ = c.ExecContext(context.WithoutCancel(ctx), "SET TRANSACTION ISOLATION LEVEL "+name) }
 }
 
 // runInsert:INSERT 的快照(#393)。PG:原语句后面接 RETURNING <主键>,拿到插入了哪几行;再按主键读回插入时的整行
