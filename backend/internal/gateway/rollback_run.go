@@ -56,7 +56,14 @@ func rollbackOptions(ctx context.Context, q rbQuerier, snap *rollback.Snapshot) 
 	mysql := engineFamily(snap.Engine) == familyMySQL
 	var rows *sql.Rows
 	var err error
-	if IsOracleEngine(snap.Engine) {
+	if isMSSQL(snap.Engine) {
+		// 计算列、rowversion 不写不改;有标识列时插回要 SET IDENTITY_INSERT ON(#399)
+		d := rbDialect{mssql: true}
+		rows, err = q.QueryContext(ctx, `SELECT c.name, CASE WHEN c.is_computed = 1 OR t.name IN ('timestamp', 'rowversion') THEN 'g' ELSE 'i' END
+FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID(@p1) AND (c.is_computed = 1 OR t.name IN ('timestamp', 'rowversion') OR c.is_identity = 1)`,
+			d.q(snap.Schema)+"."+d.q(snap.Table))
+	} else if IsOracleEngine(snap.Engine) {
 		// 虚拟列不写不改;GENERATED ALWAYS 的标识列插不回原值(#397)
 		rows, err = q.QueryContext(ctx, `SELECT column_name, 'g' FROM all_tab_cols
 WHERE owner = :1 AND table_name = :2 AND virtual_column = 'YES' AND hidden_column = 'NO'
@@ -162,6 +169,15 @@ func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out
 		return err
 	}
 	out.Total = len(steps)
+	// SQL Server:表上有标识列时,插回原值要 SET IDENTITY_INSERT ON,用完关掉(同一会话里一次只能开一张表)
+	if isMSSQL(snap.Engine) && opt.Overriding && snap.Verb == "DELETE" && len(steps) > 0 {
+		d := rbDialect{mssql: true}
+		obj := d.q(snap.Schema) + "." + d.q(snap.Table)
+		if _, err := tx.ExecContext(ctx, "SET IDENTITY_INSERT "+obj+" ON"); err != nil {
+			return err
+		}
+		defer func() { _, _ = tx.ExecContext(ctx, "SET IDENTITY_INSERT "+obj+" OFF") }()
+	}
 	for _, st := range steps {
 		if st.Check != "" {
 			var n int

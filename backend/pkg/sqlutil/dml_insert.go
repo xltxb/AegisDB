@@ -19,12 +19,14 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 			continue
 		case toks[i].is("IGNORE"):
 			return nil, unsupported("带 IGNORE 的写法")
+		case d == DMLMSSQL && toks[i].is("TOP"):
+			return nil, unsupported("带 %s 的写法", "TOP")
 		}
 		break
 	}
 	if i < len(toks) && toks[i].is("INTO") {
 		i++
-	} else if d != DMLMySQL {
+	} else if d != DMLMySQL && d != DMLMSSQL {
 		return nil, unsupported("认不出的 INSERT")
 	}
 	// 表
@@ -51,6 +53,11 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 	if d == DMLOracle {
 		oracleUpper(toks[start:i], parts)
 		if err := oracleChecks(toks, i); err != nil {
+			return nil, err
+		}
+	}
+	if d == DMLMSSQL {
+		if err := mssqlChecks(toks, i, "INSERT"); err != nil {
 			return nil, err
 		}
 	}
@@ -114,8 +121,26 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 	if i >= len(toks) {
 		return nil, unsupported("认不出的 INSERT")
 	}
+	out.InsertBodyPos = toks[i].pos
+	if d == DMLMSSQL {
+		// VALUES / SELECT 之后也不许再出现新语句的开头(SELECT 本身、子查询里的除外)
+		depth := 0
+		for j := i + 1; j < len(toks); j++ {
+			t := toks[j]
+			if t.kind == 'p' && t.text == "(" {
+				depth++
+			} else if t.kind == 'p' && t.text == ")" {
+				depth--
+			} else if depth == 0 && t.kind == 'w' {
+				u := strings.ToUpper(t.text)
+				if u != "SELECT" && mssqlStmtWords[u] || u == "SET" {
+					return nil, unsupported("一次只能是一条语句")
+				}
+			}
+		}
+	}
 	switch t := toks[i]; {
-	case d == DMLPostgres && t.is("DEFAULT") && i+1 < len(toks) && toks[i+1].is("VALUES") && i+2 == len(toks):
+	case d != DMLMySQL && t.is("DEFAULT") && i+1 < len(toks) && toks[i+1].is("VALUES") && i+2 == len(toks):
 		out.InsertKind = "default"
 	case t.is("VALUES") || (d == DMLMySQL && t.is("VALUE")):
 		out.InsertKind = "values"

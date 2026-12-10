@@ -42,7 +42,7 @@ type Snapshot struct {
 
 // Value 是一个列值。驱动交回的 Go 类型逐一保留,生成回滚语句时按原类型作参数,不经过文本往返。
 type Value struct {
-	K string `json:"k"`           // n 空、i 整数、u 无符号、f 浮点、s 字符串、b 二进制、t 时间、x 布尔、d 十进制文本
+	K string `json:"k"`           // n 空、nb 二进制列的空、i 整数、u 无符号、f 浮点、s 字符串、b 二进制、t 时间、x 布尔、d 十进制文本
 	S string `json:"s,omitempty"` // s / d / i / u / f 的文本形式(数字用文本保存,避免 JSON 精度损失)
 	B []byte `json:"b,omitempty"`
 	T string `json:"t,omitempty"` // RFC3339Nano
@@ -91,6 +91,8 @@ func (v Value) Go() (any, error) {
 	switch v.K {
 	case "n":
 		return nil, nil
+	case "nb":
+		return []byte(nil), nil // 二进制列的 NULL:按二进制类型绑定(SQL Server 不许 nvarchar 的 NULL 隐式转成 varbinary)
 	case "i":
 		var n int64
 		_, err := fmt.Sscan(v.S, &n)
@@ -116,7 +118,7 @@ func (v Value) Go() (any, error) {
 }
 
 // IsNull 报告这个值是不是 NULL。
-func (v Value) IsNull() bool { return v.K == "n" }
+func (v Value) IsNull() bool { return v.K == "n" || v.K == "nb" }
 
 // Equal 报告两个值是否相同(种类与内容都相同)。
 func (v Value) Equal(o Value) bool {
