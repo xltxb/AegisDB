@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/dto"
 	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
+	"aegisdb/internal/repository"
 	"aegisdb/internal/rollback"
 )
 
@@ -56,6 +58,9 @@ func (s *Services) RequestRollback(actor *model.User, snapshotID int64, reason s
 	if err != nil {
 		return nil, ErrNotFound
 	}
+	if !s.canSeeRollbackSource(actor, row.SourceKind, row.SourceID) {
+		return nil, ErrForbidden
+	}
 	if err := rollbackable(row); err != nil {
 		return nil, err
 	}
@@ -69,8 +74,11 @@ func (s *Services) RequestRollback(actor *model.User, snapshotID int64, reason s
 // RequestRollbackBySource 整单回滚(#389):一张回滚单覆盖这张单据上所有还能回滚的快照,执行时按执行的倒序回滚。
 // 已回滚、已过期、已作废,或已挂在进行中的回滚单上的快照不纳入。
 func (s *Services) RequestRollbackBySource(actor *model.User, kind string, sourceID int64, reason string) (*model.Approval, error) {
-	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease && kind != model.RollbackFromTerminal {
+	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease && kind != model.RollbackFromTerminal || sourceID <= 0 {
 		return nil, ErrBadRequest
+	}
+	if !s.canSeeRollbackSource(actor, kind, sourceID) {
+		return nil, ErrForbidden
 	}
 	all, err := s.Repo.RollbackSnapshotsOf(kind, sourceID)
 	if err != nil {
@@ -123,6 +131,10 @@ func (s *Services) requestRollbackFor(actor *model.User, rows []model.RollbackSn
 		} else if snap.Database != database {
 			return nil, apimsg.Errorf("这张单的快照不在同一个库里,请逐份回滚")
 		}
+		// 按发起人复判生成的回滚语句(与执行时同一口径):自己不能写的,也不能借回滚单送去审批(#409)
+		if err := s.rollbackStatementsAllowed(actor, conn, snap); err != nil {
+			return nil, err
+		}
 	}
 	// 连到快照执行时所在的库(PG 换库就是换数据库);回滚语句本身带完整限定名
 	applyTargetDatabase(conn, database)
@@ -132,10 +144,22 @@ func (s *Services) requestRollbackFor(actor *model.User, rows []model.RollbackSn
 	if err != nil {
 		return nil, err
 	}
+	// 挂快照:按读到的 rollback_id 做 CAS,并发发起时只有一张挂得上;挂不全就撤掉这张单、放开已挂上的(#409)
+	var linked []model.RollbackSnapshot
 	for _, r := range rows {
-		if _, err := s.Repo.SetRollbackSnapshotStatus(r.ID, r.Status, r.Status, map[string]any{"rollback_id": ap.ID}); err != nil {
-			slog.Error("rollback: link ticket failed", "snapshot", r.ID, "ap", ap.ApNo, "err", err)
+		ok, err := s.Repo.LinkRollbackTicket(r.ID, r.RollbackID, ap.ID)
+		if err == nil && ok {
+			linked = append(linked, r)
+			continue
 		}
+		for _, l := range linked {
+			_, _ = s.Repo.LinkRollbackTicket(l.ID, ap.ID, l.RollbackID)
+		}
+		_, _ = s.Repo.CancelPendingApprovalAtomic(ap.ID, repository.ApprovalOutcome{StepStatus: model.StatusCancelled, At: time.Now()})
+		if err != nil {
+			return nil, err
+		}
+		return nil, apimsg.Errorf("快照 #%d 刚被另一张回滚单挂上,请刷新后再试", r.ID)
 	}
 	s.recordAudit(actor, conn, "ROLLBACK-REQUEST "+ap.ApNo+" :: "+cmd, model.RiskHigh, model.ResultPending, ap.ApNo, "intercept")
 	return ap, nil
@@ -159,6 +183,30 @@ func (s *Services) rollbackSourceNo(r *model.RollbackSnapshot) string {
 	return fmt.Sprintf("%s #%d", r.SourceKind, r.SourceID)
 }
 
+// rollbackStatementsAllowed 按 actor 复判一份快照生成的回滚语句,任一条被禁止就返回错误。
+func (s *Services) rollbackStatementsAllowed(actor *model.User, conn *model.Connection, snap *rollback.Snapshot) error {
+	tier, err := s.tierCodeOf(conn)
+	if err != nil {
+		return ErrBadRequest
+	}
+	steps, err := gateway.RollbackStatementsFor(context.Background(), conn, snap)
+	if err != nil {
+		return err
+	}
+	roles := s.Repo.EffectiveRoleIDs(actor)
+	seen := map[string]bool{}
+	for _, st := range steps {
+		if seen[st.SQL] {
+			continue
+		}
+		seen[st.SQL] = true
+		if v := s.Engine.EvaluateConn(roles, conn, tier, st.SQL); v.Action == gateway.ActionDeny {
+			return apimsg.Errorf("回滚语句现在被禁止执行(%s),请联系管理员", v.Rule)
+		}
+	}
+	return nil
+}
+
 // executeApprovedRollback 执行一张已批准的回滚单(ExecuteApproved 的分支;访问、维护态、MFA 已查过)。
 // 挂在这张单上的快照(整单回滚时有多份)按执行的倒序,在一个事务里回滚。
 func (s *Services) executeApprovedRollback(actor *model.User, ap *model.Approval, conn *model.Connection) (*dto.ExecResp, error) {
@@ -174,11 +222,6 @@ func (s *Services) executeApprovedRollback(actor *model.User, ap *model.Approval
 		rows[i], rows[j] = rows[j], rows[i]
 	}
 	ctx := context.Background()
-	tier, terr := s.tierCodeOf(conn)
-	if terr != nil {
-		return nil, ErrBadRequest
-	}
-	roles := s.Repo.EffectiveRoleIDs(actor)
 	snaps := make([]*rollback.Snapshot, len(rows))
 	for i := range rows {
 		r := &rows[i]
@@ -194,19 +237,8 @@ func (s *Services) executeApprovedRollback(actor *model.User, ap *model.Approval
 		}
 		snaps[i] = snap
 		// 生成的语句逐条按执行人复判:回滚也是一次写,执行人此刻没有写权限、或规则改成了禁止,就不执行
-		steps, err := gateway.RollbackStatementsFor(ctx, conn, snap)
-		if err != nil {
+		if err := s.rollbackStatementsAllowed(actor, conn, snap); err != nil {
 			return nil, err
-		}
-		seen := map[string]bool{}
-		for _, st := range steps {
-			if seen[st.SQL] {
-				continue
-			}
-			seen[st.SQL] = true
-			if v := s.Engine.EvaluateConn(roles, conn, tier, st.SQL); v.Action == gateway.ActionDeny {
-				return nil, apimsg.Errorf("回滚语句现在被禁止执行(%s),请联系管理员", v.Rule)
-			}
 		}
 	}
 	claimed, cerr := s.Repo.ClaimApprovalExecution(ap.ID)
@@ -217,7 +249,11 @@ func (s *Services) executeApprovedRollback(actor *model.User, ap *model.Approval
 		return nil, apimsg.Errorf("该工单正在执行或已经执行过了")
 	}
 	ctx, done := s.execSession(ctx, conn)
-	results, rerr := gateway.RunRollbackMany(ctx, conn, snaps, s.approvalExecTimeout())
+	var rules []gateway.SensitiveRule
+	if s.tierMasks(conn) {
+		rules = s.SensitiveRulesForGateway()
+	}
+	results, rerr := gateway.RunRollbackMany(ctx, conn, snaps, s.approvalExecTimeout(), rules...)
 	done()
 
 	var m apimsg.M

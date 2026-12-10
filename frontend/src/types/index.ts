@@ -1489,7 +1489,6 @@ export interface RollbackSnapshot {
   pkCols: string
   setCols: string
   rowCount: number
-  statement: string
   sizeBytes: number
   status: 'pending' | 'available' | 'expired' | 'rolled_back' | 'partial' | 'void'
   rollbackApprovalId: number

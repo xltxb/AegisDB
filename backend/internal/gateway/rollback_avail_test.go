@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +102,29 @@ func TestRollbackPG_BackslashNeedsSCS(t *testing.T) {
 	}
 	if got := rbQuery(t, conn, "SELECT COUNT(*) FROM rb_scs_log"); got[0][0] != "0" {
 		t.Fatalf("锁读里不该执行第二条语句: %v", got)
+	}
+}
+
+// 回滚结果里列出的跳过行主键按脱敏规则打码(#409);规则表名带 schema 也认。
+func TestRollbackMany_MasksSkippedKeys(t *testing.T) {
+	for name, conn := range rbConns(t) {
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_mk2", "CREATE TABLE rb_mk2 (phone VARCHAR(20) PRIMARY KEY, v VARCHAR(8))",
+				"INSERT INTO rb_mk2 VALUES ('13800001111', 'a')")
+			ctx := context.Background()
+			_, snap, err := RunWithRollbackSnapshot(ctx, conn, "DELETE FROM rb_mk2 WHERE phone = '13800001111'", 100, 30*time.Second, func(*rollback.Snapshot) error { return nil })
+			if err != nil || snap == nil {
+				t.Fatal(err)
+			}
+			rawExec(t, conn, "INSERT INTO rb_mk2 VALUES ('13800001111', 'b')") // 制造冲突:回滚时跳过
+			rules := []SensitiveRule{{Table: "public.rb_mk2", Column: "phone", Style: MaskFull}}
+			res, err := RunRollbackMany(ctx, conn, []*rollback.Snapshot{snap}, 30*time.Second, rules...)
+			if err != nil || len(res[0].Skipped) != 1 {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if strings.Contains(res[0].Skipped[0], "13800001111") {
+				t.Errorf("跳过行的主键应打码: %s", res[0].Skipped[0])
+			}
+		})
 	}
 }

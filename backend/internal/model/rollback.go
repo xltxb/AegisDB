@@ -21,7 +21,7 @@ type RollbackSnapshot struct {
 	PKCols       string    `gorm:"size:512;not null;default:''" json:"pkCols"`
 	SetCols      string    `gorm:"size:1024;not null;default:''" json:"setCols"`
 	RowCount     int       `gorm:"not null;default:0" json:"rowCount"`
-	Statement    string    `gorm:"size:2000;not null;default:''" json:"statement"`
+	Statement    string    `gorm:"size:2000;not null;default:''" json:"-"` // 原语句,可能带敏感字面量:不下发(#409)
 	FileID       string    `gorm:"size:64;not null;uniqueIndex:uk_rollback_file" json:"-"`
 	SHA256       string    `gorm:"column:sha256;size:64;not null" json:"-"`
 	SizeBytes    int64     `gorm:"not null;default:0" json:"sizeBytes"`

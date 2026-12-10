@@ -12,7 +12,7 @@ const AP = {
 }
 const SNAP = {
   id: 5, sourceKind: 'approval', sourceId: 11, stageId: 0, stmtPos: 1, connectionId: 1, engine: 'MySQL', schemaName: 'orders',
-  tableName: 'orders', verb: 'UPDATE', pkCols: 'id', setCols: 'status', rowCount: 2, statement: AP.command, sizeBytes: 812,
+  tableName: 'orders', verb: 'UPDATE', pkCols: 'id', setCols: 'status', rowCount: 2, sizeBytes: 812,
   status: 'available', rollbackApprovalId: 0, createdAt: '2026-12-09T09:10:00Z', expiresAt: '2026-12-16T09:10:00Z',
 }
 

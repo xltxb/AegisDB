@@ -3018,6 +3018,8 @@
     m25e29fa0: 'Exactly one tier label must be the script scan baseline',
     // 快捷键需在 1-9 之间
     meabb9aa7: 'The shortcut must be between 1 and 9',
+    // 快照 #%d 刚被另一张回滚单挂上,请刷新后再试
+    m372ccf74: 'Snapshot #{0} was just taken by another rollback ticket; refresh and try again',
     // 快照已过期,请重新采集诊断
     mf74d443b: 'The snapshot has expired; re-collect and diagnose',
     // 快照所在的实例已不存在

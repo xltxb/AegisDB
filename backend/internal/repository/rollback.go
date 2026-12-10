@@ -1,7 +1,10 @@
 package repository
 
 import (
+	"errors"
 	"time"
+
+	"gorm.io/gorm"
 
 	"aegisdb/internal/model"
 )
@@ -82,4 +85,25 @@ func (r *Repo) RollbackSnapshotsOfTicket(approvalID int64) ([]model.RollbackSnap
 // SetRollbackSnapshotSource 把快照挂到来源记录上(终端执行:审计记录 id,执行完才知道)。
 func (r *Repo) SetRollbackSnapshotSource(ids []int64, sourceID int64) error {
 	return r.db.Model(&model.RollbackSnapshot{}).Where("id IN ?", ids).Update("source_id", sourceID).Error
+}
+
+// LinkRollbackTicket 把快照挂到回滚单上:只在 rollback_id 仍是调用方读到的 old 时才改(CAS)。
+// 两张回滚单同时抢同一份快照时只有一张挂得上(#409)。
+func (r *Repo) LinkRollbackTicket(id, old, apID int64) (bool, error) {
+	res := r.db.Model(&model.RollbackSnapshot{}).Where("id = ? AND rollback_id = ?", id, old).
+		Updates(map[string]any{"rollback_id": apID, "updated_at": time.Now()})
+	return res.RowsAffected > 0, res.Error
+}
+
+// GetAuditLog 按 id 读一条审计记录;没有时返回 nil, nil。
+func (r *Repo) GetAuditLog(id int64) (*model.AuditLog, error) {
+	var a model.AuditLog
+	err := r.db.Where("id = ?", id).Take(&a).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
 }

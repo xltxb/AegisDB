@@ -111,7 +111,8 @@ func RunRollback(ctx context.Context, conn *model.Connection, snap *rollback.Sna
 // RunRollbackMany 在**一个事务**里按给定顺序回滚多份快照(整单回滚,#389:调用方按执行的倒序传入)。
 // 后一份看得到前一份在同一事务里的改动,所以先 UPDATE 再 DELETE 同一批行,倒序回滚后正好回到执行前。
 // 任一份出错整体撤销;结果与快照一一对应。
-func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollback.Snapshot, timeout time.Duration) ([]RollbackRunResult, error) {
+// rules 是脱敏规则(分层打开了脱敏时由调用方给):结果里列出的跳过行主键、失败报错按它打码(#409)。
+func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollback.Snapshot, timeout time.Duration, rules ...SensitiveRule) ([]RollbackRunResult, error) {
 	out := make([]RollbackRunResult, len(snaps))
 	db, release, err := rollbackDB(ctx, conn)
 	if err != nil {
@@ -140,7 +141,7 @@ func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollb
 		}
 	}()
 	for i, snap := range snaps {
-		if err := runRollbackTx(ctx, tx, snap, &out[i]); err != nil {
+		if err := runRollbackTx(ctx, tx, snap, &out[i], rules); err != nil {
 			return out, err
 		}
 	}
@@ -155,7 +156,7 @@ func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollb
 	return out, nil
 }
 
-func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out *RollbackRunResult) error {
+func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out *RollbackRunResult, rules []SensitiveRule) error {
 	opt, err := rollbackOptions(ctx, tx, snap)
 	if err != nil {
 		return err
@@ -168,6 +169,8 @@ func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out
 	if err != nil {
 		return err
 	}
+	masked := rbMaskedCols(snap, rules)
+	keyText := func(row int) string { return rbKeyText(snap, pkIdx, row, masked) }
 	out.Total = len(steps)
 	// SQL Server:表上有标识列时,插回原值要 SET IDENTITY_INSERT ON,用完关掉(同一会话里一次只能开一张表)
 	if isMSSQL(snap.Engine) && opt.Overriding && snap.Verb == "DELETE" && len(steps) > 0 {
@@ -185,16 +188,20 @@ func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out
 				return err
 			}
 			if n > 0 {
-				out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
+				out.Skipped = append(out.Skipped, keyText(st.Row))
 				continue
 			}
 		}
 		res, err := tx.ExecContext(ctx, st.SQL, st.Args...)
 		if err != nil {
-			return apimsg.Errorf("回滚第 %d 行(%s)失败,整份回滚已撤销:%w", st.Row+1, rbKeyText(snap, pkIdx, st.Row), err)
+			// 表上有生效的脱敏规则时,数据库报错里引号括起的片段(唯一键冲突会带出键值)一并抹掉
+			if len(masked) > 0 {
+				err = &maskedError{msg: errQuotedRe.ReplaceAllString(err.Error(), "'***'"), err: err}
+			}
+			return apimsg.Errorf("回滚第 %d 行(%s)失败,整份回滚已撤销:%w", st.Row+1, keyText(st.Row), err)
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			out.Skipped = append(out.Skipped, rbKeyText(snap, pkIdx, st.Row))
+			out.Skipped = append(out.Skipped, keyText(st.Row))
 			continue
 		}
 		out.Done++
@@ -203,7 +210,7 @@ func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out
 }
 
 // rbKeyText:一行的主键,写成 列=值。
-func rbKeyText(snap *rollback.Snapshot, pkIdx []int, row int) string {
+func rbKeyText(snap *rollback.Snapshot, pkIdx []int, row int, masked map[int]string) string {
 	parts := make([]string, len(pkIdx))
 	for i, ix := range pkIdx {
 		rows := snap.Pre
@@ -224,6 +231,9 @@ func rbKeyText(snap *rollback.Snapshot, pkIdx []int, row int) string {
 			if v.X {
 				s = "true"
 			}
+		}
+		if style, ok := masked[ix]; ok && v.K != "n" {
+			s = MaskValue(s, style)
 		}
 		parts[i] = snap.PK[i] + "=" + s
 	}
