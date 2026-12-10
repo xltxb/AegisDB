@@ -1,0 +1,57 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"aegisdb/internal/rollback"
+)
+
+// 快照可用性(#403):落盘失败按"做不了快照"处理且语句没有生效;值没变的 UPDATE 不留快照;
+// 超过字节上限按"做不了快照"处理。
+func TestRollbackSnapshot_Availability(t *testing.T) {
+	for name, conn := range rbConns(t) {
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_av", "CREATE TABLE rb_av (id INT PRIMARY KEY, v VARCHAR(64))",
+				"INSERT INTO rb_av VALUES (1, 'a'), (2, 'b')")
+			ctx := context.Background()
+			ok := func(*rollback.Snapshot) error { return nil }
+
+			// 1. 落盘失败
+			fail := func(*rollback.Snapshot) error { return errors.New("disk full") }
+			_, _, err := RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_av SET v = 'x' WHERE id = 1", 100, 30*time.Second, fail)
+			var ns *NoSnapshotError
+			if !errors.As(err, &ns) {
+				t.Fatalf("落盘失败应算做不了快照: %v", err)
+			}
+			if got := rbQuery(t, conn, "SELECT v FROM rb_av WHERE id = 1"); got[0][0] != "a" {
+				t.Fatalf("落盘失败时语句不该生效: %v", got)
+			}
+
+			// 2. 值没变:不留快照,照常执行
+			_, snap, err := RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_av SET v = v WHERE id <= 2", 100, 30*time.Second, ok)
+			if err != nil || snap != nil {
+				t.Fatalf("值没变的 UPDATE 不该留快照: %v %v", snap, err)
+			}
+			// 只有一行变了:快照里只剩那一行
+			_, snap, err = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_av SET v = 'b' WHERE id <= 2", 100, 30*time.Second, ok)
+			if err != nil || snap == nil || len(snap.Pre) != 1 || len(snap.Post) != 1 {
+				t.Fatalf("只应留下值变了的那一行: %+v %v", snap, err)
+			}
+
+			// 3. 字节上限
+			old := rbMaxSnapshotBytes
+			rbMaxSnapshotBytes = 16
+			defer func() { rbMaxSnapshotBytes = old }()
+			_, _, err = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_av SET v = 'zzzzzzzzzzzzzzzzzzzzzz' WHERE id <= 2", 100, 30*time.Second, ok)
+			if !errors.As(err, &ns) {
+				t.Fatalf("超过字节上限应算做不了快照: %v", err)
+			}
+			if got := rbQuery(t, conn, "SELECT v FROM rb_av WHERE id = 2"); got[0][0] != "b" {
+				t.Fatalf("超过上限时语句不该生效: %v", got)
+			}
+		})
+	}
+}

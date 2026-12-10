@@ -7,6 +7,7 @@ import (
 	"fmt"
 	mysqldrv "github.com/go-sql-driver/mysql"
 	goora "github.com/sijms/go-ora/v2"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -172,11 +173,13 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 	if err != nil {
 		return ExecResult{}, nil, err
 	}
-	// 没有改到任何行(条件没匹配上、没插入):照常提交,不留一份空快照,也不算"做不了快照"
+	dropUnchangedRows(snap)
+	// 没有改到任何行(条件没匹配上、没插入、UPDATE 的值都没变):照常提交,不留一份空快照,也不算"做不了快照"
 	if len(snap.Pre) == 0 && len(snap.Post) == 0 {
 		snap = nil
 	} else if err := persist(snap); err != nil {
-		return ExecResult{}, nil, apimsg.Errorf("回滚快照落盘失败,语句未生效:%w", err)
+		// 落盘失败(含总容量已满):事务回滚、语句没有生效,按"做不了快照"交给调用方的策略
+		return ExecResult{}, nil, noSnapshot(apimsg.Errorf("回滚快照存不下:%w", err))
 	}
 	if err := tx.Commit(); err != nil {
 		return ExecResult{}, snap, apimsg.Errorf("提交失败,语句未生效:%w", err)
@@ -187,7 +190,27 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		OutputRef: model.NewRuleRef(model.OutExecAffected, "n", strconv.FormatInt(affected, 10))}, snap, nil
 }
 
+// rbMaxSnapshotBytes 是一份快照里列值的字节上限(前像与后像合计):快照在内存里要经过 JSON、压缩、加密
+// 好几份拷贝,大字段的表一条语句就能撑爆网关。超过按"做不了快照"处理。
+var rbMaxSnapshotBytes = 64 << 20
+
+// dropUnchangedRows 去掉 UPDATE 里值没变的行:回滚它们什么也不做,留着只占容量。
+func dropUnchangedRows(snap *rollback.Snapshot) {
+	if snap == nil || snap.Verb != "UPDATE" || len(snap.Pre) != len(snap.Post) {
+		return
+	}
+	pre, post := snap.Pre[:0:0], snap.Post[:0:0]
+	for i := range snap.Pre {
+		if !reflect.DeepEqual(snap.Pre[i], snap.Post[i]) {
+			pre = append(pre, snap.Pre[i])
+			post = append(post, snap.Post[i])
+		}
+	}
+	snap.Pre, snap.Post = pre, post
+}
+
 type rbRun struct {
+	bytes  int // 已读入的列值字节数,对照 rbMaxSnapshotBytes
 	ctx    context.Context
 	tx     *sql.Tx
 	engine string
@@ -443,6 +466,10 @@ func (r *rbRun) read(query string, args []any, maxRows int) ([]string, []string,
 				return nil, nil, nil, noSnapshot(apimsg.Errorf("列 %s:%s", cols[i], err.Error()))
 			}
 			row[i] = rv
+			r.bytes += len(rv.S) + len(rv.B) + len(rv.T) + 8
+		}
+		if r.bytes > rbMaxSnapshotBytes {
+			return nil, nil, nil, noSnapshot(apimsg.Errorf("受影响的行数据量超过上限 %d MB", rbMaxSnapshotBytes>>20))
 		}
 		out = append(out, row)
 	}
