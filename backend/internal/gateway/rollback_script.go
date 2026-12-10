@@ -179,7 +179,8 @@ func rbMaskedCols(snap *rollback.Snapshot, rules []SensitiveRule) map[int]string
 	out := map[int]string{}
 	for i, c := range snap.Columns {
 		for _, r := range rules {
-			t := strings.TrimSpace(r.Table)
+			// 规则的表名可能带 schema(public.users):按去掉限定符的表名比,与结果集打码一致
+			t := bareName(strings.TrimSpace(r.Table))
 			if (t == "*" || strings.EqualFold(t, snap.Table)) && strings.EqualFold(strings.TrimSpace(r.Column), c) {
 				style := r.Style
 				if style == "" {

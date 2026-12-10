@@ -7,7 +7,7 @@ import { envelope, stubCommon, gotoTerminal } from './helpers'
 const conn = { id: 1, name: 'mysql-dev', engine: 'MySQL 8.0', env: 'dev', tierCode: 'dev', status: 'online', host: 'h', port: 1,
   database: 'app', policy: 'audit-only', defaultRole: 'dba_l2', tags: '' }
 const SNAP = { id: 9, sourceKind: 'terminal', sourceId: 501, stageId: 0, stmtPos: 1, connectionId: 1, engine: 'MySQL', schemaName: 'app',
-  tableName: 'orders', verb: 'UPDATE', pkCols: 'id', setCols: 'v', rowCount: 1, statement: '', sizeBytes: 300, status: 'available',
+  tableName: 'orders', verb: 'UPDATE', pkCols: 'id', setCols: 'v', rowCount: 1, sizeBytes: 300, status: 'available',
   rollbackApprovalId: 0, createdAt: '2026-12-09T09:10:00Z', expiresAt: '2026-12-16T09:10:00Z' }
 
 async function openTerm(page: Page) {
