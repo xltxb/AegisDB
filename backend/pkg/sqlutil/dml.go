@@ -79,8 +79,8 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f':
 			i++
 		case c == '-' && i+1 < len(s) && s[i+1] == '-':
-			// MySQL 的 -- 注释后面要跟空白;否则 1--1 是减负一
-			if d == DMLMySQL && i+2 < len(s) && !isSpace(s[i+2]) {
+			// MySQL 的 -- 注释后面要跟空白或控制字符(服务器把 0x00-0x20、0x7F 都当分隔);否则 1--1 是减负一
+			if d == DMLMySQL && i+2 < len(s) && s[i+2] > ' ' && s[i+2] != 0x7f {
 				out = append(out, dmlTok{'p', "-", i, i + 1})
 				i++
 				continue

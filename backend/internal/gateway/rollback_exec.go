@@ -797,6 +797,10 @@ func (r *rbRun) runInsertMySQL(stmt string, pk []string, maxRows int, db, schema
 	if maxRows > 0 && len(p.InsertRows) > maxRows {
 		return nil, 0, noSnapshot(apimsg.Errorf("受影响的行超过上限 %d 行", maxRows))
 	}
+	if err := r.insertTriggers(`SELECT COUNT(*) FROM information_schema.TRIGGERS
+WHERE EVENT_OBJECT_SCHEMA = ? AND EVENT_OBJECT_TABLE = ? AND EVENT_MANIPULATION = 'INSERT'`, schema); err != nil {
+		return nil, 0, err
+	}
 	// 主键列在每一行里是第几格;都是字面量就直接取
 	pos := make([]int, len(pk))
 	for i, k := range pk {
@@ -818,9 +822,10 @@ func (r *rbRun) runInsertMySQL(stmt string, pk []string, maxRows int, db, schema
 			lit, ok := "", false
 			if ix >= 0 {
 				lit, ok = mysqlLiteral(row[ix])
-				// 自增列写 0:生不生成自增值取决于 sql_mode(NO_AUTO_VALUE_ON_ZERO),认不出
-				if ok && lit == "0" && strings.EqualFold(pk[i], autoCol) {
-					return nil, 0, noSnapshot(apimsg.Errorf("自增列写了 0,是否生成自增值取决于 sql_mode,认不出插入行的主键"))
+				// 自增列只认不带引号的正整数:0、00、'0'、0.0、-0 这些写法生不生成自增值取决于 sql_mode
+				// (NO_AUTO_VALUE_ON_ZERO)与隐式转换,认不出
+				if ok && strings.EqualFold(pk[i], autoCol) && !posIntLitRe.MatchString(strings.TrimSpace(row[ix])) {
+					return nil, 0, noSnapshot(apimsg.Errorf("自增列写的不是正整数,是否生成自增值取决于 sql_mode,认不出插入行的主键"))
 				}
 			}
 			if !ok {
@@ -856,6 +861,9 @@ func (r *rbRun) runInsertMySQL(stmt string, pk []string, maxRows int, db, schema
 		}
 		auto = true
 	}
+	if err := r.keysAbsent(pk, keys); err != nil {
+		return nil, 0, err
+	}
 	res, err := r.tx.ExecContext(r.ctx, stmt)
 	if err != nil {
 		return nil, 0, err
@@ -868,6 +876,10 @@ func (r *rbRun) runInsertMySQL(stmt string, pk []string, maxRows int, db, schema
 		first, err := res.LastInsertId()
 		if err != nil {
 			return nil, 0, err
+		}
+		// 这条语句没有生成自增值(实际写了主键):认定错了,不能拿别的值去删
+		if first <= 0 {
+			return nil, 0, apimsg.Errorf("这条语句没有生成自增值,认不出插入行的主键;已回滚,语句未生效")
 		}
 		step := int64(1)
 		if len(p.InsertRows) > 1 {
@@ -944,6 +956,40 @@ func mysqlLiteral(cell string) (string, bool) {
 	return "", false
 }
 
+var posIntLitRe = regexp.MustCompile(`^[1-9][0-9]*$`)
+
+// insertTriggers:表上有 INSERT 触发器时不做快照 —— 触发器可能改写主键,按写明的值去删会删到别的行。
+func (r *rbRun) insertTriggers(query, schema string) error {
+	var n int
+	if err := r.tx.QueryRowContext(r.ctx, query, schema, r.plan.Table).Scan(&n); err != nil {
+		return noSnapshot(apimsg.Errorf("查不出表上的触发器:%s", err.Error()))
+	}
+	if n > 0 {
+		return noSnapshot(apimsg.Errorf("表上有 INSERT 触发器,可能改写主键,认不出插入行"))
+	}
+	return nil
+}
+
+// keysAbsent:主键取自语句里的字面量时,执行前这些主键必须都还不存在。存在就说明认定的不是这条语句会插入的行,
+// 按它去删会删掉别人的数据。
+func (r *rbRun) keysAbsent(pk []string, keys [][]rollback.Value) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	idx := make([]int, len(pk))
+	for i := range idx {
+		idx[i] = i
+	}
+	_, _, got, err := r.readRowsByKeys(pk, idx, keys)
+	if err != nil {
+		return err
+	}
+	if len(got) > 0 {
+		return noSnapshot(apimsg.Errorf("要插入的主键已经有 %d 行存在,认不出插入行", len(got)))
+	}
+	return nil
+}
+
 // mysqlNoValue:自增列的这一格等于没给值(NULL、DEFAULT)。0 不算:取决于 sql_mode。
 func mysqlNoValue(cell string) bool {
 	switch strings.ToUpper(strings.TrimSpace(cell)) {
@@ -1011,6 +1057,14 @@ AND hidden_column = 'NO' AND virtual_column = 'NO' ORDER BY column_id`, schema, 
 	}
 	var affected int64
 	if explicit {
+		// 主键取自字面量:触发器可能改写它,执行前也确认这些主键还不存在
+		if err := r.insertTriggers(`SELECT COUNT(*) FROM all_triggers WHERE table_owner = :1 AND table_name = :2
+AND status = 'ENABLED' AND triggering_event LIKE '%INSERT%'`, schema); err != nil {
+			return nil, 0, err
+		}
+		if err := r.keysAbsent(pk, keys); err != nil {
+			return nil, 0, err
+		}
 		res, err := r.tx.ExecContext(r.ctx, stmt)
 		if err != nil {
 			return nil, 0, err
