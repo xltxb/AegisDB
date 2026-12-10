@@ -82,6 +82,9 @@ services:
 
   cockroach:
     image: cockroachdb/cockroach:latest-v25.2
+    # 绕过镜像的入口脚本:它在起服务后跑一段初始化 SQL,机器忙时第一次连库超时、重试时报
+    # "defaultdb already exists" 就整个退出。我们用不到那段初始化(defaultdb 建集群时自带)。
+    entrypoint: ["/cockroach/cockroach"]
     command: ["start-single-node", "--insecure"]
     ports: ["127.0.0.1:26257:26257"]
 
