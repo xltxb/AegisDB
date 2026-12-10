@@ -97,3 +97,42 @@ func TestRunRollbackMany_ReverseOrder(t *testing.T) {
 		})
 	}
 }
+
+// 第二版验收:INSERT / UPDATE / DELETE 交错改同一批行(插入的行又被改、又被删),三份快照按执行的倒序整单回滚,
+// 正好回到执行前;插入的行被删回去,原有行的改动与删除都恢复。
+func TestRunRollbackMany_InterleavedInsertUpdateDelete(t *testing.T) {
+	for name, conn := range rbConns(t) {
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_mix", "CREATE TABLE rb_mix (id INT PRIMARY KEY, v VARCHAR(8))",
+				"INSERT INTO rb_mix VALUES (1, 'a'), (2, 'b'), (3, 'c')")
+			before := rbQuery(t, conn, "SELECT * FROM rb_mix ORDER BY id")
+			ok := func(*rollback.Snapshot) error { return nil }
+			ctx := context.Background()
+			var snaps []*rollback.Snapshot
+			for _, q := range []string{
+				"INSERT INTO rb_mix VALUES (4, 'd'), (5, 'e')",
+				"UPDATE rb_mix SET v = 'y' WHERE id IN (1, 4)",
+				"DELETE FROM rb_mix WHERE id IN (2, 5)",
+			} {
+				_, s, err := RunWithRollbackSnapshot(ctx, conn, q, 100, 30*time.Second, ok)
+				if err != nil || s == nil {
+					t.Fatalf("%s: %v %v", q, s, err)
+				}
+				snaps = append(snaps, s)
+			}
+			rev := []*rollback.Snapshot{snaps[2], snaps[1], snaps[0]}
+			res, err := RunRollbackMany(ctx, conn, rev, 30*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, r := range res {
+				if len(r.Skipped) != 0 || r.Done != 2 {
+					t.Errorf("第 %d 份: %+v", i, r)
+				}
+			}
+			if got := rbQuery(t, conn, "SELECT * FROM rb_mix ORDER BY id"); !rbSame(got, before) {
+				t.Fatalf("交错改动倒序回滚后不一致:\n%v\n%v", got, before)
+			}
+		})
+	}
+}

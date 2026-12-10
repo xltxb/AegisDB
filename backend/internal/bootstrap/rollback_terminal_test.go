@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"aegisdb/internal/gateway"
 	"aegisdb/internal/model"
 )
 
@@ -15,6 +17,12 @@ func TestRollback_TerminalExec(t *testing.T) {
 	app := newTestApp(t)
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
 	approver := app.login("zhangwei@aegisdb.io", "aegisdb123")
+	// 标签会话按用户 ID 记在进程级的表里,不关会留给同包后面的用例(它们按连接数断言)
+	uid := app.userIDByEmail(admin, "linwei@aegisdb.io")
+	t.Cleanup(func() {
+		gateway.CloseTermSessionsOf(uid)
+		time.Sleep(300 * time.Millisecond)
+	})
 	dev, _ := app.sameDBConns(admin, "rb-term")
 	for _, q := range []string{"CREATE TABLE t_te (id int PRIMARY KEY, v text)", "INSERT INTO t_te VALUES (1, 'a'), (2, 'b')",
 		"CREATE TABLE t_te_nopk (a int)", "INSERT INTO t_te_nopk VALUES (1)"} {
