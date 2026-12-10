@@ -25,6 +25,7 @@ package gateway
 import (
 	"context"
 	"database/sql"
+	"sync/atomic"
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/model"
@@ -52,16 +53,13 @@ func OpenExecSession(conn *model.Connection) (*ExecSession, error) {
 	if !ok {
 		return nil, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
 	}
-	db, err := dialPool(drv, dsn)
+	// 只此一条,执行期间不因存活时间 / 空闲时间被换掉。Oracle 换 schema、MySQL 钉线程号时取的
+	// db.Conn 拿到的也是这同一条,整个执行都是同一个会话。与终端标签同一个建连:SQL Server 上不做
+	// 会话重置,语句自己开的事务跨得过下一条(#415)。
+	db, err := dialTermDB(drv, dsn, new(atomic.Int64))
 	if err != nil {
 		return nil, err
 	}
-	// 只此一条,执行期间不因存活时间 / 空闲时间被换掉。Oracle 换 schema、MySQL 钉线程号时取的
-	// db.Conn 拿到的也是这同一条,整个执行都是同一个会话。
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0)
-	db.SetConnMaxIdleTime(0)
 	return &ExecSession{key: drv + "\x00" + dsn, db: db}, nil
 }
 

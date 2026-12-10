@@ -122,3 +122,40 @@ func TestRollbackMSSQL_RestoresIsolation(t *testing.T) {
 		t.Errorf("隔离级别应恢复成 %d,实际 %d", before, after)
 	}
 }
+
+// SQL Server 的独占会话(终端标签、执行会话)不在每条语句前重置连接(#415):事务、临时表跨得过下一条语句;
+// 会话在事务里时也就认得出、不做快照。
+func TestMSSQLSession_KeepsStateAcrossStatements(t *testing.T) {
+	conn, _ := msConn(t)
+	rawExec(t, conn, "DROP TABLE IF EXISTS rb_keep", "CREATE TABLE rb_keep (id INT PRIMARY KEY, v NVARCHAR(8))", "INSERT INTO rb_keep VALUES (1, N'a')")
+	sess, err := OpenExecSession(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	ctx := WithExecSession(context.Background(), sess)
+	for _, q := range []string{"BEGIN TRAN", "UPDATE rb_keep SET v = N'b' WHERE id = 1"} {
+		if _, err := sess.db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	// 会话在事务里:不做快照
+	_, _, err = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_keep SET v = N'c' WHERE id = 1", 100, 30*time.Second, func(*rollback.Snapshot) error { return nil })
+	var ns *NoSnapshotError
+	if !errors.As(err, &ns) {
+		t.Errorf("会话在事务里时应算做不了快照: %v", err)
+	}
+	if _, err := sess.db.ExecContext(ctx, "ROLLBACK TRAN"); err != nil {
+		t.Fatalf("ROLLBACK TRAN 应找得到 BEGIN TRAN: %v", err)
+	}
+	if got := rbQuery(t, conn, "SELECT v FROM rb_keep WHERE id = 1"); got[0][0] != "a" {
+		t.Errorf("回滚后应还是 a: %v", got)
+	}
+	// 临时表跨语句
+	if _, err := sess.db.ExecContext(ctx, "CREATE TABLE #keep (n INT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.db.ExecContext(ctx, "INSERT INTO #keep VALUES (1)"); err != nil {
+		t.Errorf("临时表应在下一条语句里还在: %v", err)
+	}
+}
