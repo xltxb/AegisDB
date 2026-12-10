@@ -2788,6 +2788,8 @@
     mba14edfe: 'The instance returned no databases',
     // 实例的分层标签解析失败
     m44cbc0e2: 'Failed to resolve the instance\'s tier label',
+    // 实际改到的行不在锁读出的行里;已回滚,语句未生效
+    mcf456114: 'The rows actually changed are not the rows that were locked; rolled back, the statement did not take effect',
     // 审批人账号 %s 是服务账号或已停用,不能审批
     ma903d247: 'Approver account {0} is a service account or disabled and cannot approve',
     // 审批人账号不存在: %s

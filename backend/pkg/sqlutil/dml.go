@@ -468,6 +468,7 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	if i < len(toks) && (toks[i].is("PARTITION") || toks[i].is("USE") || toks[i].is("FORCE") || toks[i].is("TABLESAMPLE")) {
 		return nil, unsupported("表后面带 %s", strings.ToUpper(toks[i].text))
 	}
+	out.StmtEnd = toks[len(toks)-1].end
 	// 子句
 	clauses := dmlClauses(toks, i)
 	if out.Verb == "UPDATE" {

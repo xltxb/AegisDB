@@ -128,3 +128,32 @@ func TestRollbackMany_MasksSkippedKeys(t *testing.T) {
 		})
 	}
 }
+
+// UPDATE 执行后的核对(#411):解析出的条件和实际执行的改到的行不同(改了别的行、行数相同)时,核对得出来。
+// 这里直接拿一份条件不同的计划去跑,模拟解析与服务器理解不一致。
+func TestRollbackUpdate_VerifiesActualRows(t *testing.T) {
+	for name, conn := range rbConns(t) {
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_vf", "CREATE TABLE rb_vf (id INT PRIMARY KEY, a INT)", "INSERT INTO rb_vf VALUES (1, 0), (2, 0)")
+			plan, err := RollbackPlan(conn.Engine, "UPDATE rb_vf SET a = 1 WHERE id = 1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			db, release, err := openConn(conn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			ctx := context.Background()
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			r := rbRun{ctx: ctx, tx: tx, engine: conn.Engine, plan: plan}
+			if _, _, err := r.run("UPDATE rb_vf SET a = 1 WHERE id = 2", 100); err == nil {
+				t.Fatal("实际改到的不是锁读出的行,核对应失败")
+			}
+		})
+	}
+}

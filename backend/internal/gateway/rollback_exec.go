@@ -194,6 +194,16 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 // 好几份拷贝,大字段的表一条语句就能撑爆网关。超过按"做不了快照"处理。
 var rbMaxSnapshotBytes = 64 << 20
 
+// rbRowKey:一行在 idx 那几列上的值拼成的键,用来比较主键集合。
+func rbRowKey(row []rollback.Value, idx []int) string {
+	var b strings.Builder
+	for _, ix := range idx {
+		v := row[ix]
+		b.WriteString(v.K + "\x00" + v.S + "\x00" + string(v.B) + "\x00" + v.T + "\x01")
+	}
+	return b.String()
+}
+
 // dropUnchangedRows 去掉 UPDATE 里值没变的行:回滚它们什么也不做,留着只占容量。
 func dropUnchangedRows(snap *rollback.Snapshot) {
 	if snap == nil || snap.Verb != "UPDATE" || len(snap.Pre) != len(snap.Post) {
@@ -296,12 +306,26 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 		Version: rollback.FormatVersion, Engine: r.engine, Database: db, Schema: schema, Table: p.Table, Verb: p.Verb,
 		Columns: cols, Types: types, PK: pk, SetCols: p.SetCols, Pre: pre, TakenAt: time.Now(),
 	}
-	// 执行
-	res, err := r.tx.ExecContext(r.ctx, stmt)
-	if err != nil {
-		return nil, 0, err
+	// 执行。PG 的 UPDATE 接上 RETURNING 主键:实际改到的是哪几行由服务器说,核对时与锁读出的一行一行对(#411)
+	var affected int64
+	var returned [][]rollback.Value
+	if p.Verb == "UPDATE" && engineFamily(r.engine) == familyPostgres && p.StmtEnd > 0 && p.StmtEnd <= len(stmt) {
+		qcols := make([]string, len(pk))
+		for i, k := range pk {
+			qcols[i] = r.q(k)
+		}
+		_, _, rows, err := r.read(stmt[:p.StmtEnd]+" RETURNING "+strings.Join(qcols, ", "), nil, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		returned, affected = rows, int64(len(rows))
+	} else {
+		res, err := r.tx.ExecContext(r.ctx, stmt)
+		if err != nil {
+			return nil, 0, err
+		}
+		affected, _ = res.RowsAffected()
 	}
-	affected, _ := res.RowsAffected()
 	switch p.Verb {
 	case "DELETE":
 		if affected != int64(len(pre)) {
@@ -328,9 +352,34 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 				changed++
 			}
 		}
-		// MySQL 默认报"改动了的行",PG / Oracle 报"匹配到的行";Oracle 在读已提交下可能多改到新插入的行,只认锁读行数
-		if (IsOracleEngine(r.engine) || isMSSQL(r.engine)) && affected != int64(len(pre)) || affected != int64(changed) && affected != int64(len(pre)) {
+		// MySQL 系报"值变了的行"(连接没开 CLIENT_FOUND_ROWS),必须正好等于快照里值变了的行:改到了锁读之外的行、
+		// 或锁读出的行没变,都对不上(#411)。PG / Oracle / SQL Server 报"匹配到的行",等于锁读行数。
+		want := int64(len(pre))
+		if engineFamily(r.engine) == familyMySQL {
+			want = int64(changed)
+		}
+		if affected != want {
 			return nil, 0, apimsg.Errorf("改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效", affected, len(pre), changed)
+		}
+		// PG:RETURNING 回来的主键集合必须正好是锁读出的那些
+		if returned != nil || engineFamily(r.engine) == familyPostgres && affected > 0 {
+			seen := map[string]bool{}
+			for _, row := range pre {
+				seen[rbRowKey(row, pkIdx)] = true
+			}
+			idx := make([]int, len(pk))
+			for i := range idx {
+				idx[i] = i
+			}
+			for _, row := range returned {
+				if !seen[rbRowKey(row, idx)] {
+					return nil, 0, apimsg.Errorf("实际改到的行不在锁读出的行里;已回滚,语句未生效")
+				}
+				delete(seen, rbRowKey(row, idx))
+			}
+			if len(seen) != 0 {
+				return nil, 0, apimsg.Errorf("实际改到的行不在锁读出的行里;已回滚,语句未生效")
+			}
 		}
 		snap.Post = post
 	}
