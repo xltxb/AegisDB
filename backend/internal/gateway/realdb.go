@@ -531,6 +531,9 @@ func RealRun(ctx context.Context, conn *model.Connection, query string, timeout 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	res, err := realRun(ctx, db, conn, query)
+	if lease != nil && err == nil {
+		lease.noteTermTxn(query) // 用户自己开 / 收的事务:回滚快照据此避开(#391)
+	}
 	switch {
 	case lease != nil && lease.Reconnected():
 		// 这条语句期间标签的连接被换过:原来的会话已经没了 —— 明说,不让人以为自己还在事务里

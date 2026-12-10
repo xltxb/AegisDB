@@ -1109,7 +1109,8 @@ func (h *Handler) TerminalWS(c *gin.Context) {
 			"notice": r.Notice, "noticeRef": r.NoticeRef, "oscBlockers": r.OSCBlockers,
 			"columns": r.Columns, "data": r.Data, "truncated": r.Truncated,
 			"resultId": r.ResultID, "totalRows": r.TotalRows, "beyondCap": r.BeyondCap,
-			"serverOutput": r.ServerOutput, "serverOutputTruncated": r.ServerOutputTruncated, "binds": r.Binds})
+			"serverOutput": r.ServerOutput, "serverOutputTruncated": r.ServerOutputTruncated, "binds": r.Binds,
+			"rollbackSourceId": r.RollbackSourceID})
 	}
 }
 

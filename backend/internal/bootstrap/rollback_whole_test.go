@@ -20,7 +20,15 @@ func TestRollback_WholeTicket(t *testing.T) {
 			t.Fatalf("%s: %s", q, r.Msg)
 		}
 	}
-	before := string(app.execSQL(admin, dev, "SELECT id, v FROM t_wh ORDER BY id").Data)
+	data := func() string { // 只比数据:整段回执里带着耗时,两次查询不会一样
+		var v struct {
+			Data [][]string `json:"data"`
+		}
+		_ = json.Unmarshal(app.execSQL(admin, dev, "SELECT id, v FROM t_wh ORDER BY id").Data, &v)
+		b, _ := json.Marshal(v.Data)
+		return string(b)
+	}
+	before := data()
 	done := app.runOwnTicket(admin, prod, "UPDATE t_wh SET v = 'x' WHERE id <= 2;\nDELETE FROM t_wh WHERE id <= 2;")
 	if done.ExecStatus == "failed" {
 		t.Fatalf("执行失败: %+v", done)
@@ -54,7 +62,7 @@ func TestRollback_WholeTicket(t *testing.T) {
 	if r.Code != 0 || !strings.Contains(out.Output, "全部回滚") || !strings.Contains(out.Output, "2 份快照") {
 		t.Fatalf("执行整单回滚: code=%d %s %s", r.Code, r.Msg, out.Output)
 	}
-	if got := string(app.execSQL(admin, dev, "SELECT id, v FROM t_wh ORDER BY id").Data); got != before {
+	if got := data(); got != before {
 		t.Errorf("整单回滚后应与执行前一致:\n%s\n%s", got, before)
 	}
 	app.repo.DB().Where("source_kind = ? AND source_id = ?", model.RollbackFromApproval, src.ID).Find(&snaps)

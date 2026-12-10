@@ -172,6 +172,8 @@ export interface ExecResp {
   fetchMs?: number
   /** 行读完之后网关自己的处理(敏感字段打码) */
   processMs?: number
+  /** 这次执行做了回滚快照时,快照挂在的审计记录(#391) */
+  rollbackSourceId?: number
 }
 
 export interface Connection {
@@ -1475,7 +1477,7 @@ export interface IncidentPage { id: number; incidentId: number; level: number; r
 /** 回滚快照(数据变更回滚脚本):一条 UPDATE / DELETE 执行前锁读出的行。 */
 export interface RollbackSnapshot {
   id: number
-  sourceKind: 'approval' | 'release'
+  sourceKind: 'approval' | 'release' | 'terminal'
   sourceId: number
   stageId: number
   stmtPos: number

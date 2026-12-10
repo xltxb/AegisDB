@@ -102,6 +102,7 @@ export function createSession(initial: SessionProps) {
   const wsStatus = observable<WsStatus>('connecting')
 
   // ---- approval modal ----
+  const rbSources = observable<number[]>([]) // 本标签做过回滚快照的执行(审计记录 id),新的在前
   const apOpen = observable(false)
   const apCmd = observable('')
   const apRisk = observable<'high' | 'mid'>('high')
@@ -1444,7 +1445,9 @@ export function createSession(initial: SessionProps) {
     resultId?: string; totalRows?: number; beyondCap?: boolean
     /** 绑定变量的新值(SQL*Plus 的 VARIABLE) */
     binds?: BindVar[]
-    serverOutput?: string[]; serverOutputTruncated?: boolean }
+    serverOutput?: string[]; serverOutputTruncated?: boolean
+    /** 这次执行做了回滚快照时,快照挂在的审计记录(#391) */
+    rollbackSourceId?: number }
 
   // ---- 加载更多(结果分批显示)----
   // 网关把第一批之外的行暂存着(10 分钟),这里记住编号与已显示到第几行;\more 或表格下方的按钮取下一批。
@@ -1479,6 +1482,8 @@ export function createSession(initial: SessionProps) {
 
   function renderOutput(m: OutputMsg) {
     const sql = pendingSql
+    // 做了回滚快照:记下来,终端下方的「本标签的回滚快照」列出最近几次(#391)
+    if (m.rollbackSourceId) rbSources.value = [m.rollbackSourceId, ...rbSources.value.filter((x) => x !== m.rollbackSourceId)].slice(0, 5)
     // SHOW SQLCODE:上一条的 ORA 错误号(成功为 0)
     lastSqlCode = Number(/ORA-(\d{5})/.exec(m.text || '')?.[1] ?? 0)
     renderResult(m)
@@ -1686,7 +1691,8 @@ export function createSession(initial: SessionProps) {
           notice: outcome.data.notice, noticeRef: outcome.data.noticeRef, oscBlockers: outcome.data.oscBlockers,
           columns: outcome.data.columns, data: outcome.data.data, truncated: outcome.data.truncated,
           resultId: outcome.data.resultId, totalRows: outcome.data.totalRows, beyondCap: outcome.data.beyondCap, binds: outcome.data.binds,
-          serverOutput: outcome.data.serverOutput, serverOutputTruncated: outcome.data.serverOutputTruncated })
+          serverOutput: outcome.data.serverOutput, serverOutputTruncated: outcome.data.serverOutputTruncated,
+          rollbackSourceId: outcome.data.rollbackSourceId })
     }
   }
 
@@ -2125,7 +2131,7 @@ export function createSession(initial: SessionProps) {
     // state(组件订阅)
     risk, wsStatus, apOpen, apCmd, apRisk, apAuditId, apRule, scOpen, scScan, scSubmitted, scRunning, scDone,
     enabled, pathPromptOpen, dbOptions, targetDb, mfaOpen, mfaInput, mfaErr, canExportLog, dangerOpen,
-    snipOpen, pasteOpen, pasteText, prep, prepProg, runProg, uploads, pickOpen, pickPos,
+    snipOpen, pasteOpen, pasteText, prep, prepProg, runProg, uploads, pickOpen, pickPos, rbSources,
     // lifecycle
     setProps, mount, unmount, activated, activeChanged, themeChanged, scriptEnabledChanged, dbChanged,
     // actions

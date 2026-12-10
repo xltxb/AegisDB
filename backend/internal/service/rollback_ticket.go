@@ -69,7 +69,7 @@ func (s *Services) RequestRollback(actor *model.User, snapshotID int64, reason s
 // RequestRollbackBySource 整单回滚(#389):一张回滚单覆盖这张单据上所有还能回滚的快照,执行时按执行的倒序回滚。
 // 已回滚、已过期、已作废,或已挂在进行中的回滚单上的快照不纳入。
 func (s *Services) RequestRollbackBySource(actor *model.User, kind string, sourceID int64, reason string) (*model.Approval, error) {
-	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease {
+	if kind != model.RollbackFromApproval && kind != model.RollbackFromRelease && kind != model.RollbackFromTerminal {
 		return nil, ErrBadRequest
 	}
 	all, err := s.Repo.RollbackSnapshotsOf(kind, sourceID)
@@ -152,6 +152,9 @@ func (s *Services) rollbackSourceNo(r *model.RollbackSnapshot) string {
 		if rel, err := s.Repo.GetRelease(r.SourceID); err == nil && rel != nil {
 			return rel.RelNo
 		}
+	}
+	if r.SourceKind == model.RollbackFromTerminal {
+		return fmt.Sprintf("终端执行(审计 #%d)", r.SourceID)
 	}
 	return fmt.Sprintf("%s #%d", r.SourceKind, r.SourceID)
 }

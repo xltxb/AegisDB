@@ -137,9 +137,11 @@ type ExecResp struct {
 	Truncated bool            `json:"truncated,omitempty"`
 	// 分批显示:还有后续行时给结果编号,取下一批走 GET /terminal/results/:id;TotalRows 读到的总行数;
 	// BeyondCap 超过了网关一次读取的上限(真实总数更多,要全部请用数据导出)。
-	ResultID  string `json:"resultId,omitempty"`
-	TotalRows int    `json:"totalRows,omitempty"`
-	BeyondCap bool   `json:"beyondCap,omitempty"`
+	ResultID string `json:"resultId,omitempty"`
+	// RollbackSourceID:这次终端执行做了回滚快照时,快照挂在的审计记录 id(sourceKind = terminal,#391)
+	RollbackSourceID int64 `json:"rollbackSourceId,omitempty"`
+	TotalRows        int   `json:"totalRows,omitempty"`
+	BeyondCap        bool  `json:"beyondCap,omitempty"`
 	// ServerOutput:读回的 DBMS_OUTPUT 行(终端开了 SET SERVEROUTPUT ON,Oracle)。
 	ServerOutput          []string `json:"serverOutput,omitempty"`
 	ServerOutputTruncated bool     `json:"serverOutputTruncated,omitempty"`

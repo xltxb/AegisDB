@@ -365,10 +365,25 @@ func (s *Services) applyVerdict(ctx context.Context, u *model.User, conn *model.
 		if s.readOnlyExec(u, conn, sql) {
 			ctx = gateway.WithReadOnlyGuard(ctx)
 		}
+		// 终端直接执行的 UPDATE / DELETE 也做回滚快照(#391);做不了照常执行并写明,不看分层策略
+		hook := s.newRollbackHook(conn, RollbackSnapshotMeta{SourceKind: model.RollbackFromTerminal, CreatedBy: u.ID})
+		if hook != nil {
+			hook.optional, hook.terminal = true, true
+			ctx = withRollbackHook(ctx, hook)
+		}
 		res := s.execCommand(ctx, conn, sql, s.execTimeout())
-		s.recordAuditBy(u, windowOperator(win), conn, sql, v.Risk, execResultStatus(res), "", "exec")
+		res = hook.decorate(res)
+		row := s.recordAuditBy(u, windowOperator(win), conn, sql, v.Risk, execResultStatus(res), "", "exec")
+		var rbSource int64
+		if hook != nil && len(hook.snapshots) > 0 && row != nil {
+			// 快照挂到这次执行的审计记录上:终端结果与审计详情都按它取
+			if err := s.Repo.SetRollbackSnapshotSource(hook.snapshots, row.ID); err == nil {
+				rbSource = row.ID
+			}
+		}
 		return &dto.ExecResp{Risk: v.Risk, Output: res.Output, OutputRef: res.OutputRef, Rows: res.Rows, Ms: res.Ms,
-			ConnMs: res.ConnMs, QueryMs: res.QueryMs, FetchMs: res.FetchMs, ProcessMs: res.ProcessMs,
+			RollbackSourceID: rbSource,
+			ConnMs:           res.ConnMs, QueryMs: res.QueryMs, FetchMs: res.FetchMs, ProcessMs: res.ProcessMs,
 			Notice: res.Notice, NoticeRef: res.NoticeRef,
 			Columns: res.Columns, Data: res.Data, Truncated: res.Truncated,
 			ResultID: res.ResultID, TotalRows: res.TotalRows, BeyondCap: res.BeyondCap,

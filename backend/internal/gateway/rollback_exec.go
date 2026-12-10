@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	mysqldrv "github.com/go-sql-driver/mysql"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,21 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, err
 	}
 	db := sessionDB(ctx, conn)
+	term := false
+	if db == nil && HasTermSession(ctx) {
+		// 终端标签页:在这个标签独占的连接上做,并且避开用户自己开的事务(#391)
+		l, err := acquireTermDB(ctx, conn)
+		if err != nil {
+			return ExecResult{}, nil, noSnapshot(apimsg.Errorf("拿不到这个终端标签的连接:%w", err))
+		}
+		if l != nil {
+			defer l.Release()
+			if l.userTxn() {
+				return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签里有你自己开的事务(或关了自动提交),回滚快照要另开事务,会把它提交掉"))
+			}
+			db, term = l.sess.db, true
+		}
+	}
 	if db == nil {
 		d, release, err := openConn(conn)
 		if err != nil {
@@ -109,6 +125,11 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, err
 	}
 	defer c.Close()
+	if term {
+		if in, err := connInTransaction(ctx, c, conn.Engine); err != nil || in {
+			return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签的会话正处在事务里(或判断不了),回滚快照要另开事务,会把它提交掉"))
+		}
+	}
 	tx, err := c.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return ExecResult{}, nil, err
@@ -132,7 +153,8 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 	}
 	committed = true
 	ms := int(time.Since(start).Milliseconds())
-	return ExecResult{Rows: int(affected), Ms: ms, Output: fmt.Sprintf("%d row(s) affected", affected)}, snap, nil
+	return ExecResult{Rows: int(affected), Ms: ms, Output: fmt.Sprintf("执行成功 · %d 行受影响", affected),
+		OutputRef: model.NewRuleRef(model.OutExecAffected, "n", strconv.FormatInt(affected, 10))}, snap, nil
 }
 
 type rbRun struct {
@@ -494,4 +516,36 @@ func (r *rbRun) readByPK(cols, pk []string, pkIdx []int, rows [][]rollback.Value
 		}
 	}
 	return out, nil
+}
+
+// connInTransaction:这条连接此刻是否在事务里(数据库侧的检查,#391)。
+//   - MySQL / MariaDB 等:关了自动提交算在;再发 SET TRANSACTION ISOLATION LEVEL REPEATABLE READ —— 事务进行中
+//     (含 BEGIN 之后还没发语句)服务器报 1568。不在事务里时它只作用于下一个事务,而下一个事务就是我们的,本来就要
+//     可重复读。(information_schema.innodb_trx 是 0.1 秒刷新一次的缓存,刚写完查不到,不能用。)
+//   - TiDB:查本会话的事务(information_schema.tidb_trx)。
+//   - PG:事务开始时间与这条语句的开始时间不同,说明在显式事务里。
+func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, error) {
+	if engineFamily(engine) != familyMySQL {
+		var in bool
+		err := c.QueryRowContext(ctx, `SELECT xact_start IS DISTINCT FROM query_start FROM pg_stat_activity WHERE pid = pg_backend_pid()`).Scan(&in)
+		return in, err
+	}
+	var auto int
+	if err := c.QueryRowContext(ctx, "SELECT @@autocommit").Scan(&auto); err != nil {
+		return false, err
+	}
+	if auto == 0 {
+		return true, nil
+	}
+	if engines.Resolve(engine).ID == engines.TiDB {
+		var n int
+		err := c.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tidb_trx WHERE session_id = CONNECTION_ID()").Scan(&n)
+		return n > 0, err
+	}
+	_, err := c.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+	var me *mysqldrv.MySQLError
+	if errors.As(err, &me) && me.Number == 1568 {
+		return true, nil
+	}
+	return false, err
 }

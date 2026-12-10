@@ -78,3 +78,8 @@ func (r *Repo) RollbackSnapshotsOfTicket(approvalID int64) ([]model.RollbackSnap
 	err := r.db.Where("rollback_id = ?", approvalID).Order("stage_id asc, stmt_pos asc, id asc").Find(&rows).Error
 	return rows, err
 }
+
+// SetRollbackSnapshotSource 把快照挂到来源记录上(终端执行:审计记录 id,执行完才知道)。
+func (r *Repo) SetRollbackSnapshotSource(ids []int64, sourceID int64) error {
+	return r.db.Model(&model.RollbackSnapshot{}).Where("id IN ?", ids).Update("source_id", sourceID).Error
+}

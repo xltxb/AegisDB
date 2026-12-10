@@ -640,7 +640,7 @@
   apTime: 'Submitted',
   apExecTime: 'Executed',
   apStatus: 'Status',
-  rbTitle: 'Rollback snapshots', rbRequestAll: 'Roll back all ({n})', rbRequestAllHint: 'This creates one rollback ticket covering every snapshot below that can still be rolled back. They are rolled back in reverse order of execution (last first) in a single transaction; if any fails, the whole rollback is undone. Approved as high risk and then run from the approvals page; rows changed or re-inserted by someone else since are skipped, not overwritten.', rbStmt: 'Statement {pos}', rbRows: '{n} row(s)', rbExpires: 'kept until {at}', rbPreview: 'Preview rollback', rbHide: 'Hide', rbRequest: 'Roll back',
+  termRbTitle: 'Rollback snapshots in this tab ({n})', rbTitle: 'Rollback snapshots', rbRequestAll: 'Roll back all ({n})', rbRequestAllHint: 'This creates one rollback ticket covering every snapshot below that can still be rolled back. They are rolled back in reverse order of execution (last first) in a single transaction; if any fails, the whole rollback is undone. Approved as high risk and then run from the approvals page; rows changed or re-inserted by someone else since are skipped, not overwritten.', rbStmt: 'Statement {pos}', rbRows: '{n} row(s)', rbExpires: 'kept until {at}', rbPreview: 'Preview rollback', rbHide: 'Hide', rbRequest: 'Roll back',
   rbRequestHint: 'This creates a rollback ticket, approved as high risk and then run from the approvals page. Rows are restored one by one; rows changed or re-inserted by someone else since are skipped, not overwritten.', rbReasonPh: 'Reason for the rollback (required)', rbSubmit: 'Submit rollback ticket',
   rbRequested: 'Rollback ticket {no} created; waiting for approval', rbLoading: 'Loading…', rbPreviewHint: '{n} row(s) to roll back; values are masked per the masking rules:', rbTruncated: '(showing the first {n})',
   rbSt_pending: 'Unconfirmed', rbSt_available: 'Available', rbSt_expired: 'Expired', rbSt_rolled_back: 'Rolled back', rbSt_partial: 'Partly rolled back', rbSt_void: 'Void',
@@ -1586,8 +1586,12 @@
     mc59a938f: '{0} · {1}',
     // %s · 以下语句没有回滚脚本(分层允许照常执行):%s
     m6033a9cb: '{0} · These statements have no rollback script (allowed by the tier): {1}',
+    // %s · 以下语句没有回滚脚本:%s
+    m6c278120: '{0} · These statements have no rollback script: {1}',
     // %s · 已生成回滚快照 %d 份,可在单据详情里发起回滚
     m3f79317d: '{0} · {1} rollback snapshot(s) taken; a rollback can be started from the ticket details',
+    // %s · 已生成回滚快照 %d 份,可在结果下方预览、发起回滚
+    m9b6cf416: '{0} · {1} rollback snapshot(s) taken; preview or roll back below the output',
     // %s · 按执行的倒序回滚了 %d 份快照
     me0de0a5a: '{0} · {1} snapshots rolled back in reverse order of execution',
     // %s — %s
@@ -3040,6 +3044,8 @@
     m33c25b96: 'Copying a data chunk: {0}',
     // 拷贝时数据库给出警告(%d %s):值放不进变更后的表结构,迁移中止,原表未动
     m66104ae1: 'The database warned while copying ({0} {1}): a value does not fit the changed table structure. The migration was aborted and the original table is untouched',
+    // 拿不到这个终端标签的连接:%w
+    mb697917e: 'Could not get this terminal tab\'s connection: {0}',
     // 拿表锁: %w
     mc1ed251d: 'Taking the table lock: {0}',
     // 持锁 %s 内未能把重放追到 %s
@@ -3930,6 +3936,10 @@
     m8d8b1127: 'This bot has a webhook set, so the gateway receives nothing. Delete the webhook where the bot was used before',
     // 这个终端标签已关闭,语句没有执行
     mfe89908a: 'This terminal tab is closed; the statement was not executed',
+    // 这个终端标签的会话正处在事务里(或判断不了),回滚快照要另开事务,会把它提交掉
+    mad4c0a77: 'This terminal tab\'s session is inside a transaction (or it cannot be told); a rollback snapshot needs its own transaction, which would commit yours',
+    // 这个终端标签里有你自己开的事务(或关了自动提交),回滚快照要另开事务,会把它提交掉
+    m4c567fd8: 'You have your own transaction open in this terminal tab (or autocommit is off); a rollback snapshot needs its own transaction, which would commit yours',
     // 这份快照已作废(原语句没有生效),不需要回滚
     m635dd7d3: 'This snapshot is void (the original statement did not take effect); nothing to roll back',
     // 这份快照已有回滚单 %s
