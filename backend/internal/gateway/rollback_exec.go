@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	mysqldrv "github.com/go-sql-driver/mysql"
+	goora "github.com/sijms/go-ora/v2"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,13 +48,16 @@ func noSnapshot(err error) error { return &NoSnapshotError{Reason: err.Error(), 
 func RollbackEngineSupported(engine string) bool {
 	switch engines.Resolve(engine).ID {
 	case engines.MySQL, engines.MariaDB, engines.TiDB, engines.OceanBase, engines.PolarDB, engines.Aurora,
-		engines.Postgres, engines.PolarDBPG:
+		engines.Postgres, engines.PolarDBPG, engines.Oracle:
 		return true
 	}
 	return false
 }
 
 func rollbackDialect(engine string) sqlutil.DMLDialect {
+	if IsOracleEngine(engine) {
+		return sqlutil.DMLOracle
+	}
 	if engineFamily(engine) == familyMySQL {
 		return sqlutil.DMLMySQL
 	}
@@ -78,6 +82,9 @@ func RollbackPlan(engine, stmt string) (*sqlutil.DML, error) {
 	}
 	if d.Verb == "INSERT" && engineFamily(engine) == familyMySQL && d.InsertKind == "select" {
 		return nil, noSnapshot(apimsg.Errorf("MySQL 系的 INSERT … SELECT 认不出插入了哪几行"))
+	}
+	if d.Verb == "INSERT" && IsOracleEngine(engine) && d.InsertKind == "select" {
+		return nil, noSnapshot(apimsg.Errorf("Oracle 的 INSERT … SELECT 认不出插入了哪几行"))
 	}
 	if d.Verb == "UPDATE" && d.Limit != "" {
 		return nil, noSnapshot(apimsg.Errorf("带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行"))
@@ -134,7 +141,20 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 			return ExecResult{}, nil, noSnapshot(apimsg.Errorf("这个终端标签的会话正处在事务里(或判断不了),回滚快照要另开事务,会把它提交掉"))
 		}
 	}
-	tx, err := c.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	// 选了 schema(Oracle):这条连接上先切过去,用完切回(与 RealRun 同一个做法)
+	if schema := oracleTargetSchema(conn); schema != "" {
+		defer oracleSchemaRestorer(ctx, c)()
+		if _, err := c.ExecContext(ctx, `ALTER SESSION SET CURRENT_SCHEMA = "`+schema+`"`); err != nil {
+			return ExecResult{}, nil, apimsg.Errorf("切换 schema 到 %s 失败: %w", schema, err)
+		}
+	}
+	// 可重复读:MySQL 的锁读带间隙锁、PG 的快照固定。Oracle 没有可重复读(go-ora 也只认默认级别):读已提交下
+	// 锁读与执行之间可能插进新行,靠执行后的核对(影响行数、前像主键)发现,对不上整体回滚(#397)。
+	txOpt := &sql.TxOptions{Isolation: sql.LevelRepeatableRead}
+	if IsOracleEngine(conn.Engine) {
+		txOpt = nil
+	}
+	tx, err := c.BeginTx(ctx, txOpt)
 	if err != nil {
 		return ExecResult{}, nil, err
 	}
@@ -202,7 +222,9 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	if p.Only {
 		from = "ONLY " + from
 	}
-	if p.Alias != "" {
+	if p.Alias != "" && IsOracleEngine(r.engine) {
+		from += " " + r.q(p.Alias) // Oracle 的表别名不写 AS
+	} else if p.Alias != "" {
 		from += " AS " + r.q(p.Alias)
 	}
 	sel := "SELECT * FROM " + from
@@ -264,8 +286,8 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 				changed++
 			}
 		}
-		// MySQL 默认报"改动了的行",PG 报"匹配到的行"
-		if affected != int64(changed) && affected != int64(len(pre)) {
+		// MySQL 默认报"改动了的行",PG / Oracle 报"匹配到的行";Oracle 在读已提交下可能多改到新插入的行,只认锁读行数
+		if IsOracleEngine(r.engine) && affected != int64(len(pre)) || affected != int64(changed) && affected != int64(len(pre)) {
 			return nil, 0, apimsg.Errorf("改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效", affected, len(pre), changed)
 		}
 		snap.Post = post
@@ -275,6 +297,13 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 
 // resolveSchema 解析表实际所在的库 / schema:回滚时不依赖会话的默认库与 search_path。
 func (r *rbRun) resolveSchema() (database, schema string, err error) {
+	if IsOracleEngine(r.engine) {
+		schema = r.plan.Schema
+		if schema == "" {
+			err = r.tx.QueryRowContext(r.ctx, "SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM dual").Scan(&schema)
+		}
+		return "", schema, err
+	}
 	if engineFamily(r.engine) == familyMySQL {
 		schema = r.plan.Schema
 		if schema == "" {
@@ -299,7 +328,24 @@ func (r *rbRun) primaryKey() ([]string, error) {
 	p := r.plan
 	var rows *sql.Rows
 	var err error
-	if engineFamily(r.engine) == familyMySQL {
+	if IsOracleEngine(r.engine) {
+		_, owner, err := r.resolveSchema()
+		if err != nil {
+			return nil, err
+		}
+		// LOB / LONG 列不能用 = 比较,回滚语句的条件写不出来(#397)
+		var lobs int
+		if err := r.tx.QueryRowContext(r.ctx, `SELECT COUNT(*) FROM all_tab_cols WHERE owner = :1 AND table_name = :2
+AND data_type IN ('CLOB', 'NCLOB', 'BLOB', 'BFILE', 'LONG', 'LONG RAW', 'XMLTYPE')`, owner, p.Table).Scan(&lobs); err != nil {
+			return nil, err
+		}
+		if lobs > 0 {
+			return nil, noSnapshot(apimsg.Errorf("表 %s 有 LOB / LONG 列,回滚语句写不出比较条件", p.Table))
+		}
+		rows, err = r.tx.QueryContext(r.ctx, `SELECT cc.column_name FROM all_constraints c
+JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+WHERE c.constraint_type = 'P' AND c.owner = :1 AND c.table_name = :2 ORDER BY cc.position`, owner, p.Table)
+	} else if engineFamily(r.engine) == familyMySQL {
 		q := `SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
 WHERE CONSTRAINT_NAME = 'PRIMARY' AND TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DATABASE()) AND TABLE_NAME = ?
 ORDER BY ORDINAL_POSITION`
@@ -434,11 +480,15 @@ const rbBatch = 500
 // pkWhere 拼"主键 IN (…)"的条件与参数,一批最多 rbBatch 行。
 func (r *rbRun) pkWhere(pk []string, pkIdx []int, rows [][]rollback.Value) (string, []any, error) {
 	mysql := engineFamily(r.engine) == familyMySQL
+	oracle := IsOracleEngine(r.engine)
 	n := 0
 	ph := func() string {
 		n++
 		if mysql {
 			return "?"
+		}
+		if oracle {
+			return fmt.Sprintf(":%d", n)
 		}
 		return fmt.Sprintf("$%d", n)
 	}
@@ -535,6 +585,11 @@ func (r *rbRun) readByPK(cols, pk []string, pkIdx []int, rows [][]rollback.Value
 //   - TiDB:查本会话的事务(information_schema.tidb_trx)。
 //   - PG:事务开始时间与这条语句的开始时间不同,说明在显式事务里。
 func connInTransaction(ctx context.Context, c *sql.Conn, engine string) (bool, error) {
+	if IsOracleEngine(engine) {
+		var id sql.NullString
+		err := c.QueryRowContext(ctx, "SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual").Scan(&id)
+		return id.Valid && id.String != "", err
+	}
 	if engineFamily(engine) != familyMySQL {
 		var in bool
 		err := c.QueryRowContext(ctx, `SELECT xact_start IS DISTINCT FROM query_start FROM pg_stat_activity WHERE pid = pg_backend_pid()`).Scan(&in)
@@ -570,6 +625,9 @@ func (r *rbRun) runInsert(stmt string, pk []string, maxRows int) (*rollback.Snap
 	}
 	if engineFamily(r.engine) == familyMySQL {
 		return r.runInsertMySQL(stmt, pk, maxRows, db, schema)
+	}
+	if IsOracleEngine(r.engine) {
+		return r.runInsertOracle(stmt, pk, maxRows, schema)
 	}
 	qpk := make([]string, len(pk))
 	for i, c := range pk {
@@ -818,4 +876,124 @@ func mysqlNoValue(cell string) bool {
 		return true
 	}
 	return false
+}
+
+// runInsertOracle:Oracle 的 INSERT 快照(#397)。主键列都是写明的字面量就直接取;否则只做单行、单列主键:
+// 原语句后面接 RETURNING <主键> INTO :1 取回。多行而主键不是字面量的、INSERT … SELECT 不做。
+func (r *rbRun) runInsertOracle(stmt string, pk []string, maxRows int, schema string) (*rollback.Snapshot, int64, error) {
+	p := r.plan
+	insCols := p.InsertCols
+	if len(insCols) == 0 {
+		rows, err := r.tx.QueryContext(r.ctx, `SELECT column_name FROM all_tab_cols WHERE owner = :1 AND table_name = :2
+AND hidden_column = 'NO' AND virtual_column = 'NO' ORDER BY column_id`, schema, p.Table)
+		if err != nil {
+			return nil, 0, err
+		}
+		for rows.Next() {
+			var c string
+			if err := rows.Scan(&c); err != nil {
+				rows.Close()
+				return nil, 0, err
+			}
+			insCols = append(insCols, c)
+		}
+		rows.Close()
+	}
+	if maxRows > 0 && len(p.InsertRows) > maxRows {
+		return nil, 0, noSnapshot(apimsg.Errorf("受影响的行超过上限 %d 行", maxRows))
+	}
+	pos := make([]int, len(pk))
+	for i, k := range pk {
+		pos[i] = -1
+		for j, c := range insCols {
+			if strings.EqualFold(c, k) {
+				pos[i] = j
+			}
+		}
+	}
+	var keys [][]rollback.Value
+	explicit := true
+	for _, row := range p.InsertRows {
+		if len(row) != len(insCols) {
+			return nil, 0, noSnapshot(apimsg.Errorf("VALUES 的列数与列清单对不上"))
+		}
+		key := make([]rollback.Value, len(pk))
+		for i, ix := range pos {
+			lit, ok := "", false
+			if ix >= 0 {
+				lit, ok = oracleLiteral(row[ix])
+			}
+			if !ok {
+				explicit = false
+				break
+			}
+			key[i] = rollback.Value{K: "s", S: lit}
+		}
+		if !explicit {
+			break
+		}
+		keys = append(keys, key)
+	}
+	var affected int64
+	if explicit {
+		res, err := r.tx.ExecContext(r.ctx, stmt)
+		if err != nil {
+			return nil, 0, err
+		}
+		affected, _ = res.RowsAffected()
+	} else {
+		if len(p.InsertRows) != 1 || len(pk) != 1 {
+			return nil, 0, noSnapshot(apimsg.Errorf("认不出插入行的主键:主键不全是写明的字面量,多行或复合主键时取不回"))
+		}
+		text := stmt
+		if p.StmtEnd > 0 && p.StmtEnd <= len(stmt) {
+			text = stmt[:p.StmtEnd]
+		}
+		var id string
+		// go-ora 的输出参数要给缓冲区大小(主键按字符串取回,数字也够用)
+		res, err := r.tx.ExecContext(r.ctx, text+" RETURNING "+r.q(pk[0])+" INTO :1", goora.Out{Dest: &id, Size: 4000})
+		if err != nil {
+			return nil, 0, err
+		}
+		affected, _ = res.RowsAffected()
+		keys = [][]rollback.Value{{{K: "s", S: id}}}
+	}
+	if affected != int64(len(keys)) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,语句里写了 %d 行,对不上;已回滚,语句未生效", affected, len(keys))
+	}
+	snap := &rollback.Snapshot{
+		Version: rollback.FormatVersion, Engine: r.engine, Schema: schema, Table: p.Table, Verb: "INSERT",
+		PK: pk, TakenAt: time.Now(),
+	}
+	keyIdx := make([]int, len(pk))
+	for i := range keyIdx {
+		keyIdx[i] = i
+	}
+	rc, types, post, err := r.readRowsByKeys(pk, keyIdx, keys)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(post) != len(keys) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效", len(keys), len(post))
+	}
+	snap.Columns, snap.Types, snap.Post = rc, types, post
+	return snap, affected, nil
+}
+
+var oracleNumLitRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+// oracleLiteral:一格是不是字面量(数字,或单引号字符串),是的话返回值的文本。q'…' 与表达式不算。
+func oracleLiteral(cell string) (string, bool) {
+	c := strings.TrimSpace(cell)
+	if oracleNumLitRe.MatchString(c) {
+		return c, true
+	}
+	if len(c) >= 2 && c[0] == '\'' && c[len(c)-1] == '\'' {
+		inner := c[1 : len(c)-1]
+		if strings.Contains(strings.ReplaceAll(inner, "''", ""), "'") {
+			return "", false
+		}
+		return strings.ReplaceAll(inner, "''", "'"), true
+	}
+	return "", false
 }

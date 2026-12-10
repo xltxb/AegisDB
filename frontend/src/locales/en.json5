@@ -1958,6 +1958,8 @@
     m11e790b5: 'Use VARCHAR2 instead of VARCHAR in Oracle (VARCHAR semantics may change in future)',
     // Oracle 未指定目标库:请在「数据库名」填写服务名 service name(或用 sid/你的SID 指定 SID)
     m1d162f25: 'No Oracle target database: enter the service name in "Database name" (or use sid/YOUR_SID to specify a SID)',
+    // Oracle 的 INSERT … SELECT 认不出插入了哪几行
+    m796a286c: 'On Oracle, INSERT … SELECT does not reveal which rows were inserted',
     // PagerDuty 上此刻没人值班
     mea22e6d5: 'Nobody is on call in PagerDuty right now',
     // PagerDuty 值班人 %s 在网关里没有对应账号
@@ -3612,6 +3614,8 @@
     ma120af29: 'The path of a patch operation must start with /',
     // 表 %s 上没有索引 %s
     mc34aef0a: 'Table {0} has no index {1}',
+    // 表 %s 有 LOB / LONG 列,回滚语句写不出比较条件
+    mabc3234b: 'Table {0} has LOB / LONG columns; the rollback statements cannot compare them',
     // 表 %s 未定义主键
     m442a8637: 'Table {0} has no primary key',
     // 表 %s 未指定 DISTRIBUTE BY,DWS 将按默认策略分布,易造成数据倾斜
@@ -3624,6 +3628,8 @@
     ma4434b2c: 'Table {0} has no table comment (COMMENT)',
     // 表 %s.%s 不存在
     m00058e06: 'Table {0}.{1} does not exist',
+    // 表上有 GENERATED ALWAYS 的标识列,Oracle 插不回原来的值,这份快照不能回滚
+    m8bb52af5: 'The table has a GENERATED ALWAYS identity column; Oracle cannot insert the original values back, so this snapshot cannot be rolled back',
     // 表名 %s 不符合命名规范 %s
     m0c3ad66d: 'Table name {0} does not match the naming rule {1}',
     // 表名 %s 长度 %d 超过上限 %d
@@ -3706,6 +3712,8 @@
     m9cdfe4f3: 'Unrecognised alias',
     // 认不出插入行的主键:主键不全是写明的字面量,也不是没给值的自增列
     m292f0d6a: 'Cannot tell the inserted keys: the primary key is neither all literal values nor an auto-increment column left empty',
+    // 认不出插入行的主键:主键不全是写明的字面量,多行或复合主键时取不回
+    m25b0e1fd: 'Cannot tell the inserted keys: the primary key is not all literal values, and they cannot be returned for multiple rows or a composite key',
     // 认不出插入行的主键:有的行写了自增列的值,有的没写
     m2f626109: 'Cannot tell the inserted keys: some rows give the auto-increment column a value and some do not',
     // 认不出的 DELETE

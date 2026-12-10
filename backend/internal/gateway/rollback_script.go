@@ -37,7 +37,7 @@ type RollbackStepOptions struct {
 	Rules      []SensitiveRule // 预览打码用;nil = 不打码
 }
 
-type rbDialect struct{ mysql bool }
+type rbDialect struct{ mysql, oracle bool }
 
 func (d rbDialect) q(name string) string {
 	if d.mysql {
@@ -48,7 +48,7 @@ func (d rbDialect) q(name string) string {
 
 // RollbackSteps 按快照生成回滚语句。
 func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]RollbackStep, error) {
-	d := rbDialect{mysql: engineFamily(snap.Engine) == familyMySQL}
+	d := rbDialect{mysql: engineFamily(snap.Engine) == familyMySQL, oracle: IsOracleEngine(snap.Engine)}
 	table := d.q(snap.Table)
 	if snap.Schema != "" {
 		table = d.q(snap.Schema) + "." + table
@@ -65,6 +65,9 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 	var out []RollbackStep
 	switch snap.Verb {
 	case "DELETE":
+		if d.oracle && opt.Overriding {
+			return nil, apimsg.Errorf("表上有 GENERATED ALWAYS 的标识列,Oracle 插不回原来的值,这份快照不能回滚")
+		}
 		var cols []int
 		for i, c := range snap.Columns {
 			if !opt.Skip[strings.ToLower(c)] {
@@ -135,13 +138,8 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 				return nil, err
 			}
 			for _, c := range changed {
-				b.w(" AND " + d.q(snap.Columns[c]))
-				if d.mysql {
-					b.w(" <=> ")
-				} else {
-					b.w(" IS NOT DISTINCT FROM ")
-				}
-				if err := b.val(post[c], masked[c]); err != nil {
+				b.w(" AND ")
+				if err := b.nsEq(d.q(snap.Columns[c]), post[c], masked[c]); err != nil {
 					return nil, err
 				}
 			}
@@ -160,13 +158,8 @@ func RollbackSteps(snap *rollback.Snapshot, opt RollbackStepOptions) ([]Rollback
 				if isPK[i] || opt.Skip[strings.ToLower(c)] {
 					continue
 				}
-				b.w(" AND " + d.q(c))
-				if d.mysql {
-					b.w(" <=> ")
-				} else {
-					b.w(" IS NOT DISTINCT FROM ")
-				}
-				if err := b.val(post[i], masked[i]); err != nil {
+				b.w(" AND ")
+				if err := b.nsEq(d.q(c), post[i], masked[i]); err != nil {
 					return nil, err
 				}
 			}
@@ -217,13 +210,40 @@ func (b *rbBuilder) val(v rollback.Value, mask string) error {
 		return err
 	}
 	b.args = append(b.args, g)
-	if b.d.mysql {
+	switch {
+	case b.d.mysql:
 		b.sql.WriteString("?")
-	} else {
+	case b.d.oracle:
+		fmt.Fprintf(&b.sql, ":%d", len(b.args))
+	default:
 		fmt.Fprintf(&b.sql, "$%d", len(b.args))
 	}
 	b.preview.WriteString(b.d.literal(v, mask))
 	return nil
+}
+
+// nsEq 写一个把两个 NULL 当相等的比较:MySQL <=>,PG IS NOT DISTINCT FROM,Oracle (列 = 值 OR 列 IS NULL AND 值 IS NULL)(#397)。
+func (b *rbBuilder) nsEq(col string, v rollback.Value, mask string) error {
+	switch {
+	case b.d.mysql:
+		b.w(col + " <=> ")
+		return b.val(v, mask)
+	case b.d.oracle:
+		// 不用 DECODE:它按第一个比较值(这里是字符串参数)的类型比,NUMBER 列会被转成文本去比(-0.5 变成 '-.5')。
+		// 列 = :x 时 Oracle 把参数转成列的类型;两个 NULL 由后半句兜住。
+		b.w("(" + col + " = ")
+		if err := b.val(v, mask); err != nil {
+			return err
+		}
+		b.w(" OR " + col + " IS NULL AND ")
+		if err := b.val(v, mask); err != nil {
+			return err
+		}
+		b.w(" IS NULL)")
+		return nil
+	}
+	b.w(col + " IS NOT DISTINCT FROM ")
+	return b.val(v, mask)
 }
 
 func (b *rbBuilder) pkCond(snap *rollback.Snapshot, pkIdx []int, row []rollback.Value, masked map[int]string) error {
@@ -264,6 +284,9 @@ func (d rbDialect) literal(v rollback.Value, mask string) string {
 		}
 	case "b":
 		if mask == "" {
+			if d.oracle {
+				return "HEXTORAW('" + strings.ToUpper(hex.EncodeToString(v.B)) + "')"
+			}
 			if d.mysql {
 				return "X'" + hex.EncodeToString(v.B) + "'"
 			}

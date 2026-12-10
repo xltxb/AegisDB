@@ -24,7 +24,7 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 	}
 	if i < len(toks) && toks[i].is("INTO") {
 		i++
-	} else if d == DMLPostgres {
+	} else if d != DMLMySQL {
 		return nil, unsupported("认不出的 INSERT")
 	}
 	// 表
@@ -48,6 +48,12 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 	if len(parts) > 2 {
 		return nil, unsupported("表名层级太多:%s", strings.Join(parts, "."))
 	}
+	if d == DMLOracle {
+		oracleUpper(toks[start:i], parts)
+		if err := oracleChecks(toks, i); err != nil {
+			return nil, err
+		}
+	}
 	out.Table = parts[len(parts)-1]
 	if len(parts) == 2 {
 		out.Schema = parts[0]
@@ -56,6 +62,9 @@ func parseInsert(sql string, toks []dmlTok, d DMLDialect) (*DML, error) {
 	if d == DMLPostgres && i+1 < len(toks) && toks[i].is("AS") {
 		out.Alias = toks[i+1].text
 		i += 2
+	} else if d == DMLOracle && i < len(toks) && toks[i].kind == 'w' && !toks[i].is("VALUES") && !toks[i].is("SELECT") && !toks[i].is("WITH") {
+		out.Alias = toks[i].text // Oracle 的表别名不写 AS
+		i++
 	}
 	if i < len(toks) && toks[i].is("PARTITION") {
 		return nil, unsupported("表后面带 %s", "PARTITION")
