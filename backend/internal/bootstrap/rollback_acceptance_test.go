@@ -59,7 +59,14 @@ func TestRollback_AcceptanceMySQL(t *testing.T) {
 			t.Fatalf("%s: %s", q, r.Msg)
 		}
 	}
-	rows := func() string { return string(app.execSQL(admin, dev, "SELECT id, v, amt FROM t_acc ORDER BY id").Data) }
+	rows := func() string { // 只取数据:整段回执里带着耗时,两次查询不会一样
+		var v struct {
+			Data [][]string `json:"data"`
+		}
+		_ = json.Unmarshal(app.execSQL(admin, dev, "SELECT id, v, amt FROM t_acc ORDER BY id").Data, &v)
+		b, _ := json.Marshal(v.Data)
+		return string(b)
+	}
 	snapsOf := func(kind string, id int64) []model.RollbackSnapshot {
 		var s []model.RollbackSnapshot
 		app.repo.DB().Where("source_kind = ? AND source_id = ?", kind, id).Find(&s)
