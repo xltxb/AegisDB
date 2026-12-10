@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,24 +12,11 @@ import (
 )
 
 // INSERT 的回滚(#393):PG 上 VALUES / SELECT 插入的行快照后可回滚,回滚后与执行前一致;插入之后被改过的行不删;
-// 超上限时整个事务回滚、原语句不生效;没插入任何行时照常提交、不留快照。MySQL 系暂不做。
+// 超上限时整个事务回滚、原语句不生效;没插入任何行时照常提交、不留快照。MySQL 系见 TestRollback_InsertMySQL。
 func TestRollback_InsertPG(t *testing.T) {
 	conns := rbConns(t)
 	ok := func(*rollback.Snapshot) error { return nil }
 	ctx := context.Background()
-	for name, conn := range conns {
-		if name == "PostgreSQL" {
-			continue
-		}
-		t.Run(name, func(t *testing.T) {
-			rawExec(t, conn, "DROP TABLE IF EXISTS rb_ins", "CREATE TABLE rb_ins (id INT PRIMARY KEY, v VARCHAR(8))")
-			_, _, err := RunWithRollbackSnapshot(ctx, conn, "INSERT INTO rb_ins VALUES (1, 'a')", 100, 30*time.Second, ok)
-			var ns *NoSnapshotError
-			if !errors.As(err, &ns) || !strings.Contains(ns.Reason, "INSERT") {
-				t.Errorf("MySQL 系的 INSERT 暂不做快照: %v", err)
-			}
-		})
-	}
 	conn := conns["PostgreSQL"]
 	if conn == nil {
 		t.Skip("没有 PG")
@@ -75,5 +63,90 @@ func TestRollback_InsertPG(t *testing.T) {
 	steps, _ := RollbackSteps(s1, RollbackStepOptions{Skip: map[string]bool{"g": true}})
 	if len(steps) != 2 || steps[0].Kind != "delete" || strings.Contains(steps[0].SQL, `"g"`) || !strings.Contains(steps[1].Preview, `"v" IS NOT DISTINCT FROM NULL`) {
 		t.Errorf("INSERT 的回滚语句: %+v", steps)
+	}
+}
+
+// MySQL 系的 INSERT(#395):主键写明的、单行自增、自增锁模式保证连续时的多行自增能做快照并回滚;认不出的不执行。
+func TestRollback_InsertMySQL(t *testing.T) {
+	ok := func(*rollback.Snapshot) error { return nil }
+	ctx := context.Background()
+	for name, conn := range rbConns(t) {
+		if name == "PostgreSQL" {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			rawExec(t, conn, "DROP TABLE IF EXISTS rb_mi", "DROP TABLE IF EXISTS rb_mk",
+				"CREATE TABLE rb_mi (id INT AUTO_INCREMENT PRIMARY KEY, v VARCHAR(16), n DECIMAL(8,2))",
+				"CREATE TABLE rb_mk (k VARCHAR(8), s INT, v VARCHAR(16), PRIMARY KEY (k, s))",
+				"INSERT INTO rb_mi (v) VALUES ('keep')", "INSERT INTO rb_mk VALUES ('keep', 1, 'x')")
+			beforeI := rbQuery(t, conn, "SELECT * FROM rb_mi ORDER BY id")
+			beforeK := rbQuery(t, conn, "SELECT * FROM rb_mk ORDER BY k, s")
+			var snaps []*rollback.Snapshot
+			take := func(q string) {
+				t.Helper()
+				_, s, err := RunWithRollbackSnapshot(ctx, conn, q, 100, 30*time.Second, ok)
+				if err != nil || s == nil {
+					t.Fatalf("%s: %+v %v", q, s, err)
+				}
+				snaps = append([]*rollback.Snapshot{s}, snaps...) // 倒序
+			}
+			take("INSERT INTO rb_mk (k, s, v) VALUES ('a', 1, 'it''s'), ('b', -2, NULL)")
+			take(`INSERT INTO rb_mk SET s = 3, k = "c", v = 'set'`)
+			take("INSERT INTO rb_mi (v, n) VALUES ('auto', 1.5)")
+			take("INSERT INTO rb_mi VALUES (NULL, 'auto2', NULL)")
+			take("INSERT INTO rb_mi (id, v) VALUES (100, 'explicit')")
+
+			// 多行自增:只在 innodb_autoinc_lock_mode 为 0 / 1 时做(TiDB 不做)
+			mode := 2
+			if name != "TiDB" {
+				mode, _ = strconv.Atoi(rbQuery(t, conn, "SELECT @@innodb_autoinc_lock_mode")[0][0])
+			}
+			multi := "INSERT INTO rb_mi (v) VALUES ('m1'), ('m2'), ('m3')"
+			var ns *NoSnapshotError
+			if name == "TiDB" || mode > 1 {
+				n0 := rbQuery(t, conn, "SELECT count(*) FROM rb_mi")[0][0]
+				if _, _, err := RunWithRollbackSnapshot(ctx, conn, multi, 100, 30*time.Second, ok); !errors.As(err, &ns) {
+					t.Errorf("多行自增(锁模式 %d)应做不了快照: %v", mode, err)
+				}
+				if n := rbQuery(t, conn, "SELECT count(*) FROM rb_mi")[0][0]; n != n0 {
+					t.Errorf("做不了快照时原语句不应执行")
+				}
+			} else {
+				take(multi)
+				if len(snaps[0].Post) != 3 {
+					t.Errorf("多行自增应读回 3 行: %+v", snaps[0].Post)
+				}
+			}
+			// 认不出的写法:不执行
+			for q, why := range map[string]string{
+				"INSERT INTO rb_mi (v) SELECT v FROM rb_mk":                     "SELECT",
+				"INSERT INTO rb_mi (id, v) VALUES (0, 'zero')":                  "sql_mode",
+				"INSERT INTO rb_mk (k, s, v) VALUES (concat('x', 'y'), 1, 'e')": "主键",
+			} {
+				if _, _, err := RunWithRollbackSnapshot(ctx, conn, q, 100, 30*time.Second, ok); !errors.As(err, &ns) || !strings.Contains(ns.Reason, why) {
+					t.Errorf("%s: 应做不了快照(%s),实际 %v", q, why, err)
+				}
+			}
+			// 别人改了 'a' 那一行:回滚时跳过
+			rawExec(t, conn, "UPDATE rb_mk SET v = 'changed' WHERE k = 'a'")
+			res, err := RunRollbackMany(ctx, conn, snaps, 30*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			skipped := 0
+			for _, r := range res {
+				skipped += len(r.Skipped)
+			}
+			if skipped != 1 {
+				t.Errorf("应跳过 1 行(被改过的): %+v", res)
+			}
+			rawExec(t, conn, "DELETE FROM rb_mk WHERE k = 'a'")
+			if got := rbQuery(t, conn, "SELECT * FROM rb_mi ORDER BY id"); !rbSame(got, beforeI) {
+				t.Errorf("rb_mi 回滚后不一致:\n%v\n%v", got, beforeI)
+			}
+			if got := rbQuery(t, conn, "SELECT * FROM rb_mk ORDER BY k, s"); !rbSame(got, beforeK) {
+				t.Errorf("rb_mk 回滚后不一致:\n%v\n%v", got, beforeK)
+			}
+		})
 	}
 }

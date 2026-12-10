@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	mysqldrv "github.com/go-sql-driver/mysql"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -75,8 +76,8 @@ func RollbackPlan(engine, stmt string) (*sqlutil.DML, error) {
 	if d.Volatile != "" {
 		return nil, noSnapshot(apimsg.Errorf("条件里有易变函数 %s,锁读与执行可能取到不同的行", d.Volatile))
 	}
-	if d.Verb == "INSERT" && engineFamily(engine) == familyMySQL {
-		return nil, noSnapshot(apimsg.Errorf("MySQL 系的 INSERT 暂不做回滚快照"))
+	if d.Verb == "INSERT" && engineFamily(engine) == familyMySQL && d.InsertKind == "select" {
+		return nil, noSnapshot(apimsg.Errorf("MySQL 系的 INSERT … SELECT 认不出插入了哪几行"))
 	}
 	if d.Verb == "UPDATE" && d.Limit != "" {
 		return nil, noSnapshot(apimsg.Errorf("带 LIMIT 的 UPDATE:同序的行不唯一时,锁读与执行可能选中不同的行"))
@@ -567,6 +568,9 @@ func (r *rbRun) runInsert(stmt string, pk []string, maxRows int) (*rollback.Snap
 	if err != nil {
 		return nil, 0, err
 	}
+	if engineFamily(r.engine) == familyMySQL {
+		return r.runInsertMySQL(stmt, pk, maxRows, db, schema)
+	}
 	qpk := make([]string, len(pk))
 	for i, c := range pk {
 		qpk[i] = r.q(c)
@@ -639,4 +643,179 @@ func (r *rbRun) readRowsByKeys(pk []string, keyIdx []int, keys [][]rollback.Valu
 		}
 	}
 	return cols, types, out, nil
+}
+
+// runInsertMySQL:MySQL 系的 INSERT 快照(#395)。没有 RETURNING,执行前先认出插入行的主键从哪来,认不出就不执行:
+//   - 主键列都在 VALUES / SET 里且是字面量:直接取;
+//   - 主键是单个自增列、没给值(或 NULL / DEFAULT):单行取 LAST_INSERT_ID();多行只在 innodb_autoinc_lock_mode
+//     为 0 或 1 时(一条语句分到连续的自增值)按步长算。TiDB 的自增按批分配,多行不做。
+//
+// 算出主键后按主键读回整行,行数与影响行数核对。
+func (r *rbRun) runInsertMySQL(stmt string, pk []string, maxRows int, db, schema string) (*rollback.Snapshot, int64, error) {
+	p := r.plan
+	cols, autoCol, err := r.mysqlColumns(schema)
+	if err != nil {
+		return nil, 0, err
+	}
+	insCols := p.InsertCols
+	if len(insCols) == 0 {
+		insCols = cols
+	}
+	if maxRows > 0 && len(p.InsertRows) > maxRows {
+		return nil, 0, noSnapshot(apimsg.Errorf("受影响的行超过上限 %d 行", maxRows))
+	}
+	// 主键列在每一行里是第几格;都是字面量就直接取
+	pos := make([]int, len(pk))
+	for i, k := range pk {
+		pos[i] = -1
+		for j, c := range insCols {
+			if strings.EqualFold(c, k) {
+				pos[i] = j
+			}
+		}
+	}
+	var keys [][]rollback.Value
+	explicit := true
+	for _, row := range p.InsertRows {
+		if len(row) != len(insCols) {
+			return nil, 0, noSnapshot(apimsg.Errorf("VALUES 的列数与列清单对不上"))
+		}
+		key := make([]rollback.Value, len(pk))
+		for i, ix := range pos {
+			lit, ok := "", false
+			if ix >= 0 {
+				lit, ok = mysqlLiteral(row[ix])
+				// 自增列写 0:生不生成自增值取决于 sql_mode(NO_AUTO_VALUE_ON_ZERO),认不出
+				if ok && lit == "0" && strings.EqualFold(pk[i], autoCol) {
+					return nil, 0, noSnapshot(apimsg.Errorf("自增列写了 0,是否生成自增值取决于 sql_mode,认不出插入行的主键"))
+				}
+			}
+			if !ok {
+				explicit = false
+				break
+			}
+			key[i] = rollback.Value{K: "s", S: lit}
+		}
+		if !explicit {
+			break
+		}
+		keys = append(keys, key)
+	}
+	auto := false
+	if !explicit {
+		// 只剩一种认得出的:主键就是那个自增列,每一行都没给值
+		if len(pk) != 1 || !strings.EqualFold(pk[0], autoCol) {
+			return nil, 0, noSnapshot(apimsg.Errorf("认不出插入行的主键:主键不全是写明的字面量,也不是没给值的自增列"))
+		}
+		for _, row := range p.InsertRows {
+			if pos[0] >= 0 && !mysqlNoValue(row[pos[0]]) {
+				return nil, 0, noSnapshot(apimsg.Errorf("认不出插入行的主键:有的行写了自增列的值,有的没写"))
+			}
+		}
+		if len(p.InsertRows) > 1 {
+			if engines.Resolve(r.engine).ID == engines.TiDB {
+				return nil, 0, noSnapshot(apimsg.Errorf("TiDB 的自增值按批分配,多行插入认不出各行的主键"))
+			}
+			var mode int
+			if err := r.tx.QueryRowContext(r.ctx, "SELECT @@innodb_autoinc_lock_mode").Scan(&mode); err != nil || mode > 1 {
+				return nil, 0, noSnapshot(apimsg.Errorf("服务器的 innodb_autoinc_lock_mode 不保证一条语句分到连续的自增值,多行插入认不出各行的主键"))
+			}
+		}
+		auto = true
+	}
+	res, err := r.tx.ExecContext(r.ctx, stmt)
+	if err != nil {
+		return nil, 0, err
+	}
+	affected, _ := res.RowsAffected()
+	if affected != int64(len(p.InsertRows)) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,语句里写了 %d 行,对不上;已回滚,语句未生效", affected, len(p.InsertRows))
+	}
+	if auto {
+		first, err := res.LastInsertId()
+		if err != nil {
+			return nil, 0, err
+		}
+		step := int64(1)
+		if len(p.InsertRows) > 1 {
+			if err := r.tx.QueryRowContext(r.ctx, "SELECT @@auto_increment_increment").Scan(&step); err != nil {
+				return nil, 0, err
+			}
+		}
+		for i := range p.InsertRows {
+			keys = append(keys, []rollback.Value{{K: "s", S: strconv.FormatInt(first+int64(i)*step, 10)}})
+		}
+	}
+	snap := &rollback.Snapshot{
+		Version: rollback.FormatVersion, Engine: r.engine, Database: db, Schema: schema, Table: p.Table, Verb: "INSERT",
+		PK: pk, TakenAt: time.Now(),
+	}
+	if len(keys) == 0 {
+		return snap, 0, nil
+	}
+	keyIdx := make([]int, len(pk))
+	for i := range keyIdx {
+		keyIdx[i] = i
+	}
+	rc, types, post, err := r.readRowsByKeys(pk, keyIdx, keys)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(post) != len(keys) {
+		return nil, 0, apimsg.Errorf("插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效", len(keys), len(post))
+	}
+	snap.Columns, snap.Types, snap.Post = rc, types, post
+	return snap, affected, nil
+}
+
+// mysqlColumns:表的列(按定义顺序)与自增列(没有时为 "")。
+func (r *rbRun) mysqlColumns(schema string) ([]string, string, error) {
+	rows, err := r.tx.QueryContext(r.ctx, `SELECT COLUMN_NAME, EXTRA FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`, schema, r.plan.Table)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	var cols []string
+	auto := ""
+	for rows.Next() {
+		var name, extra string
+		if err := rows.Scan(&name, &extra); err != nil {
+			return nil, "", err
+		}
+		cols = append(cols, name)
+		if strings.Contains(strings.ToLower(extra), "auto_increment") {
+			auto = name
+		}
+	}
+	return cols, auto, rows.Err()
+}
+
+var mysqlNumLitRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+// mysqlLiteral:一格是不是字面量(数字,或单 / 双引号字符串),是的话返回它的值的文本。NULL、DEFAULT、表达式都不是。
+// 字符串里不会有反斜杠(解析时已拒绝),引号按加倍转义还原。
+func mysqlLiteral(cell string) (string, bool) {
+	c := strings.TrimSpace(cell)
+	if mysqlNumLitRe.MatchString(c) {
+		return c, true
+	}
+	if len(c) >= 2 && (c[0] == '\'' || c[0] == '"') && c[len(c)-1] == c[0] {
+		q := string(c[0])
+		inner := c[1 : len(c)-1]
+		if strings.Contains(strings.ReplaceAll(inner, q+q, ""), q) {
+			return "", false
+		}
+		return strings.ReplaceAll(inner, q+q, q), true
+	}
+	return "", false
+}
+
+// mysqlNoValue:自增列的这一格等于没给值(NULL、DEFAULT)。0 不算:取决于 sql_mode。
+func mysqlNoValue(cell string) bool {
+	switch strings.ToUpper(strings.TrimSpace(cell)) {
+	case "NULL", "DEFAULT":
+		return true
+	}
+	return false
 }

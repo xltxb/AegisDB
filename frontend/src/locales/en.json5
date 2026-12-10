@@ -1944,8 +1944,8 @@
     ma3ea1091: 'A MongoDB backup must be db.collection.aggregate([… {\'{\'}{\'$\'}out: "new_collection"{\'}\'}])',
     // MongoDB 认证库写法不对:%s
     md51f88d5: 'Invalid MongoDB authentication database: {0}',
-    // MySQL 系的 INSERT 暂不做回滚快照
-    m483a6017: 'INSERT on MySQL-family engines does not take rollback snapshots yet',
+    // MySQL 系的 INSERT … SELECT 认不出插入了哪几行
+    m693d0f25: 'On MySQL-family engines, INSERT … SELECT does not reveal which rows were inserted',
     // NOT IN (子查询) 在有 NULL 时结果不符直觉且无法下推,应改写为 NOT EXISTS
     mf71469ee: 'NOT IN (subquery) behaves counter-intuitively with NULLs and cannot be pushed down; rewrite it as NOT EXISTS',
     // NUMBER 未指定精度,建议写明 NUMBER(p[,s]) 以避免存储与比较开销
@@ -2026,6 +2026,8 @@
     mc7fd8721: 'Foreign key constraints are not recommended on TiDB; enforce referential integrity in the application',
     // TiDB 的分区表功能在当前版本尚不完善,建议改用普通表(TiDB 本身已按 Region 分片)
     m88b47181: 'TiDB partitioned tables are not mature in the current version; use a regular table (TiDB already shards by Region)',
+    // TiDB 的自增值按批分配,多行插入认不出各行的主键
+    ma746c81d: 'TiDB allocates auto-increment values in batches, so the keys of a multi-row insert cannot be told',
     // Trino 一次只能执行一条语句
     m4f440da6: 'Trino runs one statement at a time',
     // Trino 的元数据按 catalog 探查:请在库字段里填 catalog
@@ -2044,6 +2046,8 @@
     m1ee9685c: 'The URL has no host name',
     // USE 不在网关执行:切 keyspace 用终端的 \c keyspace,或在连接上填默认 keyspace;语句里也可以写 keyspace.表
     ma53ac1f7: 'USE is not run through the gateway: switch keyspaces with \\c <keyspace> in the terminal, or set the default keyspace on the connection; statements can also write keyspace.table',
+    // VALUES 的列数与列清单对不上
+    m35152da1: 'The VALUES row length does not match the column list',
     // VARCHAR(%d) 超过约定上限 %d,超长文本建议独立表存储
     mb0c7a294: 'VARCHAR({0}) exceeds the agreed limit of {1}; store long text in a separate table',
     // WHERE CURRENT OF 游标
@@ -3090,6 +3094,8 @@
     mc3c1bae2: 'Submit failed: {0}',
     // 插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效
     m00dfa93f: 'Inserted {0} row(s) but read back {1} by primary key; they do not match. Rolled back, the statement did not take effect',
+    // 插入了 %d 行,语句里写了 %d 行,对不上;已回滚,语句未生效
+    m8e4b8786: 'Inserted {0} row(s) but the statement lists {1}; they do not match. Rolled back, the statement did not take effect',
     // 操作失败
     m09e424b5: 'Operation failed',
     // 操作的参数要是一个 JSON 对象
@@ -3210,6 +3216,8 @@
     mc5a454c8: 'The validity must be between 1 and {0} days',
     // 服务器内部错误
     mf7b95322: 'Internal server error',
+    // 服务器的 innodb_autoinc_lock_mode 不保证一条语句分到连续的自增值,多行插入认不出各行的主键
+    m665d0db6: 'The server innodb_autoinc_lock_mode does not guarantee consecutive auto-increment values within a statement, so the keys of a multi-row insert cannot be told',
     // 服务账号 %s 不能带平台管理员角色:它的唯一入口是 API 凭据
     mab79db79: 'Service account {0} cannot hold the platform admin role: its only entry point is API credentials',
     // 服务账号不存在
@@ -3584,6 +3592,8 @@
     md158bd86: 'The masking method must be partial / full / hash',
     // 自动执行
     mb0120a79: 'Auto-execute',
+    // 自增列写了 0,是否生成自增值取决于 sql_mode,认不出插入行的主键
+    m8f10da1e: 'The auto-increment column is given 0; whether that generates a value depends on sql_mode, so the inserted key cannot be told',
     // 至少保留一个分层标签
     mfc9decee: 'At least one tier label must remain',
     // 至少保留一个环境
@@ -3694,6 +3704,10 @@
     m7771c960: 'Unrecognised content after VALUES',
     // 认不出别名
     m9cdfe4f3: 'Unrecognised alias',
+    // 认不出插入行的主键:主键不全是写明的字面量,也不是没给值的自增列
+    m292f0d6a: 'Cannot tell the inserted keys: the primary key is neither all literal values nor an auto-increment column left empty',
+    // 认不出插入行的主键:有的行写了自增列的值,有的没写
+    m2f626109: 'Cannot tell the inserted keys: some rows give the auto-increment column a value and some do not',
     // 认不出的 DELETE
     m7fd872c9: 'Unrecognised DELETE',
     // 认不出的 INSERT
