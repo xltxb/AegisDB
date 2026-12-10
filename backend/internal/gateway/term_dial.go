@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	mssql "github.com/microsoft/go-mssqldb"
 )
 
 // countingConnector 包一层底层驱动的 Connector:每成功建立一条物理连接就 +1。
@@ -28,7 +30,25 @@ func (c countingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err == nil {
 		c.n.Add(1)
 	}
+	if mc, ok := conn.(*mssql.Conn); ok {
+		return keepSessionConn{mc}, nil
+	}
 	return conn, err
+}
+
+// keepSessionConn:独占会话(终端标签、执行会话)上的 SQL Server 连接不做会话重置(#415)。
+//
+// database/sql 每次复用连接都调 ResetSession;go-mssqldb 因此在下一次请求上带 RESETCONNECTION,服务器
+// 随之回滚未提交的事务、清掉临时表和 SET 选项 —— 独占会话上的事务就跨不过下一条语句:BEGIN TRAN 之后的
+// UPDATE 被自动提交,ROLLBACK TRAN 报 3903。这两种会话本来就是一个人一条连接、要保住会话状态的。
+// 连接坏了照样报 ErrBadConn,交给 database/sql 换新连接(建连计数会让回执里写明"已重连")。
+type keepSessionConn struct{ *mssql.Conn }
+
+func (c keepSessionConn) ResetSession(context.Context) error {
+	if !c.Conn.IsValid() {
+		return driver.ErrBadConn
+	}
+	return nil
 }
 
 func (c countingConnector) Driver() driver.Driver { return c.base.Driver() }
