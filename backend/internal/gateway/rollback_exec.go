@@ -229,6 +229,14 @@ func (r *rbRun) q(name string) string {
 
 func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error) {
 	p := r.plan
+	// 解析按 standard_conforming_strings=on 读字符串;字符串里有反斜杠时先在这个会话上核对,不是 on 就不做
+	// (否则锁读语句里可能被拼进第二条语句,#407)
+	if p.PGBackslash {
+		var scs string
+		if err := r.tx.QueryRowContext(r.ctx, "SHOW standard_conforming_strings").Scan(&scs); err != nil || scs != "on" {
+			return nil, 0, noSnapshot(apimsg.Errorf("字符串里有反斜杠,它是不是转义取决于服务器的 standard_conforming_strings"))
+		}
+	}
 	pk, err := r.primaryKey()
 	if err != nil {
 		return nil, 0, err

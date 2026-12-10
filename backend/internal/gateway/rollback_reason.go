@@ -47,6 +47,8 @@ func dmlReason(u *sqlutil.ErrDMLUnsupported) error {
 		return apimsg.Errorf("标识符的引号没有合上")
 	case "注释没有合上":
 		return apimsg.Errorf("注释没有合上")
+	case "块注释里套了块注释":
+		return apimsg.Errorf("块注释里套了块注释")
 	case "空语句":
 		return apimsg.Errorf("空语句")
 	case "美元引号没有合上":

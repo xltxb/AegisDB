@@ -44,6 +44,9 @@ type DML struct {
 	StmtEnd int
 	// InsertBodyPos:INSERT 里 VALUES / SELECT / DEFAULT VALUES 开始的位置(SQL Server 在它前面插 OUTPUT,#399)。
 	InsertBodyPos int
+	// PGBackslash:PG 的普通字符串里有反斜杠。这里按 standard_conforming_strings=on 解析(反斜杠是普通字符);
+	// 服务器不是 on 时两边对字符串在哪结束的看法会不同,执行器要先核对这个设置(#407)。
+	PGBackslash bool
 }
 
 // ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
@@ -93,12 +96,18 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 				i++
 			}
 		case c == '/' && i+1 < len(s) && s[i+1] == '*':
-			if d == DMLMySQL && i+2 < len(s) && (s[i+2] == '!' || s[i+2] == '+') {
+			// MariaDB 的 /*M!…*/ 也是可执行注释
+			if d == DMLMySQL && i+2 < len(s) && (s[i+2] == '!' || s[i+2] == '+' ||
+				(s[i+2] == 'M' || s[i+2] == 'm') && i+3 < len(s) && s[i+3] == '!') {
 				return nil, unsupported("语句里有 MySQL 的可执行注释或优化器提示")
 			}
 			j := strings.Index(s[i+2:], "*/")
 			if j < 0 {
 				return nil, unsupported("注释没有合上")
+			}
+			// PG 与 SQL Server 的块注释可以嵌套:注释里再出现 /* 时,服务器和这里对注释在哪结束的看法会不同
+			if (d == DMLPostgres || d == DMLMSSQL) && strings.Contains(s[i+2:i+2+j], "/*") {
+				return nil, unsupported("块注释里套了块注释")
 			}
 			i += j + 4
 		case d == DMLOracle && (c == 'q' || c == 'Q' || ((c == 'n' || c == 'N') && i+1 < len(s) && (s[i+1] == 'q' || s[i+1] == 'Q'))) &&
@@ -119,7 +128,8 @@ func dmlLex(sql string, d DMLDialect) ([]dmlTok, error) {
 			i = j
 		case c == '\'' || (c == '"' && d == DMLMySQL):
 			mode := quoteLiteral
-			if d == DMLMySQL {
+			switch d {
+			case DMLMySQL:
 				mode = quoteRejectBackslash
 			}
 			j, err := dmlQuoted(s, i, c, mode)
@@ -283,6 +293,25 @@ func oracleUpper(toks []dmlTok, parts []string) {
 	}
 }
 
+// pgLower:PG 不加引号的名字按小写存(只折 ASCII,与服务器一致)。
+func pgLower(toks []dmlTok, parts []string) {
+	k := 0
+	for _, t := range toks {
+		if t.kind == 'w' {
+			b := []byte(t.text)
+			for x, c := range b {
+				if c >= 'A' && c <= 'Z' {
+					b[x] = c + 32
+				}
+			}
+			parts[k] = string(b)
+			k++
+		} else if t.kind == 'q' {
+			k++
+		}
+	}
+}
+
 // oracleChecks:Oracle 里认不出的写法:表后面接 @dblink;顶层的 RETURN / RETURNING、LOG ERRORS。
 func oracleChecks(toks []dmlTok, i int) error {
 	if i < len(toks) && toks[i].kind == 'p' && toks[i].text == "@" {
@@ -389,6 +418,14 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	}
 	if len(parts) > 2 {
 		return nil, unsupported("表名层级太多:%s", strings.Join(parts, "."))
+	}
+	if d == DMLPostgres {
+		pgLower(toks[start:i], parts)
+		for _, t := range toks {
+			if t.kind == 's' && strings.HasPrefix(t.text, "'") && strings.Contains(t.text, `\`) {
+				out.PGBackslash = true
+			}
+		}
 	}
 	if d == DMLOracle {
 		oracleUpper(toks[start:i], parts)
@@ -628,6 +665,9 @@ var mssqlStmtWords = map[string]bool{
 	"USE": true, "PRINT": true, "RETURN": true, "GO": true, "GRANT": true, "REVOKE": true, "DENY": true, "COMMIT": true,
 	"ROLLBACK": true, "SAVE": true, "WAITFOR": true, "RAISERROR": true, "THROW": true, "BULK": true, "DBCC": true,
 	"BACKUP": true, "RESTORE": true, "KILL": true, "SHUTDOWN": true, "SELECT": true, "WITH": true, "OUTPUT": true, "OPTION": true,
+	"CHECKPOINT": true, "RECONFIGURE": true, "OPEN": true, "FETCH": true, "CLOSE": true, "DEALLOCATE": true, "GOTO": true,
+	"RECEIVE": true, "SEND": true, "GET": true, "MOVE": true, "READTEXT": true, "UPDATETEXT": true, "WRITETEXT": true,
+	"SETUSER": true, "REVERT": true, "ENABLE": true, "DISABLE": true,
 }
 
 // mssqlChecks:表之后(i 起)认不出的写法:表提示 WITH (…)、顶层的语句关键字、OUTPUT、OPTION;UPDATE 的 SET 只许一次。

@@ -2670,6 +2670,8 @@
     mc3704457: 'Online change did not complete',
     // 地址里的端口 %d 与 port %d 不一致
     maa8efc10: 'Port {0} in the address does not match port {1}',
+    // 块注释里套了块注释
+    mb5446f9e: 'A block comment is nested inside another block comment',
     // 备份/回滚点
     mb7cc1e28: 'Backup point',
     // 备份不能写回源容器 %s
@@ -2738,6 +2740,8 @@
     mf726d80c: 'Unclosed string quote',
     // 字符串里有反斜杠,它是不是转义取决于服务器的 sql_mode
     me1d8d548: 'A string contains a backslash; whether it escapes depends on the server sql_mode',
+    // 字符串里有反斜杠,它是不是转义取决于服务器的 standard_conforming_strings
+    m7e5e4bab: 'A string contains a backslash; whether it escapes depends on the server\'s standard_conforming_strings',
     // 字符集 %s 不符合规范,应为 %s
     m2bd239e2: 'Character set {0} does not meet the standard; it should be {1}',
     // 存储引擎 %s 不符合规范,应为 %s

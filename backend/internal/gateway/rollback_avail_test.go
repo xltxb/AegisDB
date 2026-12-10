@@ -55,3 +55,51 @@ func TestRollbackSnapshot_Availability(t *testing.T) {
 		})
 	}
 }
+
+// PG 不加引号的大写表名(#407):快照记的是小写的真名,回滚找得到表。
+func TestRollbackPG_UnquotedUpperTable(t *testing.T) {
+	conn, ok := rbConns(t)["PostgreSQL"]
+	if !ok {
+		t.Skip("没有 PG")
+	}
+	rawExec(t, conn, "DROP TABLE IF EXISTS rb_up", "CREATE TABLE rb_up (id INT PRIMARY KEY, a INT)", "INSERT INTO rb_up VALUES (1, 1)")
+	ctx := context.Background()
+	_, snap, err := RunWithRollbackSnapshot(ctx, conn, "UPDATE RB_UP SET a = 5 WHERE id = 1", 100, 30*time.Second, func(*rollback.Snapshot) error { return nil })
+	if err != nil || snap == nil || snap.Table != "rb_up" {
+		t.Fatalf("%+v %v", snap, err)
+	}
+	if _, err := RunRollbackMany(ctx, conn, []*rollback.Snapshot{snap}, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := rbQuery(t, conn, "SELECT a FROM rb_up WHERE id = 1"); got[0][0] != "1" {
+		t.Fatalf("回滚后应恢复: %v", got)
+	}
+}
+
+// PG 字符串里有反斜杠时核对 standard_conforming_strings(#407):会话里关掉了就不做快照,原语句不执行。
+func TestRollbackPG_BackslashNeedsSCS(t *testing.T) {
+	conn, ok := rbConns(t)["PostgreSQL"]
+	if !ok {
+		t.Skip("没有 PG")
+	}
+	rawExec(t, conn, "DROP TABLE IF EXISTS rb_scs", "CREATE TABLE rb_scs (id INT PRIMARY KEY, a TEXT)",
+		"INSERT INTO rb_scs VALUES (1, 'x'), (2, 'y')", "DROP TABLE IF EXISTS rb_scs_log", "CREATE TABLE rb_scs_log (n INT)")
+	sess, err := OpenExecSession(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	ctx := WithExecSession(context.Background(), sess)
+	if _, err := sess.db.ExecContext(ctx, "SET standard_conforming_strings = off"); err != nil {
+		t.Fatal(err)
+	}
+	stmt := `UPDATE rb_scs SET a = 'z' WHERE id = 1 OR 'x' = '\''; INSERT INTO rb_scs_log VALUES (1); --'`
+	_, _, err = RunWithRollbackSnapshot(ctx, conn, stmt, 100, 30*time.Second, func(*rollback.Snapshot) error { return nil })
+	var ns *NoSnapshotError
+	if !errors.As(err, &ns) {
+		t.Fatalf("standard_conforming_strings 关着时应算做不了快照: %v", err)
+	}
+	if got := rbQuery(t, conn, "SELECT COUNT(*) FROM rb_scs_log"); got[0][0] != "0" {
+		t.Fatalf("锁读里不该执行第二条语句: %v", got)
+	}
+}
