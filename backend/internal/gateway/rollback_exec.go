@@ -183,6 +183,12 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, err
 	}
 	dropUnchangedRows(snap)
+	// MySQL 系:记下会话时区,回滚时切到同一个时区(#417)
+	if engineFamily(conn.Engine) == familyMySQL && (len(snap.Pre) > 0 || len(snap.Post) > 0) {
+		if err := tx.QueryRowContext(ctx, "SELECT @@session.time_zone").Scan(&snap.TimeZone); err != nil {
+			return ExecResult{}, nil, err
+		}
+	}
 	// 没有改到任何行(条件没匹配上、没插入、UPDATE 的值都没变):照常提交,不留一份空快照,也不算"做不了快照"
 	if len(snap.Pre) == 0 && len(snap.Post) == 0 {
 		snap = nil

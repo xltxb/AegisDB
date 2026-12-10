@@ -157,6 +157,19 @@ func RunRollbackMany(ctx context.Context, conn *model.Connection, snaps []*rollb
 }
 
 func runRollbackTx(ctx context.Context, tx *sql.Tx, snap *rollback.Snapshot, out *RollbackRunResult, rules []SensitiveRule) error {
+	// MySQL 系:TIMESTAMP 按会话时区读写,切到做快照时的时区,用完切回(#417)
+	if snap.TimeZone != "" && engineFamily(snap.Engine) == familyMySQL {
+		var cur string
+		if err := tx.QueryRowContext(ctx, "SELECT @@session.time_zone").Scan(&cur); err != nil {
+			return err
+		}
+		if cur != snap.TimeZone {
+			if _, err := tx.ExecContext(ctx, "SET time_zone = ?", snap.TimeZone); err != nil {
+				return err
+			}
+			defer func() { _, _ = tx.ExecContext(context.WithoutCancel(ctx), "SET time_zone = ?", cur) }()
+		}
+	}
 	opt, err := rollbackOptions(ctx, tx, snap)
 	if err != nil {
 		return err
