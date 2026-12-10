@@ -1485,7 +1485,7 @@ export interface RollbackSnapshot {
   engine: string
   schemaName: string
   tableName: string
-  verb: 'UPDATE' | 'DELETE'
+  verb: 'UPDATE' | 'DELETE' | 'INSERT'
   pkCols: string
   setCols: string
   rowCount: number
@@ -1499,7 +1499,7 @@ export interface RollbackSnapshot {
 
 export interface RollbackPreview {
   snapshot: RollbackSnapshot
-  steps: { row: number; kind: 'insert' | 'update'; preview: string }[]
+  steps: { row: number; kind: 'insert' | 'update' | 'delete'; preview: string }[]
   total: number
   truncated: boolean
 }

@@ -1944,6 +1944,8 @@
     ma3ea1091: 'A MongoDB backup must be db.collection.aggregate([… {\'{\'}{\'$\'}out: "new_collection"{\'}\'}])',
     // MongoDB 认证库写法不对:%s
     md51f88d5: 'Invalid MongoDB authentication database: {0}',
+    // MySQL 系的 INSERT 暂不做回滚快照
+    m483a6017: 'INSERT on MySQL-family engines does not take rollback snapshots yet',
     // NOT IN (子查询) 在有 NULL 时结果不符直觉且无法下推,应改写为 NOT EXISTS
     mf71469ee: 'NOT IN (subquery) behaves counter-intuitively with NULLs and cannot be pushed down; rewrite it as NOT EXISTS',
     // NUMBER 未指定精度,建议写明 NUMBER(p[,s]) 以避免存储与比较开销
@@ -2238,8 +2240,8 @@
     ma2073de0: 'Unsupported operation',
     // 不支持的数据库引擎:%s
     m8e296cce: 'Unsupported database engine: {0}',
-    // 不是 UPDATE / DELETE
-    m59d19ce3: 'Not an UPDATE / DELETE',
+    // 不是 UPDATE / DELETE / INSERT
+    m36e1f90f: 'Not an UPDATE / DELETE / INSERT',
     // 不是本服务账号名下凭据提交的升级单,无权查看
     mc9316ace: 'This release was not submitted by a credential of this service account; you may not view it',
     // 不能停用最后一位管理员:停用之后没有人能再启用任何账户,只能直接改数据库。请先指派另一位管理员。
@@ -2920,6 +2922,8 @@
     m7b0ff132: 'Approval bot linked',
     // 已被 %s 终止
     m6e436095: 'Stopped by {0}',
+    // 带 %s 的写法
+    ma4b88f72: 'Form with {0}',
     // 带 %s 的多表写法
     m4bb5f722: 'Multi-table form with {0}',
     // 带 IGNORE 的写法
@@ -3084,6 +3088,8 @@
     m055edcc9: 'Commit failed; the statement did not take effect: {0}',
     // 提交失败:%s
     mc3c1bae2: 'Submit failed: {0}',
+    // 插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效
+    m00dfa93f: 'Inserted {0} row(s) but read back {1} by primary key; they do not match. Rolled back, the statement did not take effect',
     // 操作失败
     m09e424b5: 'Operation failed',
     // 操作的参数要是一个 JSON 对象
@@ -3312,6 +3318,8 @@
     m6cb37188: 'Key not found: {0}',
     // 没有找到集合 %s
     md79cea20: 'Collection {0} not found',
+    // 没有插入任何行,不需要回滚快照
+    m2a44e84e: 'No rows were inserted; no rollback snapshot needed',
     // 没有这个审批机器人渠道
     m1f930af0: 'No such approval bot channel',
     // 没有选定库,无法确定表 %s 的数据量
@@ -3674,16 +3682,24 @@
     md65c6fb8: 'Unbind failed',
     // 订阅 binlog(%s): %w
     m8c968946: 'Subscribing to the binlog ({0}): {1}',
+    // 认不出 INSERT 的列清单
+    m4988518b: 'Unrecognised INSERT column list',
     // 认不出 LIMIT
     mbd91dc65: 'Unrecognised LIMIT',
     // 认不出 ORDER BY
     m2cca9a1c: 'Unrecognised ORDER BY',
     // 认不出 SET 的列
     mafcc9159: 'Unrecognised SET column',
+    // 认不出 VALUES
+    mcb69dea7: 'Unrecognised VALUES',
+    // 认不出 VALUES 之后的内容
+    m7771c960: 'Unrecognised content after VALUES',
     // 认不出别名
     m9cdfe4f3: 'Unrecognised alias',
     // 认不出的 DELETE
     m7fd872c9: 'Unrecognised DELETE',
+    // 认不出的 INSERT
+    mbb07583d: 'Unrecognised INSERT',
     // 认不出的写法:%s
     mc4e1b6d3: 'Unsupported statement form: {0}',
     // 认不出表之后的内容

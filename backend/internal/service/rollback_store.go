@@ -111,7 +111,7 @@ func (s *Services) SaveRollbackSnapshot(meta RollbackSnapshotMeta, snap *rollbac
 		ConnectionID: meta.ConnectionID, Engine: snap.Engine, SchemaName: clipColumn(snap.Schema, 128),
 		Tbl: clipColumn(snap.Table, 128), Verb: snap.Verb,
 		PKCols: clipColumn(strings.Join(snap.PK, ","), 512), SetCols: clipColumn(strings.Join(snap.SetCols, ","), 1024),
-		RowCount: len(snap.Pre), Statement: clipColumn(meta.Statement, 2000),
+		RowCount: snapRowCount(snap), Statement: clipColumn(meta.Statement, 2000),
 		FileID: fileID, SHA256: hex.EncodeToString(sum[:]), SizeBytes: int64(len(sealed)),
 		Status: model.RollbackPending, CreatedBy: meta.CreatedBy, CreatedAt: now, UpdatedAt: now,
 		ExpiresAt: now.AddDate(0, 0, s.RollbackRetentionDays()),
@@ -234,4 +234,12 @@ func (s *Services) sweepRollbackOrphans(dir string, now time.Time) {
 			slog.Info("rollback retention: removed orphan file", "file", name)
 		}
 	}
+}
+
+// snapRowCount:快照涉及的行数(INSERT 是插入的行,其余是改 / 删之前的行)。
+func snapRowCount(s *rollback.Snapshot) int {
+	if s.Verb == "INSERT" {
+		return len(s.Post)
+	}
+	return len(s.Pre)
 }
