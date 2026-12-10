@@ -131,15 +131,18 @@ func TestCosmos_ExecuteAndBrowse(t *testing.T) {
 		t.Fatalf("分页上限: %d %s", n, res.Notice)
 	}
 
-	// 写
-	for q, want := range map[string]int{
-		`UpsertItem {"container": "aegis_orders", "partitionKey": "u2", "item": {"id": "3", "userId": "u2", "name": "wang2", "amount": 6}}`:                                                      1,
-		`PatchItem {"container": "aegis_orders", "id": "3", "partitionKey": "u2", "operations": [{"op": "incr", "path": "/amount", "value": 4}, {"op": "set", "path": "/flag", "value": true}]}`: 1,
-		`ReplaceItem {"container": "aegis_many", "id": "m0", "partitionKey": "p0", "item": {"id": "m0", "k": "p0", "v": 100}}`:                                                                   1,
-		`DeleteItem {"container": "aegis_many", "id": "m1", "partitionKey": "p1"}`:                                                                                                               1,
+	// 写:按顺序执行(先 Upsert 再 Patch;放在 map 里遍历顺序随机,Patch 先跑会被 Upsert 整个覆盖)
+	for _, w := range []struct {
+		q    string
+		want int
+	}{
+		{`UpsertItem {"container": "aegis_orders", "partitionKey": "u2", "item": {"id": "3", "userId": "u2", "name": "wang2", "amount": 6}}`, 1},
+		{`PatchItem {"container": "aegis_orders", "id": "3", "partitionKey": "u2", "operations": [{"op": "incr", "path": "/amount", "value": 4}, {"op": "set", "path": "/flag", "value": true}]}`, 1},
+		{`ReplaceItem {"container": "aegis_many", "id": "m0", "partitionKey": "p0", "item": {"id": "m0", "k": "p0", "v": 100}}`, 1},
+		{`DeleteItem {"container": "aegis_many", "id": "m1", "partitionKey": "p1"}`, 1},
 	} {
-		if r := run(q); r.Rows != want {
-			t.Errorf("%s: %+v", q, r)
+		if r := run(w.q); r.Rows != w.want {
+			t.Errorf("%s: %+v", w.q, r)
 		}
 	}
 	if r = run(`SELECT o.name, o.amount, o.flag FROM aegis_orders o WHERE o.userId = 'u2'`); !slices.Equal(rows(r), []string{"wang2|10|true"}) {
