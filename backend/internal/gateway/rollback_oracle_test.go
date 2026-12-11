@@ -118,3 +118,39 @@ func TestConnInTransaction_Oracle(t *testing.T) {
 		t.Errorf("回滚之后不该在事务里: %v %v", in, err)
 	}
 }
+
+// Oracle 的 UPDATE 核对实际改到的行(#452):拿一份条件不同的计划去跑,改到的不是锁读出的那一行时核对失败。
+func TestRollbackOracle_UpdateVerifiesActualRows(t *testing.T) {
+	conn := testOracle(t)
+	rawExec(t, conn, "BEGIN EXECUTE IMMEDIATE 'DROP TABLE rb_ora_vf PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;",
+		"CREATE TABLE rb_ora_vf (id NUMBER PRIMARY KEY, a NUMBER)", "INSERT INTO rb_ora_vf VALUES (1, 0)", "INSERT INTO rb_ora_vf VALUES (2, 0)")
+	plan, err := RollbackPlan(conn.Engine, "UPDATE rb_ora_vf SET a = 1 WHERE id = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, release, err := openConn(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	r := rbRun{ctx: ctx, tx: tx, engine: conn.Engine, plan: plan}
+	if _, _, err := r.run("UPDATE rb_ora_vf SET a = 1 WHERE id = 2", 100); err == nil {
+		t.Fatal("实际改到的不是锁读出的行,核对应失败")
+	}
+	// 对得上时照常
+	tx2, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx2.Rollback() }()
+	r2 := rbRun{ctx: ctx, tx: tx2, engine: conn.Engine, plan: plan}
+	if snap, n, err := r2.run("UPDATE rb_ora_vf SET a = 1 WHERE id = 1", 100); err != nil || n != 1 || len(snap.Pre) != 1 {
+		t.Fatalf("对得上时应照常: %v %d %v", snap, n, err)
+	}
+}

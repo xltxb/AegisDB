@@ -47,6 +47,9 @@ type DML struct {
 	// PGBackslash:PG 的普通字符串里有反斜杠。这里按 standard_conforming_strings=on 解析(反斜杠是普通字符);
 	// 服务器不是 on 时两边对字符串在哪结束的看法会不同,执行器要先核对这个设置(#407)。
 	PGBackslash bool
+	// UpdateOutputPos:UPDATE 里 WHERE 关键字的位置,没有 WHERE 时是语句末尾。SQL Server 在这里插 OUTPUT 子句,
+	// 取回实际改到的行(#452)。
+	UpdateOutputPos int
 }
 
 // ErrDMLUnsupported 是"认不出"的原因。Format / Args 是原因的格式串与参数:调用方(gateway)按 Format
@@ -495,9 +498,16 @@ func ParseDML(sql string, d DMLDialect) (*DML, error) {
 	if _, ok := clauses["RETURNING"]; ok {
 		return nil, unsupported("带 RETURNING 的写法")
 	}
+	out.UpdateOutputPos = out.StmtEnd
 	if w, ok := clauses["WHERE"]; ok {
 		if len(w) == 0 {
 			return nil, unsupported("WHERE 后面是空的")
+		}
+		for j := 1; j < len(toks); j++ {
+			if toks[j].pos == w[0].pos {
+				out.UpdateOutputPos = toks[j-1].pos // WHERE 关键字本身
+				break
+			}
 		}
 		if w[0].is("CURRENT") && len(w) > 1 && w[1].is("OF") {
 			return nil, unsupported("WHERE CURRENT OF 游标")

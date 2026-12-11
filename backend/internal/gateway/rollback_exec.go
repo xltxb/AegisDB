@@ -216,6 +216,35 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 // 好几份拷贝,大字段的表一条语句就能撑爆网关。超过按"做不了快照"处理。
 var rbMaxSnapshotBytes = 64 << 20
 
+// oracleRowIDs:锁读出的那批行的 ROWID(按主键读)。
+func (r *rbRun) oracleRowIDs(pk []string, pkIdx []int, rows [][]rollback.Value) ([]string, error) {
+	var out []string
+	for s := 0; s < len(rows); s += rbBatch {
+		e := min(s+rbBatch, len(rows))
+		w, args, err := r.pkWhere(pk, pkIdx, rows[s:e])
+		if err != nil {
+			return nil, err
+		}
+		rs, err := r.tx.QueryContext(r.ctx, "SELECT ROWIDTOCHAR(ROWID) FROM "+r.target()+" WHERE "+w, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rs.Next() {
+			var id string
+			if err := rs.Scan(&id); err != nil {
+				rs.Close()
+				return nil, err
+			}
+			out = append(out, id)
+		}
+		rs.Close()
+		if err := rs.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // rbRowKey:一行在 idx 那几列上的值拼成的键,用来比较主键集合。
 func rbRowKey(row []rollback.Value, idx []int) string {
 	var b strings.Builder
@@ -331,7 +360,19 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 	// 执行。PG 的 UPDATE 接上 RETURNING 主键:实际改到的是哪几行由服务器说,核对时与锁读出的一行一行对(#411)
 	var affected int64
 	var returned [][]rollback.Value
-	if p.Verb == "UPDATE" && engineFamily(r.engine) == familyPostgres && p.StmtEnd > 0 && p.StmtEnd <= len(stmt) {
+	keysChecked := false // 取回了实际改到的行的主键,核对时与锁读出的一行一行对
+	mssqlOutput := false
+	if p.Verb == "UPDATE" && isMSSQL(r.engine) && p.UpdateOutputPos > 0 && p.UpdateOutputPos <= p.StmtEnd && p.StmtEnd <= len(stmt) {
+		// 表上有启用的触发器时 SQL Server 不许不带 INTO 的 OUTPUT:仍按行数核对
+		var trig int
+		if err := r.tx.QueryRowContext(r.ctx, "SELECT COUNT(*) FROM sys.triggers WHERE parent_id = OBJECT_ID(@p1) AND is_disabled = 0",
+			r.q(schema)+"."+r.q(p.Table)).Scan(&trig); err != nil {
+			return nil, 0, err
+		}
+		mssqlOutput = trig == 0
+	}
+	switch {
+	case p.Verb == "UPDATE" && engineFamily(r.engine) == familyPostgres && p.StmtEnd > 0 && p.StmtEnd <= len(stmt):
 		qcols := make([]string, len(pk))
 		for i, k := range pk {
 			qcols[i] = r.q(k)
@@ -340,8 +381,39 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 		if err != nil {
 			return nil, 0, err
 		}
-		returned, affected = rows, int64(len(rows))
-	} else {
+		returned, affected, keysChecked = rows, int64(len(rows)), true
+	case p.Verb == "UPDATE" && IsOracleEngine(r.engine) && p.StmtEnd > 0 && p.StmtEnd <= len(stmt):
+		// Oracle:PL/SQL 块包住原语句,RETURNING ROWID BULK COLLECT 取回实际改到的行,逐个核对是否都在锁读出的
+		// 那批行里(#452)。原语句的 ROWID 在 UPDATE 前后不变(改主键已拒;分区键被改、行迁移了会对不上,按失败处理)。
+		rowids, err := r.oracleRowIDs(pk, pkIdx, pre)
+		if err != nil {
+			return nil, 0, err
+		}
+		block := "DECLARE TYPE rt IS TABLE OF VARCHAR2(64); r rt; bad PLS_INTEGER := 0; BEGIN " + stmt[:p.StmtEnd] +
+			" RETURNING ROWIDTOCHAR(ROWID) BULK COLLECT INTO r; FOR i IN 1 .. r.COUNT LOOP" +
+			" IF DBMS_LOB.INSTR(:1, '|' || r(i) || '|') = 0 THEN bad := bad + 1; END IF; END LOOP; :2 := r.COUNT; :3 := bad; END;"
+		var n, bad int64
+		if _, err := r.tx.ExecContext(r.ctx, block, goora.Clob{String: "|" + strings.Join(rowids, "|") + "|", Valid: true},
+			goora.Out{Dest: &n}, goora.Out{Dest: &bad}); err != nil {
+			return nil, 0, err
+		}
+		if bad > 0 {
+			return nil, 0, apimsg.Errorf("实际改到的行不在锁读出的行里;已回滚,语句未生效")
+		}
+		affected = n
+	case mssqlOutput:
+		// SQL Server:SET 之后、WHERE 之前插 OUTPUT inserted.<主键>(#452)
+		outs := make([]string, len(pk))
+		for i, k := range pk {
+			outs[i] = "inserted." + r.q(k)
+		}
+		q := stmt[:p.UpdateOutputPos] + " OUTPUT " + strings.Join(outs, ", ") + " " + stmt[p.UpdateOutputPos:p.StmtEnd]
+		_, _, rows, err := r.read(q, nil, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		returned, affected, keysChecked = rows, int64(len(rows)), true
+	default:
 		res, err := r.tx.ExecContext(r.ctx, stmt)
 		if err != nil {
 			return nil, 0, err
@@ -384,7 +456,7 @@ func (r *rbRun) run(stmt string, maxRows int) (*rollback.Snapshot, int64, error)
 			return nil, 0, apimsg.Errorf("改动了 %d 行,锁读出 %d 行(其中值变了的 %d 行),对不上;已回滚,语句未生效", affected, len(pre), changed)
 		}
 		// PG:RETURNING 回来的主键集合必须正好是锁读出的那些
-		if returned != nil || engineFamily(r.engine) == familyPostgres && affected > 0 {
+		if keysChecked {
 			seen := map[string]bool{}
 			for _, row := range pre {
 				seen[rbRowKey(row, pkIdx)] = true
