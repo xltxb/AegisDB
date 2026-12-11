@@ -112,3 +112,25 @@ func (r *Repo) ListTempRoleGrants(status string, limit int) ([]model.TempRoleGra
 	err := q.Order("id desc").Limit(limit).Find(&out).Error
 	return out, err
 }
+
+// ActiveTempRoleGrants 是此刻生效中的全部临时角色(复核用)。
+func (r *Repo) ActiveTempRoleGrants(now time.Time) ([]model.TempRoleGrant, error) {
+	var out []model.TempRoleGrant
+	err := r.db.Where("status = ? AND starts_at <= ? AND ends_at > ?", model.TempRoleActive, now, now).Order("ends_at asc").Find(&out).Error
+	return out, err
+}
+
+// LastAuditAtByActor 是每个人最近一次某类审计事件(login / exec)的时间。
+func (r *Repo) LastAuditAtByActor(eventType string) (map[int64]time.Time, error) {
+	var rows []struct {
+		ActorID int64
+		At      time.Time
+	}
+	err := r.db.Model(&model.AuditLog{}).Select("actor_id, MAX(occurred_at) AS at").
+		Where("event_type = ? AND actor_id > 0", eventType).Group("actor_id").Scan(&rows).Error
+	out := make(map[int64]time.Time, len(rows))
+	for _, x := range rows {
+		out[x.ActorID] = x.At
+	}
+	return out, err
+}

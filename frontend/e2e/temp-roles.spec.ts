@@ -138,3 +138,47 @@ test('权限页 · 临时角色分页:按状态筛、撤销时带上原因', asy
   await expect(page.getByTestId('tr-row')).toContainText('已过期')
   await expect(page.getByTestId('tr-revoke')).toHaveCount(0) // 已过期的不能撤销
 })
+
+const REVIEW = {
+  generatedAt: '2026-12-11T10:00:00Z', staleDays: 90,
+  rows: [
+    { userId: 1, name: 'Lin Wei', email: 'linwei@aegisdb.io', dept: 'DBA 组', status: 'active', kind: 'human', roles: ['平台管理员'], tags: [],
+      tempRoles: [], queryGrants: [], lastLogin: '2026-12-11T09:00:00Z', stale: false, expiring: false },
+    { userId: 5, name: 'Zhao Lei', email: 'zhaolei@aegisdb.io', dept: '研发一部', status: 'active', kind: 'human', roles: ['研发只读'], tags: ['analytics'],
+      tempRoles: [{ role: '订单库临时', endsAt: '2026-12-13T09:00:00Z' }], queryGrants: [{ source: 'analytics-ro', db: 'events', endsAt: '2027-01-10T00:00:00Z' }],
+      lastLogin: '2026-12-10T09:00:00Z', stale: false, expiring: true },
+    { userId: 6, name: 'Sun Qi', email: 'sunqi@aegisdb.io', dept: '数据平台', status: 'active', kind: 'human', roles: ['DBA L2'], tags: [],
+      tempRoles: [], queryGrants: [], stale: true, expiring: false },
+  ],
+}
+
+test('权限页 · 复核:各项权限与最近活动、按很久没用 / 快到期筛、导出 CSV', async ({ page }) => {
+  await openPerms(page)
+  let exported = ''
+  await page.route('**/api/v1/access-review', (r) => r.fulfill(envelope(REVIEW)))
+  await page.route('**/api/v1/access-review/export*', (r) => {
+    exported = new URL(r.request().url()).searchParams.get('lang') || ''
+    return r.fulfill({ status: 200, contentType: 'text/csv', body: '﻿用户,邮箱\n' })
+  })
+  await page.getByTestId('tab-review').click()
+  await expect(page.getByTestId('ar-row')).toHaveCount(3)
+  const zl = page.getByTestId('ar-row').filter({ hasText: 'Zhao Lei' })
+  await expect(zl).toContainText('订单库临时(2026-12-13)')
+  await expect(zl).toContainText('analytics-ro/events(2027-01-10)')
+  await expect(zl).toContainText('单独设的标签: analytics')
+  await expect(zl.getByTestId('ar-expiring')).toBeVisible()
+
+  await page.getByTestId('ar-f-stale').click()
+  await expect(page.getByTestId('ar-row')).toHaveCount(1)
+  await expect(page.getByTestId('ar-row')).toContainText('Sun Qi')
+  await page.getByTestId('ar-f-expiring').click()
+  await expect(page.getByTestId('ar-row')).toHaveText([/Zhao Lei/])
+  await page.getByTestId('ar-f-all').click()
+  await page.getByTestId('ar-search').fill('数据平台')
+  await expect(page.getByTestId('ar-row')).toHaveText([/Sun Qi/])
+
+  const dl = page.waitForEvent('download')
+  await page.getByTestId('ar-export').click()
+  expect((await dl).suggestedFilename()).toMatch(/^access-review-\d{4}-\d{2}-\d{2}\.csv$/)
+  expect(exported).toBe('zh')
+})

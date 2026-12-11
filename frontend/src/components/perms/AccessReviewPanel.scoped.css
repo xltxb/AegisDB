@@ -1,0 +1,36 @@
+/* 表格与筛选条沿用查询授权面板的样式(隔离样式一个组件只认一份,复制过来) */
+.qgp { display: flex; flex-direction: column; gap: 12px; }
+.qgf { display: flex; flex-wrap: wrap; gap: 8px; }
+.qgsearch { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-card); color: var(--text-faint); }
+.qgsearch input { border: 0; outline: none; background: transparent; color: var(--text-body); font: 500 12.5px var(--font-body); width: 180px; }
+.qgsel { height: 32px; padding: 0 8px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-card); color: var(--text-body); font: 500 12.5px var(--font-body); }
+.qgnew { margin-left: auto; }
+.qgt { border: 1px solid var(--border-subtle); border-radius: 12px; overflow: hidden; background: var(--surface-card); }
+.qgh, .qgr { display: grid; grid-template-columns: minmax(160px, 1.6fr) minmax(140px, 1.4fr) 120px 170px minmax(140px, 1.3fr) 110px; gap: 10px; align-items: center; padding: 9px 14px; }
+.qgh { background: var(--surface-sunken); font: 600 11px var(--font-body); color: var(--text-faint); border-bottom: 1px solid var(--border-subtle); }
+.qgr { border-bottom: 1px solid var(--border-subtle); }
+.qgr:last-child { border-bottom: 0; }
+.cell { min-width: 0; }
+.b { font: 600 12.5px var(--font-body); color: var(--text-strong); }
+.s { font: 500 11.5px var(--font-body); color: var(--text-muted); }
+.mono { font-family: var(--font-mono); }
+.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--accent-subtle); color: var(--accent-text); font-size: 10.5px; }
+.st { display: flex; align-items: center; gap: 6px; }
+.pill { padding: 2px 8px; border-radius: 999px; font: 600 11px var(--font-body); white-space: nowrap; background: var(--surface-sunken); color: var(--text-muted); }
+.pill.active { background: var(--success-subtle); color: var(--success-text); }
+.pill.pending { background: var(--accent-subtle); color: var(--accent-text); }
+.pill.revoked { background: var(--danger-subtle); color: var(--danger-text); }
+.rv { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-card); color: var(--text-muted); cursor: pointer; }
+.rv:hover { color: var(--danger-text); border-color: var(--danger-text); }
+.qgempty { padding: 22px; text-align: center; font: 500 12.5px var(--font-body); color: var(--text-faint); }
+@media (max-width: 900px) { .qgh { display: none; } .qgh, .qgr { grid-template-columns: 1fr 1fr; } }
+.pill.expired { background: var(--surface-sunken); color: var(--text-faint); }
+/* 复核(#479) */
+.qgh.arg, .qgr.arg { grid-template-columns: minmax(170px, 1.4fr) minmax(160px, 1.4fr) minmax(140px, 1.2fr) minmax(160px, 1.4fr) 210px; align-items: start; }
+.archips { display: flex; gap: 6px; flex-wrap: wrap; }
+.archip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--surface-card); color: var(--text-muted); font: 600 12px var(--font-body); cursor: pointer; }
+.archip.on { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-subtle); }
+.arn { font-weight: 700; }
+.armute { margin-left: 6px; font: 500 11px var(--font-body); color: var(--text-faint); }
+.arflags { margin-top: 4px; display: flex; gap: 5px; }

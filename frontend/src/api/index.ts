@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride, WeeklyList, WeeklyReport, RequestableRoles, MyTempRole, TempRoleRow } from '@/types'
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride, WeeklyList, WeeklyReport, RequestableRoles, MyTempRole, TempRoleRow, AccessReviewData } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
 // from/to window takes precedence over the relative range on the backend.
@@ -246,6 +246,9 @@ export const api = {
   relinquishTempRole: (id: number) => http.post<any, Envelope<null>>(`/temp-roles/${id}/relinquish`).then(ok),
   tempRoles: (status = '') => http.get<any, Envelope<TempRoleRow[]>>('/temp-roles', { params: { status } }).then(ok),
   revokeTempRole: (id: number, reason: string) => http.post<any, Envelope<null>>(`/temp-roles/${id}/revoke`, { reason }).then(ok),
+  // ---- 权限复核(#479)----
+  accessReview: () => http.get<any, Envelope<AccessReviewData>>('/access-review').then(ok),
+  accessReviewExport: (lang: string) => http.get<any, Blob>('/access-review/export', { params: { lang }, responseType: 'blob' }),
   // ---- 慢查询与风险语句周报(#465)----
   weeklyList: () => http.get<any, Envelope<WeeklyList>>('/weekly-reports').then(ok),
   weeklyReport: (week: string) => http.get<any, Envelope<WeeklyReport>>('/weekly-reports/' + encodeURIComponent(week)).then(ok),

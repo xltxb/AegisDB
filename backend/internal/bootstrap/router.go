@@ -262,6 +262,9 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.POST("/temp-roles/:id/renew", h.RenewTempRole)
 		a.POST("/temp-roles/:id/relinquish", h.RelinquishTempRole)
 		a.GET("/temp-roles", menu("perms"), admin, h.ListTempRoles)
+		// 权限复核(#479):平台管理员与审计员(与全量审计同一道闸,含管理后台 IP 白名单与空闲超时)
+		a.GET("/access-review", middleware.AuditReader(repo), h.AccessReview)
+		a.GET("/access-review/export", middleware.AuditReader(repo), h.ExportAccessReview)
 		a.POST("/temp-roles/:id/revoke", menu("perms"), admin, h.RevokeTempRole)
 		// 查询授权总表:看归 perms(谁能查哪个库,是权限的一部分),撤销只给管理员。
 		a.GET("/query-grants", menu("perms"), admin, h.ListQueryGrants)

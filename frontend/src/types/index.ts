@@ -1531,3 +1531,13 @@ export interface RequestableRoles { roles: RequestableRole[]; ownTagsOverride: b
 export type TempRoleStatus = 'pending' | 'active' | 'expired' | 'revoked' | 'rejected' | 'cancelled' | 'merged'
 export interface MyTempRole { id: number; roleId: number; roleName: string; days: number; status: TempRoleStatus; startsAt: string; endsAt: string; apNo: string; reason: string; approver: string }
 export interface TempRoleRow { id: number; userId: number; roleId: number; userName: string; email: string; roleName: string; status: TempRoleStatus; startsAt: string; endsAt: string; apNo: string; reason: string; approver: string; revokedBy?: string; days: number }
+
+// ---- 权限复核(#479)----
+export interface AccessReviewRow {
+  userId: number; name: string; email: string; dept: string; status: string; kind: string
+  roles: string[]; tags: string[]
+  tempRoles: { role: string; endsAt: string }[]
+  queryGrants: { source: string; db: string; endsAt: string }[]
+  lastLogin?: string; lastExec?: string; stale: boolean; expiring: boolean
+}
+export interface AccessReviewData { generatedAt: string; staleDays: number; rows: AccessReviewRow[] }
