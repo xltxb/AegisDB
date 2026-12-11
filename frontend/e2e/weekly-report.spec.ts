@@ -36,7 +36,7 @@ async function open(page: Page, opts: { admin: boolean; full: boolean; items?: s
   await page.route(/\/api\/v1\/weekly-reports\/\d{4}-\d{2}-\d{2}$/, (r) => {
     const week = r.request().url().split('/').pop()!
     gets.push(week)
-    if (week === '2026-11-16') return r.fulfill(failure(40400, '这一周还没有周报'))
+    if (week === '2026-11-16') return r.fulfill(failure('这一周还没有周报'))
     return r.fulfill(envelope(REPORT(week, opts.full)))
   })
   return { gets, posts }

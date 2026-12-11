@@ -24,3 +24,4 @@
 .rv:hover { color: var(--danger-text); border-color: var(--danger-text); }
 .qgempty { padding: 22px; text-align: center; font: 500 12.5px var(--font-body); color: var(--text-faint); }
 @media (max-width: 900px) { .qgh { display: none; } .qgh, .qgr { grid-template-columns: 1fr 1fr; } }
+.pill.expired { background: var(--surface-sunken); color: var(--text-faint); }

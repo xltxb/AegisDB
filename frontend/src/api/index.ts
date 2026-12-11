@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride, WeeklyList, WeeklyReport } from '@/types'
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride, WeeklyList, WeeklyReport, RequestableRoles, MyTempRole, TempRoleRow } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
 // from/to window takes precedence over the relative range on the backend.
@@ -233,6 +233,19 @@ export const api = {
     http.post<any, Envelope<QueryGrantRequest>>('/bizquery/apply', body).then(ok),
   myBizApplies: () => http.get<any, Envelope<QueryGrantRequest[]>>('/bizquery/apply/mine').then(ok),
   cancelBizApply: (id: number) => http.post<any, Envelope<any>>(`/bizquery/apply/${id}/cancel`).then(ok),
+  // ---- 临时角色(权限申请自助化)----
+  setRoleRequestable: (id: number, requestable: boolean, maxDays: number) =>
+    http.put<any, Envelope<RoleDetail>>(`/roles/${id}/requestable`, { requestable, maxDays }).then(ok),
+  requestableRoles: () => http.get<any, Envelope<RequestableRoles>>('/temp-roles/requestable').then(ok),
+  applyTempRole: (roleId: number, days: number, reason: string) =>
+    http.post<any, Envelope<{ apNo: string; approvalId: number; grantId: number }>>('/temp-roles/apply', { roleId, days, reason }).then(ok),
+  myTempRoles: () => http.get<any, Envelope<MyTempRole[]>>('/temp-roles/mine').then(ok),
+  cancelTempRole: (id: number) => http.post<any, Envelope<null>>(`/temp-roles/${id}/cancel`).then(ok),
+  renewTempRole: (id: number, days: number, reason: string) =>
+    http.post<any, Envelope<{ apNo: string }>>(`/temp-roles/${id}/renew`, { days, reason }).then(ok),
+  relinquishTempRole: (id: number) => http.post<any, Envelope<null>>(`/temp-roles/${id}/relinquish`).then(ok),
+  tempRoles: (status = '') => http.get<any, Envelope<TempRoleRow[]>>('/temp-roles', { params: { status } }).then(ok),
+  revokeTempRole: (id: number, reason: string) => http.post<any, Envelope<null>>(`/temp-roles/${id}/revoke`, { reason }).then(ok),
   // ---- 慢查询与风险语句周报(#465)----
   weeklyList: () => http.get<any, Envelope<WeeklyList>>('/weekly-reports').then(ok),
   weeklyReport: (week: string) => http.get<any, Envelope<WeeklyReport>>('/weekly-reports/' + encodeURIComponent(week)).then(ok),

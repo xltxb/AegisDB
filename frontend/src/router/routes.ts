@@ -52,6 +52,8 @@ export const appRoutes: AppRoute[] = [
   { path: 'schema-diff', name: 'schemadiff', view: () => import('@/views/SchemaDiffView'), menuKey: 'schemadiff' },
   // AI 巡检报告(.scratch/inspection-report):菜单 inspection,后端另有角色校验
   { path: 'inspection', name: 'inspection', view: () => import('@/views/InspectionView'), menuKey: 'inspection' },
+  // 我的临时角色(#477):登录了就能进;申请只给可申请的角色,审批只给平台管理员(服务端)
+  { path: 'temp-roles', name: 'temp-roles', view: () => import('@/views/TempRolesView'), menuKey: 'temproles', open: true },
   // 慢查询与风险语句周报(#465):登录了就能进(open);内容由服务端按可访问的实例过滤
   { path: 'weekly-reports', name: 'weekly-reports', view: () => import('@/views/WeeklyReportView'), menuKey: 'weekly', open: true },
   // 诊断单(.scratch/ai-incident 一期):复用巡检菜单的权限
