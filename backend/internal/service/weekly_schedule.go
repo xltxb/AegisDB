@@ -98,11 +98,13 @@ func (s *Services) WeeklyTick(now time.Time) bool {
 	st.mu.Unlock()
 	defer func() { st.mu.Lock(); st.running = false; st.mu.Unlock() }()
 
-	if _, err := s.GenerateWeeklyReport(WeekStartOf(now).AddDate(0, 0, -7), s.WeeklyOptsNow()); err != nil {
+	rep, err := s.GenerateWeeklyReport(WeekStartOf(now).AddDate(0, 0, -7), s.WeeklyOptsNow())
+	if err != nil {
 		slog.Error("weekly report: generate failed", "err", err)
 		return false
 	}
 	s.pruneWeeklyReports(now)
+	s.PushWeeklyReport(rep)
 	return true
 }
 
@@ -117,8 +119,8 @@ func (s *Services) pruneWeeklyReports(now time.Time) {
 }
 
 // RegenerateWeeklyReport 是管理员手动生成(或重新生成)某一周的周报:覆盖那一周已有的一份,记审计。
-// 还没开始的周不收;当前这一周可以生成,内容只到此刻为止。
-func (s *Services) RegenerateWeeklyReport(actor *model.User, day string) (*model.WeeklyReportContent, error) {
+// 还没开始的周不收;当前这一周可以生成,内容只到此刻为止。notify 为真时生成后在后台推送(#463)。
+func (s *Services) RegenerateWeeklyReport(actor *model.User, day string, notify bool) (*model.WeeklyReportContent, error) {
 	d, err := time.ParseInLocation("2006-01-02", day, time.Local)
 	if err != nil {
 		return nil, apimsg.Errorf("日期格式应为 YYYY-MM-DD: %s", day)
@@ -131,7 +133,11 @@ func (s *Services) RegenerateWeeklyReport(actor *model.User, day string) (*model
 	if err != nil {
 		return nil, err
 	}
-	s.auditAdminAction(actor, "weekly.report.generate week="+rep.WeekStart+" instances="+strconv.Itoa(len(rep.Instances)))
+	s.auditAdminAction(actor, "weekly.report.generate week="+rep.WeekStart+" instances="+strconv.Itoa(len(rep.Instances))+
+		" notify="+strconv.FormatBool(notify))
+	if notify {
+		go s.PushWeeklyReport(rep)
+	}
 	return rep, nil
 }
 

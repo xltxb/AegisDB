@@ -683,5 +683,38 @@ func (d *Dispatcher) SendLarkIncident(title string, fields []chat.Field, url str
 	return ok, msg
 }
 
+// SendLarkNotice 往飞书群机器人发一张只读的通知卡片(标题、字段、一个打开链接的按钮),如周报摘要(#463)。
+// 沿用审批卡片的群机器人开关与地址;没配返回 (false, "")。kind 记进投递记录。
+func (d *Dispatcher) SendLarkNotice(kind, title string, fields []chat.Field, url, button string) (bool, string) {
+	if !d.setBool("notify.lark", true) {
+		return false, ""
+	}
+	webhook := d.setStr("notify.larkWebhook")
+	if webhook == "" {
+		return false, ""
+	}
+	var fs []any
+	for _, f := range fields {
+		fs = append(fs, map[string]any{"is_short": true, "text": map[string]any{"tag": "lark_md", "content": "**" + larkSafe(f.Label) + "**\n" + larkSafe(f.Value)}})
+	}
+	elements := []any{map[string]any{"tag": "div", "fields": fs}}
+	if url != "" {
+		elements = append(elements, map[string]any{"tag": "action", "actions": []any{
+			map[string]any{"tag": "button", "type": "primary", "text": map[string]any{"tag": "plain_text", "content": button}, "url": url},
+		}})
+	}
+	card := map[string]any{
+		"config":   map[string]any{"wide_screen_mode": true},
+		"header":   map[string]any{"title": map[string]any{"tag": "plain_text", "content": title}, "template": "blue"},
+		"elements": elements,
+	}
+	ok, msg := d.postLark(webhook, d.setStr("notify.larkSecret"), card)
+	d.record(kind, webhook, ok, msg, 1)
+	if msg == "" {
+		msg = "ok"
+	}
+	return ok, msg
+}
+
 // larkOpenIDRe:飞书 open_id 的样子(拼进 <at> 标记前校验,不让绑定表里的值夹带标记)
 var larkOpenIDRe = regexp.MustCompile(`^ou_[A-Za-z0-9]{1,64}$`)
