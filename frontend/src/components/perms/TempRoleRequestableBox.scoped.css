@@ -1,0 +1,9 @@
+/* 与角色详情的其他区块同一套样式(PermissionsView.scoped.css 的 .sec / .sechead / .eyebrow2 / .secsub;样式按组件隔离,得各写一份) */
+.sec { margin-top: 22px; }
+.sechead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 11px; }
+.eyebrow2 { font: 600 11px var(--font-mono); letter-spacing: 0.1em; color: var(--text-muted); text-transform: uppercase; }
+.secsub { font: 500 12px var(--font-body); color: var(--text-faint); }
+.trreq { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.trreq-l { display: inline-flex; align-items: center; gap: 8px; font: 500 12.5px var(--font-body); color: var(--text-body); }
+.trreq-n { width: 72px; height: 30px; padding: 0 8px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-card); color: var(--text-strong); font: 500 12.5px var(--font-body); }
+.trreq-hint { flex-basis: 100%; font: 500 11.5px var(--font-body); color: var(--text-faint); }

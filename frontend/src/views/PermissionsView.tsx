@@ -18,6 +18,8 @@ import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useEnvTierStore } from '@/stores/envtier'
 import QueryGrantsPanel from '@/components/perms/QueryGrantsPanel'
+import TempRolesPanel from '@/components/perms/TempRolesPanel'
+import TempRoleRequestableBox from '@/components/perms/TempRoleRequestableBox'
 import { relTime, absTime } from '@/lib/relTime'
 import { useNow } from '@/hooks/useNow'
 import { useI18n } from '@/hooks/useI18n'
@@ -113,7 +115,7 @@ export default function PermissionsView() {
       ? { key: 'subPerms', params: { r: rolesRef.current.length, u: usersRef.current.length } }
       : { key: 'pmLoading' })
   }
-  const [view, setView] = useState<'roles' | 'users' | 'grants'>('roles')
+  const [view, setView] = useState<'roles' | 'users' | 'grants' | 'temproles'>('roles')
   // 「最近活跃」现在是真实时间(RFC3339);老数据里是建号时写的"—"/"刚刚",认不出就原样显示
   const nowTick = useNow()
   const lastActiveText = (s: string) =>
@@ -515,15 +517,19 @@ export default function PermissionsView() {
         <div className={clsx('vt', view === 'roles' && 'active')} onClick={() => setView('roles')}>{t('tabRoleView')}</div>
         <div className={clsx('vt', view === 'users' && 'active')} onClick={() => setView('users')}>{t('tabUserView')}</div>
         <div className={clsx('vt', view === 'grants' && 'active')} data-testid="tab-grants" onClick={() => setView('grants')}>{t('tabGrantView')}</div>
+        <div className={clsx('vt', view === 'temproles' && 'active')} data-testid="tab-temproles" onClick={() => setView('temproles')}>{t('tabTempRoleView')}</div>
         {/* 在线用户移到了管理总览(管理后台拆分,工单 06) */}
         <div className="vhint" data-testid="perms-vhint">
           {view === 'roles' ? (rolesLoaded ? t('pmRolesHint', { n: roles.length }) : t('pmLoading'))
-            : view === 'users' ? (usersLoaded ? t('pmUsersHint', { n: users.length }) : t('pmLoading')) : t('pmGrantsHint')}
+            : view === 'users' ? (usersLoaded ? t('pmUsersHint', { n: users.length }) : t('pmLoading'))
+            : view === 'temproles' ? t('pmTempRolesHint') : t('pmGrantsHint')}
         </div>
       </div>
 
       {view === 'grants' ? (
         <div className="scy userpage"><QueryGrantsPanel isAdmin={isAdmin} /></div>
+      ) : view === 'temproles' ? (
+        <div className="scy userpage"><TempRolesPanel isAdmin={isAdmin} /></div>
       ) : view === 'roles' ? (
         // ROLE VIEW
         <div className="rolegrid">
@@ -644,6 +650,9 @@ export default function PermissionsView() {
                     {isAdmin && <button className="rtedit" onClick={() => setTagModalOpen(true)}><Tag size={12} />{t('tagAssign')}</button>}
                   </div>
                 </div>
+
+                {/* 临时申请(#477):能不能被临时申请、每次最长几天 */}
+                <TempRoleRequestableBox key={detail.id + ':' + String(detail.requestable) + ':' + String(detail.tempMaxDays)} detail={detail} isAdmin={isAdmin} onSaved={setDetail} />
 
                 <div className="sec last">
                   <div className="sechead">

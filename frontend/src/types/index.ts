@@ -276,6 +276,9 @@ export interface RoleDetail {
   description?: string
   defaultConnRole?: string
   canApprove?: boolean
+  /** 能被临时申请、每次最长几天(#471) */
+  requestable?: boolean
+  tempMaxDays?: number
   /** 自定义角色(经「新建角色」建的)才能删 */
   deletable?: boolean
   menus: Record<string, boolean>
@@ -1521,3 +1524,10 @@ export interface WeeklyReport {
 }
 export interface WeeklySchedule { enabled: boolean; weekday: number; at: string }
 export interface WeeklyList { items: { weekStart: string; generatedAt: string }[]; schedule: WeeklySchedule; canGenerate: boolean; full: boolean }
+
+// ---- 临时角色(权限申请自助化,#469–#477)----
+export interface RequestableRole { id: number; code: string; name: string; description: string; maxDays: number; tags: string[]; held: boolean; pending: boolean }
+export interface RequestableRoles { roles: RequestableRole[]; ownTagsOverride: boolean; maxDaysCap: number }
+export type TempRoleStatus = 'pending' | 'active' | 'expired' | 'revoked' | 'rejected' | 'cancelled' | 'merged'
+export interface MyTempRole { id: number; roleId: number; roleName: string; days: number; status: TempRoleStatus; startsAt: string; endsAt: string; apNo: string; reason: string; approver: string }
+export interface TempRoleRow { id: number; userId: number; roleId: number; userName: string; email: string; roleName: string; status: TempRoleStatus; startsAt: string; endsAt: string; apNo: string; reason: string; approver: string; revokedBy?: string; days: number }

@@ -93,7 +93,7 @@ test('删除角色:内置角色没有按钮;自定义角色确认后删除,被�
   await page.getByText('平台管理员', { exact: true }).first().click()
   await expect(page.getByTestId('pm-delete-role')).toHaveCount(0)
 
-  await page.getByText('临时角色', { exact: true }).first().click()
+  await page.locator('.ritem', { hasText: '临时角色' }).click() // 角色列表里那一项(页上还有同名的「临时角色」分页)
   await page.getByTestId('pm-delete-role').click()
   await expect(page.getByText('请先把他们移出这个角色')).toBeVisible()
   expect(dels).toHaveLength(1)

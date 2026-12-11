@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { FolderKanban, ShieldHalf, ArrowLeftRight,
   LayoutDashboard, SquareTerminal, ClipboardCheck, Database, ShieldAlert, Layers, UsersRound, Rocket, GitBranch, SpellCheck,
   ScrollText, Settings, Activity as ActivityIcon, Languages, Bell, BellOff, BellRing, Play, ChevronRight, Hourglass,
-  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren, CalendarRange,
+  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren, CalendarRange, KeyRound,
   LockKeyhole, Ellipsis, Bot, Link2, Unlink2, ChevronDown, PanelLeftClose, PanelLeftOpen, Search, CalendarClock,
 } from 'lucide-react'
 import Watermark from '@/components/Watermark'
@@ -71,6 +71,8 @@ const navItems: NavItem[] = [
   { key: 'approve', group: 'change', path: '/approvals', icon: ClipboardCheck, label: 'navAppr', badge: true },
   { key: 'execwindow', group: 'change', path: '/exec-windows', icon: Clock, label: 'navExecWindow' },
   { key: 'project', group: 'change', path: '/projects', icon: FolderKanban, label: 'navProject' },
+  // 我的临时角色(#477):人人可见,申请临时加入某个角色
+  { key: 'temproles', group: 'change', always: true, path: '/temp-roles', icon: KeyRound, label: 'navTempRoles' },
   // 我的操作记录:人人可见(always),只看自己的;全量审计在管理后台。能看全量审计的人(管理员 / 审计员 / DBA 负责人)看到的是所有人的,
   // 菜单与页头改叫「操作记录」(见 teamLog)。只开了数据查询的业务方也有这一项(2026-10-14 用户确认)。
   { key: 'mylog', group: 'log', always: true, path: '/audit', icon: ScrollText, label: 'navMyLog' },
