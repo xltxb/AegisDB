@@ -3134,6 +3134,29 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InspectionReport' }
+  /weekly-reports/generate:
+    post:
+      tags: [inspection]
+      summary: '[weekly] 手动生成(或重新生成)某一周的慢查询与风险语句周报'
+      description: |
+        只给管理员。`week` 是这一周里任意一天(YYYY-MM-DD,网关时区);按当前的周报设置(`weekly.slowMs`、`weekly.topN`)
+        汇总那一周(周一 00:00 到周日 24:00)的审计与巡检报告,覆盖那一周已有的一份。还没开始的周、格式不对的日期返回 400。
+        当前这一周也可以生成,内容只到此刻为止。每次调用记一条审计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [week]
+              properties:
+                week: { type: string, example: '2026-12-09' }
+      responses:
+        '200':
+          description: OK(返回整份周报内容)
+          content:
+            application/json:
+              schema: { type: object }
   /inspection-reports/diagnose:
     post:
       tags: [inspection]
