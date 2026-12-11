@@ -199,3 +199,35 @@ func TestRollbackStore_LargeSnapshotChunks(t *testing.T) {
 		t.Fatalf("拼回后应一致: %v", err)
 	}
 }
+
+// 按人配额(#438):一个人名下快照到了配额,只影响他自己,别人照常。
+func TestRollbackStore_UserQuota(t *testing.T) {
+	s, _ := rollbackTestServices(t)
+	if err := s.Repo.SetSetting("rollback.maxTotalMB", "10"); err != nil { // 总量 10 MB,每人 20% = 2 MB
+		t.Fatal(err)
+	}
+	a := RollbackSnapshotMeta{SourceKind: model.RollbackFromTerminal, SourceID: 1, ConnectionID: 1, CreatedBy: 7}
+	row, err := s.SaveRollbackSnapshot(a, testSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 把他名下的占用撑到 2 MB
+	if _, err := s.Repo.SetRollbackSnapshotStatus(row.ID, "", model.RollbackPending, map[string]any{"size_bytes": int64(2 << 20)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveRollbackSnapshot(a, testSnapshot()); err == nil {
+		t.Errorf("超过个人配额应拒绝")
+	}
+	b := a
+	b.CreatedBy = 8
+	if _, err := s.SaveRollbackSnapshot(b, testSnapshot()); err != nil {
+		t.Errorf("别人不受影响: %v", err)
+	}
+	// 调高比例后他又能存
+	if err := s.Repo.SetSetting("rollback.userQuotaPct", "50"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveRollbackSnapshot(a, testSnapshot()); err != nil {
+		t.Errorf("调高配额后应能存: %v", err)
+	}
+}

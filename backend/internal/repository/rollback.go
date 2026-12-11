@@ -149,3 +149,12 @@ func (r *Repo) RollbackSnapshotBlob(fileID string) (data []byte, found bool, err
 func (r *Repo) DeleteRollbackSnapshotBlob(fileID string) error {
 	return r.db.Where("file_id = ?", fileID).Delete(&model.RollbackSnapshotBlob{}).Error
 }
+
+// RollbackSnapshotBytesBy 是某个人名下还占着容量的快照合计字节数(#438)。
+func (r *Repo) RollbackSnapshotBytesBy(userID int64) (int64, error) {
+	var n int64
+	err := r.db.Model(&model.RollbackSnapshot{}).
+		Where("size_bytes > 0 AND created_by = ?", userID).
+		Select("COALESCE(SUM(size_bytes), 0)").Scan(&n).Error
+	return n, err
+}

@@ -135,6 +135,7 @@ const INITIAL = {
   rbRetention: num(7),
   rbPath: '',
   rbMaxTotalMB: num(10240),
+  rbUserQuotaPct: num(20),
   // 元数据同步。默认**关着** —— 打开它意味着这台网关会周期性地登录每一台实例,
   // 那必须是一次明确的决定,不能因为升级了一个版本就自己开始跑。
   metaEnabled: false,
@@ -246,6 +247,7 @@ function formOf(g: Record<string, string | undefined>): Form {
     rbRetention: Math.max(1, Number(parse(g['rollback.retentionDays'], 7))),
     rbPath: parse<string>(g['rollback.savePath'], ''),
     rbMaxTotalMB: Math.max(1, Number(parse(g['rollback.maxTotalMB'], 10240))),
+    rbUserQuotaPct: Math.min(100, Math.max(1, Number(parse(g['rollback.userQuotaPct'], 20)))),
     execTimeout: clampInt(parse(g['gateway.execTimeout'], 30), 30, 1, 3600),
     resultPageSize: clampInt(parse(g['terminal.resultPageSize'], 1000), 1000, 100, 50000),
     approvalExecTimeout: clampInt(parse(g['gateway.approvalExecTimeout'], 3600), 3600, 1, 86400),
@@ -318,6 +320,7 @@ function settingsPayload(f: Form) {
     'rollback.retentionDays': Math.max(1, Math.round(Number(f.rbRetention) || 7)),
     'rollback.savePath': f.rbPath.trim(),
     'rollback.maxTotalMB': Math.max(1, Math.round(Number(f.rbMaxTotalMB) || 10240)),
+    'rollback.userQuotaPct': Math.min(100, Math.max(1, Math.round(Number(f.rbUserQuotaPct) || 20))),
     'meta.sync.enabled': f.metaEnabled,
     'meta.sync.intervalHours': clampInt(f.metaIntervalHrs, 24, 1, 720),
     'bizQuery.defaultMaxRows': bizInt(f.bizDefaultMaxRows, 1000),
@@ -654,6 +657,7 @@ export default function SettingsView() {
             <Row title="setRbMaxRows" desc="setRbMaxRowsD"><div className="w160"><NumInput {...n('rbMaxRows')} min="1" data-testid="set-rb-rows" /></div></Row>
             <Row title="setRbRetention" desc="setRbRetentionD"><div className="w160"><NumInput {...n('rbRetention')} min="1" data-testid="set-rb-days" /></div></Row>
             <Row title="setRbMaxTotal" desc="setRbMaxTotalD"><div className="w160"><NumInput {...n('rbMaxTotalMB')} min="1" data-testid="set-rb-total" /></div></Row>
+            <Row title="setRbUserQuota" desc="setRbUserQuotaD"><div className="w160"><NumInput {...n('rbUserQuotaPct')} min="1" max="100" data-testid="set-rb-quota" /></div></Row>
             <Row title="setRbPath" desc="setRbPathD" last><input {...tx('rbPath')} className="pathinput" placeholder={t('setRbPathPlaceholder')} data-testid="set-rb-path" /></Row>
           </section>
 
