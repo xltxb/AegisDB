@@ -70,3 +70,16 @@ func (r *Repo) DeleteWeeklyReportsBefore(weekStart string) (int64, error) {
 	res := r.db.Where("week_start < ?", weekStart).Delete(&model.WeeklyReport{})
 	return res.RowsAffected, res.Error
 }
+
+// WeeklyReportWeek 是周报列表的一行(不读内容)。
+type WeeklyReportWeek struct {
+	WeekStart   string    `json:"weekStart"`
+	GeneratedAt time.Time `json:"generatedAt"`
+}
+
+// ListWeeklyReportWeeks 列出已有的周报,新的在前。
+func (r *Repo) ListWeeklyReportWeeks(limit int) ([]WeeklyReportWeek, error) {
+	var out []WeeklyReportWeek
+	err := r.db.Model(&model.WeeklyReport{}).Select("week_start, generated_at").Order("week_start DESC").Limit(limit).Scan(&out).Error
+	return out, err
+}

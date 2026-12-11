@@ -3134,6 +3134,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InspectionReport' }
+  /weekly-reports:
+    get:
+      tags: [inspection]
+      summary: '[weekly] 周报列表:已有的周、定时设置、调用者能不能手动生成、能不能看全部实例'
+      description: |
+        登录即可读。`items` 是已有的周报(新的在前,最多 520 周);`schedule` 是定时周报的开关、周几(1 = 周一)与时刻;
+        `canGenerate` 只对管理员为真;`full` 说明调用者看得到全部实例(管理员、审计员)还是只看得到自己能访问的。
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+  /weekly-reports/{week}:
+    get:
+      tags: [inspection]
+      summary: '[weekly] 某一周的慢查询与风险语句周报'
+      description: |
+        `week` 是这一周里任意一天(YYYY-MM-DD)。管理员与审计员拿到全部实例(`full: true`);其他人只拿到自己能访问的
+        实例,`overview` / `prev` 按这些实例重算(`full: false`)。语句已抹字面量,非 SQL 引擎只留命令名。还没生成返回 40400。
+      parameters:
+        - { name: week, in: path, required: true, schema: { type: string, example: '2026-11-30' } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
   /weekly-reports/generate:
     post:
       tags: [inspection]

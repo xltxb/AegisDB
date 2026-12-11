@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { FolderKanban, ShieldHalf, ArrowLeftRight,
   LayoutDashboard, SquareTerminal, ClipboardCheck, Database, ShieldAlert, Layers, UsersRound, Rocket, GitBranch, SpellCheck,
   ScrollText, Settings, Activity as ActivityIcon, Languages, Bell, BellOff, BellRing, Play, ChevronRight, Hourglass,
-  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren,
+  CircleCheck, CircleX, Clock, DatabaseZap, Upload, LogOut, Sun, Moon, ShieldCheck, SearchCode, GitCompare, Stethoscope, Siren, CalendarRange,
   LockKeyhole, Ellipsis, Bot, Link2, Unlink2, ChevronDown, PanelLeftClose, PanelLeftOpen, Search, CalendarClock,
 } from 'lucide-react'
 import Watermark from '@/components/Watermark'
@@ -53,6 +53,8 @@ const navItems: NavItem[] = [
   { key: 'incidents', group: 'ops', gate: 'inspection', path: '/incidents', icon: Siren, label: 'navIncidents' },
   // AI 巡检报告:默认给平台管理员、DBA 负责人、DBA L2
   { key: 'inspection', group: 'ops', path: '/inspection', icon: Stethoscope, label: 'navInspection' },
+  // 周报(#465):人人可见(always),内容按可访问的实例过滤
+  { key: 'weekly', group: 'ops', always: true, path: '/weekly-reports', icon: CalendarRange, label: 'navWeekly' },
   { key: 'terminal', group: 'work', path: '/terminal', icon: SquareTerminal, label: 'navTerm' },
   { key: 'query', group: 'work', path: '/query', icon: SearchCode, label: 'navQuery' },
   // export & uploads reuse the terminal permission (`gate`) rather than own menu keys.
