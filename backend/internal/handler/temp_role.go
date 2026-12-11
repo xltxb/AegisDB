@@ -99,3 +99,61 @@ func (h *Handler) CancelTempRoleRequest(c *gin.Context) {
 	}
 	resp.OK(c, nil)
 }
+
+// RenewTempRole godoc
+// @Summary 申请续期一条生效中的临时角色;同样走只有平台管理员能批的审批单
+// @Router  /temp-roles/{id}/renew [post]
+func (h *Handler) RenewTempRole(c *gin.Context) {
+	var req struct {
+		Days   int    `json:"days"`
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		resp.Fail(c, resp.CodeBadRequest, "参数错误")
+		return
+	}
+	ap, err := h.Svc.RenewTempRole(middleware.CurrentUser(c), pathID(c), req.Days, req.Reason)
+	if err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, gin.H{"apNo": ap.ApNo, "approvalId": ap.ID, "grantId": ap.TempRoleGrantID})
+}
+
+// RelinquishTempRole godoc
+// @Summary 本人提前放弃一条临时角色
+// @Router  /temp-roles/{id}/relinquish [post]
+func (h *Handler) RelinquishTempRole(c *gin.Context) {
+	if err := h.Svc.RelinquishTempRole(middleware.CurrentUser(c), pathID(c)); err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, nil)
+}
+
+// RevokeTempRole godoc
+// @Summary 平台管理员撤销一条临时角色,立即失效
+// @Router  /temp-roles/{id}/revoke [post]
+func (h *Handler) RevokeTempRole(c *gin.Context) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	if err := h.Svc.RevokeTempRole(middleware.CurrentUser(c), pathID(c), req.Reason); err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, nil)
+}
+
+// ListTempRoles godoc
+// @Summary 全部临时角色(平台管理员看);status 可筛 active / expired / revoked
+// @Router  /temp-roles [get]
+func (h *Handler) ListTempRoles(c *gin.Context) {
+	out, err := h.Svc.ListTempRoles(c.Query("status"))
+	if err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, out)
+}

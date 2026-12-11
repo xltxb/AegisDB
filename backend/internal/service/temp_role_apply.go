@@ -59,9 +59,9 @@ func (s *Services) RequestableRolesFor(u *model.User) (roles []RequestableRole, 
 	return roles, len(own) > 0, nil
 }
 
-// checkTempRoleTarget 核对「userID 申请 roleID 共 days 天」此刻是否成立;exclude 是正在核对的那条申请自己。
-// 提交申请与批准之前各核一次。
-func (s *Services) checkTempRoleTarget(userID int64, role *model.Role, days int) error {
+// checkTempRoleTarget 核对「userID 申请 roleID 共 days 天」此刻是否成立。提交申请与批准之前各核一次。
+// renewOf 不为空表示这是续期:不查「已持有」(续的就是它),改查被续的那条仍在生效、确是此人此角色的。
+func (s *Services) checkTempRoleTarget(userID int64, role *model.Role, days int, renewOf *model.TempRoleGrant) error {
 	if !role.Requestable {
 		return apimsg.Errorf("%w: 角色「%s」不能申请", ErrBadRequest, role.Name)
 	}
@@ -70,6 +70,12 @@ func (s *Services) checkTempRoleTarget(userID int64, role *model.Role, days int)
 	}
 	if maxDays := min(role.TempMaxDays, s.TempRoleMaxDaysCap()); days < 1 || days > maxDays {
 		return apimsg.Errorf("%w: 天数应在 1 到 %d 之间", ErrBadRequest, maxDays)
+	}
+	if renewOf != nil {
+		if renewOf.UserID != userID || renewOf.RoleID != role.ID || !renewOf.InEffect(time.Now()) {
+			return apimsg.Errorf("%w: 要续期的临时角色已经结束,请重新申请", ErrBadRequest)
+		}
+		return nil
 	}
 	u, err := s.Repo.GetUserByID(userID)
 	if err != nil {
@@ -83,6 +89,22 @@ func (s *Services) checkTempRoleTarget(userID int64, role *model.Role, days int)
 
 // ApplyTempRole 提交一次临时角色申请,建审批单。
 func (s *Services) ApplyTempRole(u *model.User, roleID int64, days int, reason string) (*model.Approval, error) {
+	return s.applyTempRole(u, roleID, days, reason, nil)
+}
+
+// RenewTempRole 申请续期一条生效中的临时角色(#475):同样建审批单,批准后从原到期时间往后延 days 天。
+func (s *Services) RenewTempRole(u *model.User, grantID int64, days int, reason string) (*model.Approval, error) {
+	if u == nil {
+		return nil, ErrForbidden
+	}
+	g, err := s.Repo.GetTempRoleGrant(grantID)
+	if err != nil || g.UserID != u.ID {
+		return nil, ErrNotFound
+	}
+	return s.applyTempRole(u, g.RoleID, days, reason, g)
+}
+
+func (s *Services) applyTempRole(u *model.User, roleID int64, days int, reason string, renewOf *model.TempRoleGrant) (*model.Approval, error) {
 	if u == nil || u.Kind == model.UserKindService {
 		return nil, ErrForbidden
 	}
@@ -97,7 +119,7 @@ func (s *Services) ApplyTempRole(u *model.User, roleID int64, days int, reason s
 	if len([]rune(reason)) > tempRoleReasonMax {
 		return nil, apimsg.Errorf("%w: 申请理由不能超过 %d 个字", ErrBadRequest, tempRoleReasonMax)
 	}
-	if err := s.checkTempRoleTarget(u.ID, role, days); err != nil {
+	if err := s.checkTempRoleTarget(u.ID, role, days, renewOf); err != nil {
 		return nil, err
 	}
 	if ap, err := s.Repo.PendingTempRoleRequest(u.ID, role.ID); err != nil {
@@ -112,10 +134,14 @@ func (s *Services) ApplyTempRole(u *model.User, roleID int64, days int, reason s
 
 	g := &model.TempRoleGrant{UserID: u.ID, RoleID: role.ID, Status: model.TempRolePending, Days: days, Reason: reason,
 		StartsAt: time.Now(), EndsAt: time.Now()} // 起止在批准时才定;pending 不生效
+	code := model.ApTempRoleApply
+	if renewOf != nil {
+		g.RenewOf, code = renewOf.ID, model.ApTempRoleRenew
+	}
 	if err := s.Repo.CreateTempRoleGrant(g); err != nil {
 		return nil, err
 	}
-	ref := model.NewRuleRef(model.ApTempRoleApply, "role", role.Name, "days", strconv.Itoa(days), "reason", reason)
+	ref := model.NewRuleRef(code, "role", role.Name, "days", strconv.Itoa(days), "reason", reason)
 	ap := &model.Approval{
 		ApNo: s.nextApNo(), Command: model.RenderApText(ref), CommandRef: ref, Keyword: "TEMP-ROLE",
 		InitiatorID: u.ID, Initiator: u.Name, Reason: reason,
@@ -175,7 +201,13 @@ func (s *Services) precheckTempRoleApproval(ap *model.Approval) error {
 	if g.Status != model.TempRolePending {
 		return apimsg.Errorf("%w: 这张申请已经处理过", ErrBadRequest)
 	}
-	if err := s.checkTempRoleTarget(g.UserID, role, g.Days); err != nil {
+	var renewOf *model.TempRoleGrant
+	if g.RenewOf > 0 {
+		if renewOf, err = s.Repo.GetTempRoleGrant(g.RenewOf); err != nil {
+			return apimsg.Errorf("%w: 要续期的临时角色读不出来,请驳回", ErrBadRequest)
+		}
+	}
+	if err := s.checkTempRoleTarget(g.UserID, role, g.Days, renewOf); err != nil {
 		return apimsg.Errorf("%w(请驳回)", err)
 	}
 	return nil
@@ -191,8 +223,27 @@ func (s *Services) activateTempRole(ap *model.Approval, d decision) {
 	}
 	now := time.Now()
 	ends := now.Add(time.Duration(g.Days) * 24 * time.Hour)
-	if err := s.Repo.UpdateTempRoleGrant(g.ID, map[string]any{"status": model.TempRoleActive, "starts_at": now,
-		"ends_at": ends, "approver": fitRunes(approverName, 128)}); err != nil {
+	var err2 error
+	verb := "temprole.grant"
+	if g.RenewOf > 0 {
+		// 续期:原授权的结束时间往后延,清掉提醒;这条申请记成并进去了(留下延了哪一段)
+		verb = "temprole.renew"
+		orig, oerr := s.Repo.GetTempRoleGrant(g.RenewOf)
+		if oerr != nil {
+			err2 = oerr
+		} else {
+			from := orig.EndsAt
+			ends = from.Add(time.Duration(g.Days) * 24 * time.Hour)
+			if err2 = s.Repo.UpdateTempRoleGrant(orig.ID, map[string]any{"ends_at": ends, "reminded_at": nil}); err2 == nil {
+				err2 = s.Repo.UpdateTempRoleGrant(g.ID, map[string]any{"status": model.TempRoleMerged, "starts_at": from,
+					"ends_at": ends, "approver": fitRunes(approverName, 128)})
+			}
+		}
+	} else {
+		err2 = s.Repo.UpdateTempRoleGrant(g.ID, map[string]any{"status": model.TempRoleActive, "starts_at": now,
+			"ends_at": ends, "approver": fitRunes(approverName, 128)})
+	}
+	if err := err2; err != nil {
 		slog.Error("临时角色申请已批准,生效失败", "apNo", ap.ApNo, "err", err)
 		s.notify(ap.InitiatorID, model.NotifExecFailed, apimsg.T("临时角色未能生效"),
 			apimsg.Sprintf("申请 %s 已批准,但生效时失败:%s", ap.ApNo, err.Error()), ap.ApNo)
@@ -201,7 +252,7 @@ func (s *Services) activateTempRole(ap *model.Approval, d decision) {
 	u, uerr := s.Repo.GetUserByID(g.UserID)
 	actor, aerr := s.Repo.GetUserByID(d.ActorID)
 	if uerr == nil && aerr == nil {
-		s.auditAdminAction(actor, "temprole.grant role="+role.Code+" user="+u.Email+" ap="+ap.ApNo+
+		s.auditAdminAction(actor, verb+" role="+role.Code+" user="+u.Email+" ap="+ap.ApNo+
 			" until="+ends.Format("2006-01-02 15:04"))
 	}
 }

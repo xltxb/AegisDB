@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"aegisdb/internal/chat"
 	"aegisdb/internal/model"
 )
 
@@ -261,5 +262,175 @@ func TestTempRole_ApplyAndApprove(t *testing.T) {
 	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/temp-roles/mine", ch, nil).Data, &mine)
 	if len(mine) == 0 || mine[0].Status != "pending" {
 		t.Errorf("没批准应仍在申请中: %+v", mine)
+	}
+}
+
+// tempRoleSetup 建一个可申请的角色(orders 标签,最长 7 天),并让赵磊经申请 + 平台管理员批准拿到 3 天。
+func tempRoleSetup(t *testing.T, app *testApp) (role model.Role, grantID int64) {
+	t.Helper()
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	role = model.Role{Code: "tmp-orders", Name: "订单库临时", Layer: "L3"}
+	mustCreate(t, app.repo.DB(), &role)
+	mustCreate(t, app.repo.DB(), &model.RoleTag{RoleID: role.ID, Tag: "orders"})
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(role.ID)+"/requestable", admin, map[string]any{"requestable": true, "maxDays": 7}).Code, 0, "可申请")
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	r := app.do(http.MethodPost, "/api/v1/temp-roles/apply", zl, map[string]any{"roleId": role.ID, "days": 3, "reason": "对账"})
+	eq(t, r.Code, 0, "申请:"+r.Msg)
+	var res struct {
+		ApprovalID int64 `json:"approvalId"`
+		GrantID    int64 `json:"grantId"`
+	}
+	_ = json.Unmarshal(r.Data, &res)
+	eq(t, app.do(http.MethodPost, "/api/v1/approvals/"+itoa(res.ApprovalID)+"/approve", app.login("wangmin@aegisdb.io", "aegisdb123"), nil).Code, 0, "批准")
+	return role, res.GrantID
+}
+
+// 续期(#475):走审批,批准后原授权的结束时间往后延、提醒清空;待审批时不能再提;结束了的不能续;天数受上限。
+func TestTempRole_Renew(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	_, gid := tempRoleSetup(t, app)
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	var before model.TempRoleGrant
+	db.First(&before, gid)
+	db.Model(&before).Update("reminded_at", time.Now())
+	renew := func(days int) apiResp {
+		return app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(gid)+"/renew", zl, map[string]any{"days": days, "reason": "还没查完"})
+	}
+	if renew(8).Code == 0 {
+		t.Error("续期天数也受上限")
+	}
+	r := renew(2)
+	eq(t, r.Code, 0, "续期申请:"+r.Msg)
+	var res struct {
+		ApprovalID int64 `json:"approvalId"`
+	}
+	_ = json.Unmarshal(r.Data, &res)
+	if renew(2).Code == 0 {
+		t.Error("已有待审批的续期,不能再提")
+	}
+	if r := app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(gid)+"/renew", app.login("chenhao@aegisdb.io", "aegisdb123"),
+		map[string]any{"days": 2, "reason": "x"}); r.Code == 0 {
+		t.Error("不能续别人的")
+	}
+	eq(t, app.do(http.MethodPost, "/api/v1/approvals/"+itoa(res.ApprovalID)+"/approve", app.login("wangmin@aegisdb.io", "aegisdb123"), nil).Code, 0, "批准续期")
+	var after model.TempRoleGrant
+	db.First(&after, gid)
+	if d := after.EndsAt.Sub(before.EndsAt); d < 47*time.Hour || d > 49*time.Hour || after.RemindedAt != nil || after.Status != model.TempRoleActive {
+		t.Errorf("续期后应往后延 2 天并清掉提醒: %v → %v reminded=%v status=%s", before.EndsAt, after.EndsAt, after.RemindedAt, after.Status)
+	}
+	if !has(app.listConnNames(zl), "order-cluster") {
+		t.Error("续期后仍生效")
+	}
+	app.mustAudit("temprole.renew role=tmp-orders", "续期记审计")
+
+	db.Model(&after).Update("ends_at", time.Now().Add(-time.Minute))
+	if renew(2).Code == 0 {
+		t.Error("结束了的不能续,要重新申请")
+	}
+}
+
+// 放弃与撤销(#475):本人可放弃自己的、不能放弃别人的;平台管理员可撤销、非管理员不能;撤销即失效、通知本人、记审计。
+func TestTempRole_RelinquishAndRevoke(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	role, gid := tempRoleSetup(t, app)
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	ch := app.login("chenhao@aegisdb.io", "aegisdb123")
+	if app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(gid)+"/relinquish", ch, nil).Code == 0 {
+		t.Error("不能放弃别人的")
+	}
+	eq(t, app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(gid)+"/relinquish", zl, nil).Code, 0, "本人放弃")
+	if has(app.listConnNames(zl), "order-cluster") {
+		t.Error("放弃后即失效")
+	}
+	app.mustAudit("temprole.relinquish role=tmp-orders", "放弃记审计")
+
+	g := model.TempRoleGrant{UserID: app.storedUser("zhaolei@aegisdb.io").ID, RoleID: role.ID, StartsAt: time.Now().Add(-time.Hour),
+		EndsAt: time.Now().Add(time.Hour), Status: model.TempRoleActive}
+	mustCreate(t, db, &g)
+	if app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(g.ID)+"/revoke", zl, nil).Code == 0 {
+		t.Error("非管理员不能撤销")
+	}
+	// 服务层自己也挡(接口之外的调用方不靠路由那道闸)
+	if err := app.svc.RevokeTempRole(app.storedUser("zhangwei@aegisdb.io"), g.ID, ""); err == nil {
+		t.Error("服务层也应挡住非管理员撤销")
+	}
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	eq(t, app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(g.ID)+"/revoke", admin, map[string]any{"reason": "已离岗"}).Code, 0, "撤销")
+	if has(app.listConnNames(zl), "order-cluster") {
+		t.Error("撤销后即失效")
+	}
+	if app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(g.ID)+"/revoke", admin, nil).Code == 0 {
+		t.Error("已结束的不能再撤销")
+	}
+	var n int64
+	db.Model(&model.Notification{}).Where("user_id = ? AND type = ?", g.UserID, model.NotifTempRoleRevoked).Count(&n)
+	eq(t, n, int64(1), "撤销通知本人")
+	app.mustAudit("temprole.revoke role=tmp-orders", "撤销记审计")
+}
+
+// 到期清理与提醒(#475):到期的标成 expired 并记审计;一天内到期的提醒一次(站内 + 聊天私信),再跑不重复;
+// 更晚到期的不提醒;管理员列表可按状态筛。
+func TestTempRole_SweepExpireAndRemind(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	role := model.Role{Code: "tmp-x", Name: "临时 X", Layer: "L3"}
+	mustCreate(t, db, &role)
+	lark := newFakeChat(chatBot, "AegisBot")
+	app.svc.SetChatTransport(chat.Lark, lark)
+	app.bindRow("zhaolei@aegisdb.io", chat.Lark, chatBot)
+	uid := app.storedUser("zhaolei@aegisdb.io").ID
+	now := time.Now()
+	mk := func(ends time.Duration) *model.TempRoleGrant {
+		g := model.TempRoleGrant{UserID: uid, RoleID: role.ID, StartsAt: now.Add(-48 * time.Hour), EndsAt: now.Add(ends), Status: model.TempRoleActive}
+		mustCreate(t, db, &g)
+		return &g
+	}
+	ended, soon, later := mk(-time.Minute), mk(12*time.Hour), mk(72*time.Hour)
+
+	exp, rem := app.svc.SweepTempRoles(now)
+	if exp != 1 || rem != 1 {
+		t.Fatalf("应过期 1 条、提醒 1 条,实际 %d / %d", exp, rem)
+	}
+	status := func(g *model.TempRoleGrant) model.TempRoleGrant {
+		var x model.TempRoleGrant
+		db.First(&x, g.ID)
+		return x
+	}
+	if status(ended).Status != model.TempRoleExpired || status(soon).RemindedAt == nil || status(later).RemindedAt != nil {
+		t.Errorf("清理结果: ended=%s soon=%v later=%v", status(ended).Status, status(soon).RemindedAt, status(later).RemindedAt)
+	}
+	app.mustAudit("temprole.expire role=tmp-x", "到期记审计")
+	var n int64
+	db.Model(&model.Notification{}).Where("user_id = ? AND type = ?", uid, model.NotifTempRoleExpiring).Count(&n)
+	eq(t, n, int64(1), "站内提醒一次")
+	if s := lark.sends(); len(s) != 1 || s[0].Card.Token != "" || !strings.Contains(s[0].Card.Title, "临时 X") {
+		t.Errorf("聊天私信: %+v", s)
+	}
+	if exp, rem := app.svc.SweepTempRoles(now.Add(time.Minute)); exp != 0 || rem != 0 {
+		t.Errorf("再跑不重复: %d / %d", exp, rem)
+	}
+	// 两个副本同时取到同一条:只有先标上的那个提醒
+	if n, _ := app.repo.MarkTempRoleReminded(later.ID, now); n != 1 {
+		t.Error("第一次标记应成功")
+	}
+	if n, _ := app.repo.MarkTempRoleReminded(later.ID, now); n != 0 {
+		t.Error("已提醒过的不能再标(多副本不重复提醒)")
+	}
+
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	r := app.do(http.MethodGet, "/api/v1/temp-roles?status=expired", admin, nil)
+	var rows []struct {
+		ID       int64  `json:"id"`
+		RoleName string `json:"roleName"`
+		Email    string `json:"email"`
+	}
+	_ = json.Unmarshal(r.Data, &rows)
+	if r.Code != 0 || len(rows) != 1 || rows[0].ID != ended.ID || rows[0].Email != "zhaolei@aegisdb.io" {
+		t.Errorf("管理员按状态筛: %d %s", r.Code, r.Data)
+	}
+	if app.do(http.MethodGet, "/api/v1/temp-roles", app.login("zhaolei@aegisdb.io", "aegisdb123"), nil).Code == 0 {
+		t.Error("非管理员不能看全部")
 	}
 }

@@ -105,7 +105,7 @@ function saveRail(v: { narrow: boolean; folded: string[] }) {
 }
 
 const okTypes = ['approval-approved', 'export-done', 'release-done']
-const badTypes = ['approval-rejected', 'export-failed', 'release-failed', 'exec-failed']
+const badTypes = ['approval-rejected', 'export-failed', 'release-failed', 'exec-failed', 'temprole-revoked']
 // 聊天账号绑上 / 解绑:谁能替我批单变了,和审批结果分得开。没列进 okTypes —— 不是本人绑的就不是好消息。
 const chatNotif: Record<string, Icon> = { 'chat-bound': Link2, 'chat-unbound': Unlink2 }
 const notifIcon = (t: string): Icon => chatNotif[t] ?? (okTypes.includes(t) ? CircleCheck : badTypes.includes(t) ? CircleX : Clock)
