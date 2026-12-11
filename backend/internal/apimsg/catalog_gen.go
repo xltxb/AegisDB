@@ -561,6 +561,8 @@ var catalog = []Entry{
 	{"备份不能写回源表 %s", true},
 	{"备份不能写回源键 %s", true},
 	{"备份不能写回源集合 %s", true},
+	{"备份不能读写系统 keyspace %s", true},
+	{"备份只能在连接的 keyspace %s 里,不能换到 %s", true},
 	{"备份命令不能用 %s", true},
 	{"备份的 _reindex 不带路径参数", true},
 	{"备份的 _reindex 只许 source 与 dest,不许 %s", true},

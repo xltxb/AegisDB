@@ -85,7 +85,7 @@ func NonSQLBackupTargetExists(conn *model.Connection, target string) (bool, erro
 		n, err := rr.client.Exists(ctx, target).Result()
 		return n > 0, err
 	case *cassandraRunner:
-		ks, t, err := rr.cqlQualified(target)
+		ks, t, err := rr.backupQualified(target)
 		if err != nil {
 			return false, err
 		}

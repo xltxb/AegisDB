@@ -75,11 +75,11 @@ func cassandraBackupCopy(ctx context.Context, conn *model.Connection, cmd string
 	if err != nil {
 		return 0, err
 	}
-	ks, src, err := r.cqlQualified(p.src)
+	ks, src, err := r.backupQualified(p.src)
 	if err != nil {
 		return 0, err
 	}
-	_, dst, err := r.cqlQualified(p.dst)
+	_, dst, err := r.backupQualified(p.dst)
 	if err != nil {
 		return 0, err
 	}

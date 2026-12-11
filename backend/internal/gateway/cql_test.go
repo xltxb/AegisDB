@@ -300,3 +300,32 @@ func TestCassandra_BackupCopy(t *testing.T) {
 		t.Fatalf("备份后目标应存在: %v %v", exists, err)
 	}
 }
+
+// 备份点限定在连接的 keyspace(#430):换到别的 keyspace、系统 keyspace 都不放行;副本的规则表名不带 keyspace 前缀。
+func TestCassandra_BackupStaysInKeyspace(t *testing.T) {
+	conn := cassandraConnT(t)
+	ctx := context.Background()
+	for _, cmd := range []string{
+		`INSERT INTO system_auth.bak SELECT * FROM system_auth.roles`,
+		`INSERT INTO other_ks.bak SELECT * FROM other_ks.users`,
+	} {
+		if _, err := NonSQLBackupRun(ctx, conn, cmd, 100); err == nil {
+			t.Errorf("应拒绝: %s", cmd)
+		}
+		dst := strings.Fields(cmd)[2]
+		if _, err := NonSQLBackupTargetExists(conn, dst); err == nil {
+			t.Errorf("目标检查也应拒绝: %s", dst)
+		}
+	}
+	// 写明的就是连接的 keyspace:照常
+	ks := strings.ToLower(conn.Database)
+	if _, err := NonSQLBackupTargetExists(conn, ks+".aegis_orders_bak2"); err != nil {
+		t.Errorf("连接自己的 keyspace 应放行: %v", err)
+	}
+	// 副本规则不带 keyspace 前缀
+	_, follow, ok := BackupMaskFollow(conn.Engine, `INSERT INTO `+ks+`.bak SELECT * FROM `+ks+`.users`,
+		[]SensitiveRule{{Table: "users", Column: "phone", Style: MaskFull}})
+	if !ok || len(follow) != 1 || follow[0].Table != "bak" {
+		t.Errorf("副本规则的表名应是 bak: %+v %v", follow, ok)
+	}
+}
