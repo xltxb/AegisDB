@@ -459,7 +459,9 @@ func (s *Services) execCommand(ctx context.Context, conn *model.Connection, sql 
 	// SQL Server 按 GO 分批次下发(gateway.SplitExec)。
 	stmts, execs := gateway.SplitExec(conn.Engine, sql)
 	if len(stmts) <= 1 {
-		if len(execs) == 1 && gateway.IsMSSQL(conn.Engine) { // 去掉了 GO 行的那一批
+		// SQL Server:去掉了 GO 行的那一批。非 SQL 引擎:判定用的是拆分后的那一份(去掉了注释),下发也用它,
+		// 判的就是跑的(#426)
+		if len(execs) == 1 && (gateway.IsMSSQL(conn.Engine) || gateway.NonSQLEngine(conn.Engine)) {
 			return s.runStmt(ctx, conn, execs[0], timeout)
 		}
 		return s.runStmt(ctx, conn, sql, timeout)

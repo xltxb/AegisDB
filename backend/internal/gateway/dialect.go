@@ -177,6 +177,15 @@ func (mongoDialect) UnscopedMutation(cmd string) bool {
 
 // mongoDialect.Split 把粘贴的多条命令按顶层的 `;` 与换行分开;字符串、注释、括号里的不算。下一行以 `.`
 // 开头(mongosh 常见的链式换行写法)时接着上一条。
+// mongoRegexStart:已写出的内容停在"值"的位置上(冒号、逗号、左括号之后),这里出现的 / 是正则字面量的开头。
+func mongoRegexStart(written string) bool {
+	t := strings.TrimRight(written, " \t\r\n")
+	if t == "" {
+		return false
+	}
+	return strings.IndexByte(":,([{=!&|?", t[len(t)-1]) >= 0
+}
+
 func (mongoDialect) Split(cmd string) []string {
 	var out []string
 	var b strings.Builder
@@ -203,6 +212,26 @@ func (mongoDialect) Split(cmd string) []string {
 			for j < len(cmd) && cmd[j] != c && cmd[j] != '\n' {
 				if cmd[j] == '\\' {
 					j++
+				}
+				j++
+			}
+			j = min(j+1, len(cmd))
+			b.WriteString(cmd[i:j])
+			i = j - 1
+		case c == '/' && mongoRegexStart(b.String()) && i+1 < len(cmd) && cmd[i+1] != '/' && cmd[i+1] != '*':
+			// 正则字面量(值的位置上以 / 开头,与 mongoParse 一致):原样照抄到结束的 /,里面的 // 不是注释(#426)
+			j, inClass := i+1, false
+			for j < len(cmd) && cmd[j] != '\n' {
+				if cmd[j] == '\\' {
+					j += 2
+					continue
+				}
+				if cmd[j] == '[' {
+					inClass = true
+				} else if cmd[j] == ']' {
+					inClass = false
+				} else if cmd[j] == '/' && !inClass {
+					break
 				}
 				j++
 			}
