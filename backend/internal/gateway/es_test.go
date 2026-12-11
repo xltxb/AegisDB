@@ -294,6 +294,13 @@ func TestES_BackupCommand(t *testing.T) {
 	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
 		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
 	}
+	// 先占住目标(#442):第一次成功,再占一次就报已存在;占住之后照常复制
+	if err := NonSQLBackupClaim(conn, target); err != nil {
+		t.Fatalf("占住目标: %v", err)
+	}
+	if err := NonSQLBackupClaim(conn, target); err == nil || !strings.Contains(err.Error(), "已经存在") {
+		t.Fatalf("目标已存在时占位应失败: %v", err)
+	}
 	if _, err := RealRun(ctx, conn, cmd, time.Minute); err != nil {
 		t.Fatalf("备份: %v", err)
 	}
