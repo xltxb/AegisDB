@@ -160,6 +160,12 @@ func (mongoDialect) Capability(verb string) string {
 	return "write"
 }
 
+// KnownVerb:方法表里有这个动词(#446)。
+func (mongoDialect) KnownVerb(verb string) bool {
+	_, ok := mongoCapability[strings.ToUpper(strings.TrimSpace(verb))]
+	return ok
+}
+
 func (m mongoDialect) IsRead(cmd string) bool {
 	v := m.Verb(cmd)
 	if v == "" {

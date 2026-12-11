@@ -30,6 +30,12 @@ func TestReleaseChangeType_NonSQLByCapability(t *testing.T) {
 		{"Cassandra", []string{"TRUNCATE ks.t"}, model.ChangeDDL},
 		{"MongoDB", []string{"db.users.drop()"}, model.ChangeDDL},
 		{"MongoDB", []string{"db.users.deleteMany({a: 1})"}, model.ChangeDML},
+		// 认不出的命令(命令表里没有、解析不了)不能当 DML 混进单里(#446)
+		{"Redis", []string{"FT.DROPINDEX idx DD"}, ""},
+		{"Redis", []string{"SET a 1", "FT.DROPINDEX idx DD"}, ""},
+		{"MongoDB", []string{"db.users.fooBar({a: 1})"}, ""},
+		{"DynamoDB", []string{`NoSuchApi {"TableName": "t"}`}, ""},
+		{"Azure Cosmos DB", []string{`NoSuchOp {"container": "c"}`}, ""},
 		// SQL 引擎照旧按动词
 		{"MySQL", []string{"UPDATE t SET a = 1 WHERE id = 1"}, model.ChangeDML},
 		{"MySQL", []string{"DEL user:2"}, ""},

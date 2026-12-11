@@ -391,6 +391,12 @@ func (cosmosDialect) Capability(verb string) string {
 	return "write"
 }
 
+// KnownVerb:SELECT 或操作表里有的(#446)。
+func (cosmosDialect) KnownVerb(verb string) bool {
+	_, ok := cosmosOps[verb]
+	return ok || verb == "SELECT"
+}
+
 // StatementCapability 实现 stmtCapabilityDialect。解析不了的按写。
 func (cosmosDialect) StatementCapability(text string) (string, string) {
 	c, err := cosmosParse(text)

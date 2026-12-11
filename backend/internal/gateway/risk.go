@@ -1511,6 +1511,23 @@ func StatementVerbCapability(engine, stmt string) (verb, capability string) {
 	return statementCapability(d, judgedText(engine, d, stmt))
 }
 
+// verbKnower:能说出一个动词在不在自己命令表里的方言(#446)。没实现的方言(SQL、ES 按端点归类)视为认得。
+type verbKnower interface{ KnownVerb(verb string) bool }
+
+// NonSQLCommandRecognized:非 SQL 引擎的这条命令认得出 —— 解析得了,动词也在该引擎的命令表里。
+// 认不出的命令按写判(宁严勿宽),但发布单不能据此把它归成 DML(#446)。
+func NonSQLCommandRecognized(engine, stmt string) bool {
+	d := DialectFor(engine)
+	verb, _ := statementCapability(d, judgedText(engine, d, stmt))
+	if verb == "" {
+		return false
+	}
+	if k, ok := d.(verbKnower); ok {
+		return k.KnownVerb(verb)
+	}
+	return true
+}
+
 // StatementCapability is statementCapability for callers outside the package that
 // gate one statement without the full judgement (exports).
 func StatementCapability(engine, stmt string) string {
