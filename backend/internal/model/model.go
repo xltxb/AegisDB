@@ -227,15 +227,19 @@ const (
 
 // Role — a tiered RBAC role (L0..L3).
 type Role struct {
-	ID              int64     `gorm:"primaryKey;autoIncrement" json:"id"`
-	Code            string    `gorm:"size:64;uniqueIndex:idx_role_code;not null" json:"code"`
-	Name            string    `gorm:"size:64;not null" json:"name"`
-	Layer           string    `gorm:"size:32;not null" json:"layer"`
-	Description     string    `gorm:"size:255" json:"description"`
-	DefaultConnRole string    `gorm:"size:64" json:"defaultConnRole"`
-	CanApprove      bool      `gorm:"not null;default:false" json:"canApprove"`
-	Icon            string    `gorm:"size:32" json:"icon"`
-	CreatedAt       time.Time `json:"createdAt"`
+	ID              int64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	Code            string `gorm:"size:64;uniqueIndex:idx_role_code;not null" json:"code"`
+	Name            string `gorm:"size:64;not null" json:"name"`
+	Layer           string `gorm:"size:32;not null" json:"layer"`
+	Description     string `gorm:"size:255" json:"description"`
+	DefaultConnRole string `gorm:"size:64" json:"defaultConnRole"`
+	CanApprove      bool   `gorm:"not null;default:false" json:"canApprove"`
+	Icon            string `gorm:"size:32" json:"icon"`
+	// Requestable:能被临时申请(迁移 0083,#471);TempMaxDays 是每次最长天数(不超过全局 tempRole.maxDays)。
+	// 平台管理员、审计员、能审批的角色、没有标签的角色不能标(见 service.tempRoleIneligible)。
+	Requestable bool      `gorm:"not null;default:false" json:"requestable"`
+	TempMaxDays int       `gorm:"column:temp_max_days;not null;default:0" json:"tempMaxDays"`
+	CreatedAt   time.Time `json:"createdAt"`
 }
 
 func (Role) TableName() string { return "tbl_role" }

@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,5 +62,90 @@ func TestTempRole_EffectiveWhileActiveOnly(t *testing.T) {
 	db.Model(&g).Updates(map[string]any{"starts_at": time.Now().Add(-time.Hour), "status": model.TempRoleRevoked})
 	if has(app.listConnNames(tok), "order-cluster") {
 		t.Error("撤销即失效")
+	}
+}
+
+// 角色的「可申请」(#471):管理员 / 审计员 / 能审批 / 没有标签的角色不能标;天数在 1 到全局上限之间;
+// 已标的角色清空标签或加上审批能力后,自动取消并撤销上面还没结束的临时授权;改动记审计。
+func TestTempRole_RequestableRules(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	db := app.repo.DB()
+	set := func(roleID int64, on bool, days int) apiResp {
+		return app.do(http.MethodPut, "/api/v1/roles/"+itoa(roleID)+"/requestable", admin, map[string]any{"requestable": on, "maxDays": days})
+	}
+	for _, code := range []string{"admin", "audit", "owner"} {
+		if r := set(app.roleIDByCode(admin, code), true, 7); r.Code == 0 {
+			t.Errorf("%s 不应能标为可申请", code)
+		}
+	}
+	tmp := model.Role{Code: "tmp-orders", Name: "订单库临时", Layer: "L3"}
+	mustCreate(t, db, &tmp)
+	if r := set(tmp.ID, true, 7); r.Code == 0 || !strings.Contains(r.Msg, "标签") {
+		t.Errorf("没有标签的角色不应能标: %d %s", r.Code, r.Msg)
+	}
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/tags", admin, map[string]any{"tags": []string{"orders"}}).Code, 0, "设标签")
+	for _, d := range []int{0, 31} {
+		if r := set(tmp.ID, true, d); r.Code == 0 {
+			t.Errorf("天数 %d 不应收(全局上限 30)", d)
+		}
+	}
+	r := set(tmp.ID, true, 7)
+	eq(t, r.Code, 0, "标为可申请:"+r.Msg)
+	var detail struct {
+		Requestable bool `json:"requestable"`
+		TempMaxDays int  `json:"tempMaxDays"`
+	}
+	_ = json.Unmarshal(r.Data, &detail)
+	if !detail.Requestable || detail.TempMaxDays != 7 {
+		t.Errorf("角色详情: %+v", detail)
+	}
+	app.setSettings(admin, map[string]any{"tempRole.maxDays": 60})
+	eq(t, set(tmp.ID, true, 45).Code, 0, "全局上限调到 60 后 45 天可以")
+	app.mustAudit("admin.role.requestable", "可申请的改动记审计")
+
+	grant := func() *model.TempRoleGrant {
+		g := model.TempRoleGrant{UserID: app.storedUser("zhaolei@aegisdb.io").ID, RoleID: tmp.ID, StartsAt: time.Now().Add(-time.Hour),
+			EndsAt: time.Now().Add(24 * time.Hour), Status: model.TempRoleActive}
+		mustCreate(t, db, &g)
+		return &g
+	}
+	reload := func(g *model.TempRoleGrant) string {
+		var x model.TempRoleGrant
+		db.First(&x, g.ID)
+		return x.Status
+	}
+	requestable := func() bool {
+		var x model.Role
+		db.First(&x, tmp.ID)
+		return x.Requestable
+	}
+
+	// 清空标签:取消可申请,撤销临时授权
+	g1 := grant()
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/tags", admin, map[string]any{"tags": []string{}}).Code, 0, "清空标签")
+	if requestable() || reload(g1) != model.TempRoleRevoked {
+		t.Errorf("清空标签后应取消可申请并撤销: requestable=%v status=%s", requestable(), reload(g1))
+	}
+	// 加上审批能力:同样
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/tags", admin, map[string]any{"tags": []string{"orders"}}).Code, 0, "再设标签")
+	eq(t, set(tmp.ID, true, 7).Code, 0, "再标为可申请")
+	g2 := grant()
+	eq(t, app.do(http.MethodPatch, "/api/v1/roles/"+itoa(tmp.ID), admin, map[string]any{"canApprove": true}).Code, 0, "加上审批能力")
+	if requestable() || reload(g2) != model.TempRoleRevoked {
+		t.Errorf("加上审批能力后应取消可申请并撤销: requestable=%v status=%s", requestable(), reload(g2))
+	}
+	// 手动关掉:也撤销
+	eq(t, app.do(http.MethodPatch, "/api/v1/roles/"+itoa(tmp.ID), admin, map[string]any{"canApprove": false}).Code, 0, "去掉审批能力")
+	eq(t, set(tmp.ID, true, 7).Code, 0, "再标为可申请")
+	g3 := grant()
+	eq(t, set(tmp.ID, false, 0).Code, 0, "关掉可申请")
+	if reload(g3) != model.TempRoleRevoked {
+		t.Error("关掉可申请应撤销还没结束的临时授权")
+	}
+	app.mustAudit("admin.role.temp.revokeAll", "批量撤销记审计")
+	if r := app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/requestable", app.login("zhaolei@aegisdb.io", "aegisdb123"),
+		map[string]any{"requestable": true, "maxDays": 7}); r.Code == 0 {
+		t.Error("非管理员不能改")
 	}
 }

@@ -1779,6 +1779,8 @@
     me17d2696: '{0}: the old password is incorrect',
     // %w: 密码过于常见,请换一个
     m11cfcae0: '{0}: this password is too common, please choose another',
+    // %w: 平台管理员与审计员角色不能被申请
+    m42f7327b: '{0}: the platform administrator and auditor roles cannot be requested',
     // %w: 当前登录密码错误
     m30424753: '{0}: your current password is incorrect',
     // %w: 数据查询权限需在外部审批系统申请
@@ -1787,6 +1789,12 @@
     m84e04a0c: '{0}: the new password must differ from the old one',
     // %w: 新密码至少 8 位
     m90179daa: '{0}: the new password must be at least 8 characters',
+    // %w: 最长天数应在 1 到 %d 之间
+    m5815d48b: '{0}: the maximum days must be between 1 and {1}',
+    // %w: 没有标签的角色实例范围不受限,不能被申请;先给它设标签
+    me040bb8d: '{0}: a role without tags is not limited to any instances and cannot be requested; give it tags first',
+    // %w: 能审批的角色不能被申请
+    m7dc8cb96: '{0}: roles that can approve cannot be requested',
     // %w: 该账号没有本地口令
     meae83914: '{0}: this account has no local password',
     // %w: 请输入当前登录密码

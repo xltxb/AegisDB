@@ -514,6 +514,9 @@ type RoleDetailResp struct {
 	Description     string `json:"description"`
 	DefaultConnRole string `json:"defaultConnRole"`
 	CanApprove      bool   `json:"canApprove"`
+	// 能被临时申请、每次最长几天(#471)
+	Requestable bool `json:"requestable"`
+	TempMaxDays int  `json:"tempMaxDays"`
 	// Deletable:自定义角色(经「新建角色」建的)才能删,界面据此决定出不出删除按钮
 	Deletable bool                         `json:"deletable"`
 	Menus     map[string]bool              `json:"menus"`
