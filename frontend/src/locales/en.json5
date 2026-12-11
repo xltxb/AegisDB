@@ -2194,6 +2194,8 @@
     m4587ad74: 'timeoutSec cannot exceed the global limit of {0} seconds (0 or empty means the default {1})',
     // type 取值无效
     mac5382ce: 'Invalid type value',
+    // week 必填(YYYY-MM-DD)
+    m1d486257: 'week is required (YYYY-MM-DD)',
     // · %s
     md7090d57: '· {0}',
     // · (模拟连接,无真实 NOTICE 输出)
@@ -3232,6 +3234,8 @@
     m97e81c89: 'Cannot read the object source: {0}',
     // 无菜单权限
     ma3549434: 'No menu permission',
+    // 日期格式应为 YYYY-MM-DD: %s
+    mbb2a79de: 'The date must be YYYY-MM-DD: {0}',
     // 显式设置 query_dop 会让单条 SQL 在短时间内吃掉过多资源 —— DWS 本身已按 DN 并行
     m3bc8dd9a: 'Setting query_dop explicitly lets one SQL consume too many resources in a short time; DWS already parallelizes by DN',
     // 暂只支持 GoogleSQL 方言的 Spanner 库,这个库是 PostgreSQL 方言
@@ -4010,6 +4014,8 @@
     m17467b78: 'The migration was aborted',
     // 返回为空
     m085dccc6: 'Empty response',
+    // 这一周还没开始: %s
+    m6bd0c7bb: 'This week has not started yet: {0}',
     // 这一行按比前面更老的键集才算得过 —— 像是有人抹掉了较新的字段再重算
     m9ad7feb3: 'This row only verifies with an older key set than the rows before it, as if someone erased newer fields and recomputed',
     // 这一行的内容被改过(重算的哈希与存着的不一致)

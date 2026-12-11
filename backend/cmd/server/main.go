@@ -216,6 +216,8 @@ func main() {
 	go runEvery(time.Hour, svc.MetaSyncEnabled, svc.MetaSyncInterval, svc.SweepMetadata)
 	// 定期巡检(.scratch/db-inspect):同上两条规矩 —— 默认关着、启动时不补跑。按每天的时刻跑,不按间隔。
 	go svc.RunInspectSchedule(context.Background())
+	// 慢查询与风险语句周报(#461):同上 —— 默认关着、启动时不补跑;到点生成上一周的。
+	go svc.RunWeeklySchedule(context.Background())
 
 	// Background: resume release pipelines whose approval has been decided.
 	//

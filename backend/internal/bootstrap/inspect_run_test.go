@@ -4,6 +4,7 @@ package bootstrap
 
 import (
 	"aegisdb/internal/model"
+	"aegisdb/internal/service"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -286,5 +287,88 @@ func TestInspectRun_StoresTopSQL(t *testing.T) {
 	}
 	if st := got[conn][today][0]; st.SQL == "" || st.Calls <= 0 {
 		t.Errorf("Top SQL 的内容: %+v", st)
+	}
+}
+
+// 定时周报(#461):到点生成上一周的;启动时已过点不补跑;一周只跑一次;关着不跑;生成后按保留周数清理。
+func TestWeeklyTick_ScheduleAndPrune(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	app.setSettings(admin, map[string]any{"weekly.enabled": true, "weekly.weekday": 1, "weekly.at": "06:00", "weekly.retentionWeeks": 4})
+	day := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.Local) }
+	for _, w := range []string{"2026-11-09", "2026-11-16"} {
+		if _, err := app.repo.UpsertWeeklyReport(&model.WeeklyReport{WeekStart: w, GeneratedAt: time.Now(), Content: "{}"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if app.svc.WeeklyTick(day(7, 9, 0)) { // 周一 09:00,进程第一次看到这一周就已过点
+		t.Fatal("启动时已过点不应补跑")
+	}
+	if app.svc.WeeklyTick(day(9, 9, 0)) {
+		t.Fatal("同一周不应再跑")
+	}
+	if app.svc.WeeklyTick(day(14, 5, 59)) {
+		t.Fatal("没到点不应跑")
+	}
+	if !app.svc.WeeklyTick(day(14, 6, 0)) {
+		t.Fatal("到点应生成")
+	}
+	if app.svc.WeeklyTick(day(14, 7, 0)) {
+		t.Fatal("一周只跑一次")
+	}
+	var weeks []string
+	app.repo.DB().Model(&model.WeeklyReport{}).Order("week_start").Pluck("week_start", &weeks)
+	if strings.Join(weeks, ",") != "2026-11-16,2026-12-07" {
+		t.Errorf("应生成上一周(12-07)并清掉 4 周以前的(11-09),实际 %v", weeks)
+	}
+	app.setSettings(admin, map[string]any{"weekly.enabled": false})
+	if app.svc.WeeklyTick(day(21, 6, 0)) {
+		t.Error("关着不应跑")
+	}
+	if r := app.do(http.MethodPut, "/api/v1/settings", admin, map[string]any{"weekly.weekday": 8}); r.Code == 0 {
+		t.Error("周几只收 1–7")
+	}
+}
+
+// 启动时还没到点:这一周照常到点生成。
+func TestWeeklyTick_StartBeforeSlotRunsThisWeek(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	app.setSettings(admin, map[string]any{"weekly.enabled": true, "weekly.weekday": 3, "weekly.at": "08:30"})
+	if app.svc.WeeklyTick(time.Date(2026, 12, 8, 23, 0, 0, 0, time.Local)) { // 周二,还没到周三 08:30
+		t.Fatal("没到点")
+	}
+	if !app.svc.WeeklyTick(time.Date(2026, 12, 9, 8, 30, 0, 0, time.Local)) {
+		t.Fatal("到点应生成")
+	}
+	if _, err := app.repo.WeeklyReportByWeek("2026-11-30"); err != nil {
+		t.Errorf("应生成上一周 2026-11-30: %v", err)
+	}
+}
+
+// 手动生成 / 重新生成(#461):只给管理员;覆盖同一周;没开始的周与错的日期不收;记审计。
+func TestWeeklyReport_RegenerateAPI(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	week := service.WeekStartOf(time.Now()).AddDate(0, 0, -7)
+	day := week.AddDate(0, 0, 2).Format("2006-01-02")
+	for i := 0; i < 2; i++ {
+		r := app.do(http.MethodPost, "/api/v1/weekly-reports/generate", admin, map[string]any{"week": day})
+		eq(t, r.Code, 0, "生成:"+r.Msg)
+	}
+	var n int64
+	app.repo.DB().Model(&model.WeeklyReport{}).Where("week_start = ?", week.Format("2006-01-02")).Count(&n)
+	eq(t, n, int64(1), "同一周只有一份")
+	var audits int64
+	app.repo.DB().Model(&model.AuditLog{}).Where("command LIKE ?", "weekly.report.generate week="+week.Format("2006-01-02")+"%").Count(&audits)
+	eq(t, audits, int64(2), "每次生成记一条审计")
+	for _, bad := range []string{time.Now().AddDate(0, 0, 14).Format("2006-01-02"), "2026/12/01", ""} {
+		if r := app.do(http.MethodPost, "/api/v1/weekly-reports/generate", admin, map[string]any{"week": bad}); r.Code == 0 {
+			t.Errorf("%q 不应收", bad)
+		}
+	}
+	user := app.login("zhangwei@aegisdb.io", "aegisdb123")
+	if r := app.do(http.MethodPost, "/api/v1/weekly-reports/generate", user, map[string]any{"week": day}); r.Code == 0 {
+		t.Error("非管理员不应能生成")
 	}
 }
