@@ -25,3 +25,17 @@ func (r *Repo) TempRoleGrantsOf(userID int64) ([]model.TempRoleGrant, error) {
 	err := r.db.Where("user_id = ?", userID).Order("id desc").Find(&out).Error
 	return out, err
 }
+
+// SetRoleRequestable 改角色的「可申请」与最长天数。
+func (r *Repo) SetRoleRequestable(roleID int64, requestable bool, maxDays int) error {
+	return r.db.Model(&model.Role{}).Where("id = ?", roleID).
+		Updates(map[string]any{"requestable": requestable, "temp_max_days": maxDays}).Error
+}
+
+// RevokeActiveTempRolesOfRole 撤销一个角色上所有还没结束的临时授权(角色不再可申请时),返回撤销了几条。
+func (r *Repo) RevokeActiveTempRolesOfRole(roleID int64, by string, now time.Time) (int64, error) {
+	res := r.db.Model(&model.TempRoleGrant{}).
+		Where("role_id = ? AND status = ? AND ends_at > ?", roleID, model.TempRoleActive, now).
+		Updates(map[string]any{"status": model.TempRoleRevoked, "revoked_at": now, "revoked_by": by})
+	return res.RowsAffected, res.Error
+}

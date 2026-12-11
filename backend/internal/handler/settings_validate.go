@@ -294,6 +294,9 @@ var settingSchema = map[string]settingCheck{
 	service.SettingIncidentRecheck:    intIn(1, 30),
 	service.SettingAlertAutoDiagnose:  boolean,
 
+	// 权限申请自助化(#471):临时角色每次最长天数的全局上限
+	service.SettingTempRoleMaxDays: intIn(1, 365),
+
 	// 慢查询与风险语句周报(#461)
 	service.SettingWeeklyEnabled:        boolean,
 	service.SettingWeeklyWeekday:        intIn(1, 7),

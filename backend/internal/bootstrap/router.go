@@ -358,6 +358,7 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.PUT("/roles/:id/menus", menu("perms"), admin, h.SetRoleMenus)
 		a.PUT("/roles/:id/capabilities", menu("perms"), admin, h.SetRoleCapabilities)
 		a.PUT("/roles/:id/tags", menu("perms"), admin, h.SetRoleTags)
+		a.PUT("/roles/:id/requestable", menu("perms"), admin, h.SetRoleRequestable) // 临时申请(#471)
 		a.POST("/roles/:id/members", menu("perms"), admin, h.AddRoleMember)
 		a.DELETE("/roles/:id/members/:userId", menu("perms"), admin, h.RemoveRoleMember)
 

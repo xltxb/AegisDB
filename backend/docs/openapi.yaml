@@ -2211,6 +2211,31 @@ paths:
         `release` 管的是**能不能发起发布单**,与语句本身能不能跑是两个问题。
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses: { '200': { $ref: '#/components/responses/Ok' } }
+  /roles/{id}/requestable:
+    put:
+      tags: [admin]
+      summary: '[admin] 设置角色能不能被临时申请、每次最长几天(权限申请自助化)'
+      description: |
+        只给平台管理员。`requestable: true` 时校验:不是平台管理员 / 审计员角色、不能审批、至少带一个标签(没有标签 = 实例范围不受限);
+        `maxDays` 在 1 到全局上限 `tempRole.maxDays`(默认 30)之间。关掉时撤销这个角色上还没结束的临时授权。
+        之后清空这个角色的标签或给它加上审批能力,会自动取消可申请并撤销临时授权。改动记审计。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestable: { type: boolean }
+                maxDays: { type: integer }
+      responses:
+        '200':
+          description: OK(返回角色详情)
+          content:
+            application/json:
+              schema: { type: object }
   /roles/{id}/tags:
     put:
       tags: [roles]

@@ -796,6 +796,7 @@ func (s *Services) RoleDetail(id int64) (*dto.RoleDetailResp, error) {
 	return &dto.RoleDetailResp{
 		ID: role.ID, Code: role.Code, Name: role.Name, Layer: role.Layer, Icon: role.Icon,
 		Description: role.Description, DefaultConnRole: role.DefaultConnRole, CanApprove: role.CanApprove,
+		Requestable: role.Requestable, TempMaxDays: role.TempMaxDays,
 		Deletable: IsDeletableRole(role.Code),
 		Menus:     menus, Matrix: matrix, Members: mds, MemberIDs: ids, Tags: tags, NoInstances: noInstances,
 	}, nil

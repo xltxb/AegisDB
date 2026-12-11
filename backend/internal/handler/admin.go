@@ -362,6 +362,7 @@ func (h *Handler) UpdateRole(c *gin.Context) {
 		change["canApprove"] = map[string]bool{"from": approveBefore, "to": role.CanApprove}
 	}
 	h.Svc.AuditRoleChange(middleware.CurrentUser(c), role.ID, "update", change)
+	h.Svc.EnforceTempRoleEligibility(middleware.CurrentUser(c), role.ID) // 加上了审批能力:不再可申请(#471)
 	r, _ := h.Svc.RoleDetail(role.ID)
 	resp.OK(c, r)
 }
@@ -472,6 +473,7 @@ func (h *Handler) SetRoleTags(c *gin.Context) {
 		return
 	}
 	h.Svc.AuditRoleChange(middleware.CurrentUser(c), pathID(c), "tags", req.Tags)
+	h.Svc.EnforceTempRoleEligibility(middleware.CurrentUser(c), pathID(c)) // 清空了标签:不再可申请(#471)
 	r, _ := h.Svc.RoleDetail(pathID(c))
 	resp.OK(c, r)
 }
