@@ -228,10 +228,15 @@ func (s *Services) runInspection(ctx context.Context, conn *model.Connection, ac
 	}
 	fj, _ := json.Marshal(findings)
 	sum := sha256.Sum256(html)
+	topSQL := ""
+	if err == nil && snap != nil {
+		topSQL = inspectTopSQLJSON(snap.TopSQL) // 已在 sanitizeSnapshot 里抹过字面量(#456)
+	}
 	rep := &model.InspectionReport{
 		ConnectionID: conn.ID, InstanceName: conn.Name, ReportDate: date, InspectedAt: &now,
 		Score: &score, Level: level, CriticalCount: crit, WarningCount: warn, InfoCount: info,
 		Findings: string(fj), FilePath: filepath.ToSlash(rel), SizeBytes: int64(len(html)), SHA256: hex.EncodeToString(sum[:]),
+		TopSQL: topSQL,
 	}
 	if _, err := s.Repo.UpsertInspectionReport(rep); err != nil {
 		return nil, err
@@ -657,3 +662,48 @@ pre{background:#f5f6f7;padding:8px;border-radius:4px;margin:4px 0}.muted{color:#
 <p class="muted">采集耗时 {{.TookMs}} ms。</p>
 {{end}}
 </body></html>`
+
+// inspectTopSQLMax / inspectTopSQLText:报告里存的 Top SQL 至多这么多条、每条语句至多这么多字,存储库里放得下。
+const (
+	inspectTopSQLMax  = 50
+	inspectTopSQLText = 2000
+)
+
+// inspectTopSQLJSON 把快照里的 Top SQL 转成报告要存的 JSON(#456)。没有时为空串。
+func inspectTopSQLJSON(stmts []gateway.InspectStmt) string {
+	if len(stmts) == 0 {
+		return ""
+	}
+	out := make([]model.InspectionTopSQL, 0, min(len(stmts), inspectTopSQLMax))
+	for i, st := range stmts {
+		if i >= inspectTopSQLMax {
+			break
+		}
+		out = append(out, model.InspectionTopSQL{Digest: st.Digest, DB: st.DB, SQL: clipRunes(st.SQL, inspectTopSQLText),
+			Calls: st.Calls, TotalSec: st.TotalSec, AvgMs: st.AvgMs, Rows: st.Rows})
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// InspectionTopSQLBetween 取报告日期在 [from, to] 之间的各份巡检报告的 Top SQL(慢查询周报用,#456)。
+// 解不开的那一份跳过(只记日志),不影响其余的。
+func (s *Services) InspectionTopSQLBetween(from, to string) (map[int64]map[string][]model.InspectionTopSQL, error) {
+	rows, err := s.Repo.InspectionTopSQLBetween(from, to)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]map[string][]model.InspectionTopSQL{}
+	for _, r := range rows {
+		var stmts []model.InspectionTopSQL
+		if err := json.Unmarshal([]byte(r.TopSQL), &stmts); err != nil {
+			slog.Warn("inspection top sql: decode failed", "report", r.ID, "err", err)
+			continue
+		}
+		if out[r.ConnectionID] == nil {
+			out[r.ConnectionID] = map[string][]model.InspectionTopSQL{}
+		}
+		out[r.ConnectionID][r.ReportDate] = stmts
+	}
+	return out, nil
+}

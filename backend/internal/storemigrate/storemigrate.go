@@ -408,7 +408,7 @@ func pgColumns(ctx context.Context, pool *pgxpool.Pool) (map[string][]pgCol, err
 			c.Type = "integer"
 		case "bool":
 			c.Type = "boolean"
-		case "citext", "timestamptz":
+		case "citext", "timestamptz", "bytea":
 		default:
 			return nil, fmt.Errorf("目标 %s.%s 的类型 %s 本程序不认识", tb, c.Name, c.Type)
 		}
@@ -498,6 +498,8 @@ func newScanDest(cols []pgCol) []any {
 			d[i] = new(sql.NullString)
 		case "timestamptz":
 			d[i] = new(sql.NullTime)
+		case "bytea":
+			d[i] = new([]byte) // NULL 扫成 nil,空值扫成长度 0 的非 nil 切片
 		}
 	}
 	return d
@@ -529,6 +531,11 @@ func value(c pgCol, d any) any {
 			return nil
 		}
 		return v.Bool
+	case *[]byte:
+		if *v == nil {
+			return nil
+		}
+		return *v
 	}
 	return nil
 }
@@ -660,6 +667,10 @@ func (d *digest) add(vals []any) {
 			}
 		case string:
 			b = append(b, 'S')
+			b = binary.BigEndian.AppendUint64(b, uint64(len(x)))
+			b = append(b, x...)
+		case []byte:
+			b = append(b, 'B')
 			b = binary.BigEndian.AppendUint64(b, uint64(len(x)))
 			b = append(b, x...)
 		case time.Time:
