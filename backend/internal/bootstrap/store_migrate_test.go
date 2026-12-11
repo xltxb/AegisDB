@@ -135,6 +135,7 @@ func TestMigrateStore_MySQLToPG_EndToEnd(t *testing.T) {
 		// 巡检的 Top SQL(迁移 0080)与回滚快照的二进制分块(迁移 0078,bytea):含 0x00 与非 UTF-8 字节
 		"INSERT INTO tbl_inspection_report(connection_id, instance_name, report_date, level, file_path, sha256, top_sql) VALUES (1, 'i1', '2026-12-01', 'ok', 'x.html.gz', REPEAT('b', 64), '[{\"sql\":\"SELECT ?\",\"calls\":3}]')",
 		"INSERT INTO tbl_rollback_snapshot_blob(file_id, seq, chunk) VALUES ('f1', 0, X'00FFFE80C3280A')",
+		"INSERT INTO tbl_weekly_report(week_start, generated_at, content) VALUES ('2026-11-30', NOW(3), '{\"weekStart\":\"2026-11-30\",\"instances\":[]}')",
 	} {
 		if _, err := p.my.Exec(q); err != nil {
 			t.Fatal(err)
@@ -168,7 +169,7 @@ func TestMigrateStore_MySQLToPG_EndToEnd(t *testing.T) {
 	var rows int64
 	for _, tb := range rep.Tables {
 		rows += tb.TargetRows
-		if (strings.HasPrefix(tb.Name, "tbl_chat_") || tb.Name == "tbl_inspection_report" || tb.Name == "tbl_rollback_snapshot_blob") && tb.TargetRows != 1 {
+		if (strings.HasPrefix(tb.Name, "tbl_chat_") || tb.Name == "tbl_inspection_report" || tb.Name == "tbl_rollback_snapshot_blob" || tb.Name == "tbl_weekly_report") && tb.TargetRows != 1 {
 			t.Errorf("%s 搬过去 %d 行,应为 1", tb.Name, tb.TargetRows)
 		}
 	}
