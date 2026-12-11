@@ -2366,6 +2366,8 @@
     m50c94203: '{0} partitioning is used; the standard requires RANGE partitioning',
     // 使用了 SELECT *,建议显式列出所需字段
     mc10ba173: 'SELECT * is used; list the required columns explicitly',
+    // 保存周报失败: %w
+    m7b3fd193: 'Failed to save the weekly report: {0}',
     // 保存失败
     m40525a73: 'Save failed',
     // 保存巡检报告失败: %w
@@ -2618,6 +2620,8 @@
     m5af7accb: 'Invalid alert payload',
     // 告警没有关联到网关实例,无法诊断
     m045fccee: 'The alert is not linked to a gateway instance, so it cannot be diagnosed',
+    // 周报内容读不出来: %w
+    m05a77a9a: 'The weekly report content could not be read: {0}',
     // 命令名不能为空,且不超过 32 个字符
     m146ca168: 'The command name cannot be empty and must be at most 32 characters',
     // 命令被拒绝:能力矩阵禁止
@@ -3914,6 +3918,8 @@
     m6991a6a3: 'Reading binlog parameters: {0}',
     // 读取 binlog: %w
     m52106e5c: 'Reading the binlog: {0}',
+    // 读取上周审计失败: %w
+    m56bb017e: 'Failed to read the audit log of last week: {0}',
     // 读取分块边界: %w
     mb1ff1392: 'Reading chunk boundaries: {0}',
     // 读取分层标签失败
@@ -3932,6 +3938,10 @@
     m240266ac: 'Reading the execution plan: {0}',
     // 读取探测表结构: %w
     m7b5dbc3e: 'Reading the probe table structure: {0}',
+    // 读取本周审计失败: %w
+    m612d37b3: 'Failed to read the audit log of this week: {0}',
+    // 读取本周巡检报告失败: %w
+    mee2b9e11: 'Failed to read the inspection reports of this week: {0}',
     // 读取版本: %w
     m0cd47c71: 'Reading the version: {0}',
     // 读取环境使用情况失败
