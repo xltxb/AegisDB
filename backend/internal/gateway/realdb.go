@@ -1237,7 +1237,7 @@ func realRunAsync(conn *model.Connection, query string, timeout time.Duration, o
 		if !RealExecSupported(conn) {
 			return 0, apimsg.Errorf("引擎 %q 未配置真实执行(需填写连接凭据)", conn.Engine)
 		}
-		r, err := runAsyncViaRunner(conn, query, timeout, readOnly)
+		r, err := runAsyncViaRunner(conn, query, timeout, readOnly, onNotice)
 		if unknown != nil {
 			*unknown = r.Unknown
 		}

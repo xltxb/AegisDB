@@ -4102,6 +4102,8 @@
     mfde61417: 'Invalid email format: {0}',
     // 邮箱过长(上限 %d 个字符)
     mfa41b9b4: 'The email is too long (max {0} characters)',
+    // 部分失败:%d 条没有生效(%s)
+    m56e93c19: 'Partially failed: {0} item(s) did not take effect ({1})',
     // 采集表 %s.%s 的信息: %w
     m9350eda7: 'Collecting info for table {0}.{1}: {2}',
     // 重定向已被禁止(防 SSRF)

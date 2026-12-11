@@ -1270,6 +1270,7 @@ var catalog = []Entry{
 	{"邮箱或密码错误", false},
 	{"邮箱格式不正确:%s", true},
 	{"邮箱过长(上限 %d 个字符)", true},
+	{"部分失败:%d 条没有生效(%s)", true},
 	{"采集表 %s.%s 的信息: %w", true},
 	{"重定向已被禁止(防 SSRF)", true},
 	{"重放 binlog: %w", true},
