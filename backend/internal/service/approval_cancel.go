@@ -89,6 +89,16 @@ func (s *Services) canCancel(actor *model.User, ap *model.Approval) error {
 	default:
 		return ErrAlreadyDecided
 	}
+	if ap.Status == model.StatusApproved {
+		// 批准即生效的申请(数据查询权限、临时角色):批准那一刻授权就已经写下,撤回只会改单子的状态、
+		// 收不回授权 —— 记录会说"撤回了",权限却还在。收回走各自的撤销 / 放弃。
+		switch model.ApprovalType(ap) {
+		case model.ApTypeGrant:
+			return apimsg.Errorf("这张数据查询权限申请批准即已生效,不能撤回;请到「权限 · 查询授权」里撤销授权")
+		case model.ApTypeTempRole:
+			return apimsg.Errorf("这张临时角色申请批准即已生效,不能撤回;请到「临时角色」里放弃,或由平台管理员撤销")
+		}
+	}
 	if ap.ReleaseID > 0 {
 		// 升级单的审批阶段正等着这张单的结论。撤回不是一种流水线认识的结论,单子
 		// 一撤,那条流水线就停在一个没有任何东西能推进的状态上。要停就停发布单本身,

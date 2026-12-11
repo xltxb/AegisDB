@@ -10,8 +10,11 @@ import (
 // 只看时间,不等清理任务把过期的标成 expired —— 到点就失效。
 func (r *Repo) ActiveTempRoleIDs(userID int64, now time.Time) ([]int64, error) {
 	var ids []int64
+	// 只认角色此刻仍可申请的:角色被关掉可申请(或变得不合格、被删)时生效中的会被撤销,但批准与角色变化之间的
+	// 时间差里批下来的、以及删除角色后残留的,靠这一条兜住。
 	err := r.db.Model(&model.TempRoleGrant{}).
 		Where("user_id = ? AND status = ? AND starts_at <= ? AND ends_at > ?", userID, model.TempRoleActive, now, now).
+		Where("role_id IN (?)", r.db.Model(&model.Role{}).Select("id").Where("requestable = ?", true)).
 		Order("role_id asc").Distinct().Pluck("role_id", &ids).Error
 	return ids, err
 }
@@ -116,7 +119,9 @@ func (r *Repo) ListTempRoleGrants(status string, limit int) ([]model.TempRoleGra
 // ActiveTempRoleGrants 是此刻生效中的全部临时角色(复核用)。
 func (r *Repo) ActiveTempRoleGrants(now time.Time) ([]model.TempRoleGrant, error) {
 	var out []model.TempRoleGrant
-	err := r.db.Where("status = ? AND starts_at <= ? AND ends_at > ?", model.TempRoleActive, now, now).Order("ends_at asc").Find(&out).Error
+	err := r.db.Where("status = ? AND starts_at <= ? AND ends_at > ?", model.TempRoleActive, now, now).
+		Where("role_id IN (?)", r.db.Model(&model.Role{}).Select("id").Where("requestable = ?", true)). // 与 ActiveTempRoleIDs 同一口径
+		Order("ends_at asc").Find(&out).Error
 	return out, err
 }
 
@@ -132,5 +137,20 @@ func (r *Repo) LastAuditAtByActor(eventType string) (map[int64]time.Time, error)
 	for _, x := range rows {
 		out[x.ActorID] = x.At
 	}
+	return out, err
+}
+
+// RevokeActiveTempRolesOf 结束某人某角色所有还没结束的临时授权。
+func (r *Repo) RevokeActiveTempRolesOf(userID, roleID int64, by string, now time.Time) (int64, error) {
+	res := r.db.Model(&model.TempRoleGrant{}).
+		Where("user_id = ? AND role_id = ? AND status = ? AND ends_at > ?", userID, roleID, model.TempRoleActive, now).
+		Updates(map[string]any{"status": model.TempRoleRevoked, "revoked_at": now, "revoked_by": by})
+	return res.RowsAffected, res.Error
+}
+
+// ActiveQueryGrantsAll 是全部状态为 active 的查询授权(复核用,不设条数上限)。
+func (r *Repo) ActiveQueryGrantsAll() ([]model.QueryGrant, error) {
+	var out []model.QueryGrant
+	err := r.db.Where("status = ?", "active").Order("id asc").Find(&out).Error
 	return out, err
 }

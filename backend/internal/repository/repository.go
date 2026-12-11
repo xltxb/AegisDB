@@ -279,7 +279,14 @@ func (r *Repo) GetRole(id int64) (*model.Role, error) {
 	return &role, nil
 }
 
-func (r *Repo) UpdateRole(role *model.Role) error { return r.db.Save(role).Error }
+// UpdateRole 写回角色的基本信息。只写这几列,不整行 Save:整行写回会把别处并发改过的列(可申请、
+// 最长天数等)覆盖成读出时的旧值。
+func (r *Repo) UpdateRole(role *model.Role) error {
+	return r.db.Model(&model.Role{}).Where("id = ?", role.ID).Updates(map[string]any{
+		"name": role.Name, "layer": role.Layer, "description": role.Description, "default_conn_role": role.DefaultConnRole,
+		"can_approve": role.CanApprove, "icon": role.Icon,
+	}).Error
+}
 
 // CountRoleUsers:以这个角色为主角色、或是它成员的用户数(去重)。
 func (r *Repo) CountRoleUsers(roleID int64) (int64, error) {

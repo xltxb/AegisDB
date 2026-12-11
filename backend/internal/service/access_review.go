@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"aegisdb/internal/model"
-	"aegisdb/internal/repository"
 )
 
 const (
@@ -84,7 +83,7 @@ func (s *Services) AccessReview(now time.Time) (*AccessReviewData, error) {
 	for _, g := range temps {
 		tempBy[g.UserID] = append(tempBy[g.UserID], ReviewTempRole{Role: roleName[g.RoleID], EndsAt: g.EndsAt})
 	}
-	grants, err := s.Repo.ListQueryGrants(repository.QueryGrantFilter{Status: "active", Limit: 1000})
+	grants, err := s.Repo.ActiveQueryGrantsAll()
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +195,7 @@ func (s *Services) AccessReviewCSV(actor *model.User, en bool) ([]byte, error) {
 		for _, g := range r.QueryGrants {
 			grants = append(grants, r2(g.Source+"/"+g.DB, g.EndsAt))
 		}
-		_ = w.Write([]string{csvSanitize(r.Name), r.Email, csvSanitize(r.Dept), r.Status, csvSanitize(strings.Join(r.Roles, "; ")),
+		_ = w.Write([]string{csvSanitize(r.Name), csvSanitize(r.Email), csvSanitize(r.Dept), r.Status, csvSanitize(strings.Join(r.Roles, "; ")),
 			csvSanitize(strings.Join(r.Tags, "; ")), csvSanitize(strings.Join(temps, "; ")), csvSanitize(strings.Join(grants, "; ")),
 			stamp(r.LastLogin), stamp(r.LastExec), yes(r.Stale), yes(r.Expiring)})
 	}

@@ -45,7 +45,8 @@ func (s *Services) endTempRole(actor *model.User, grantID int64, self bool, reas
 		by = fitRunes(actor.Name+":"+reason, 128)
 	}
 	now := time.Now()
-	if err := s.Repo.UpdateTempRoleGrant(g.ID, map[string]any{"status": model.TempRoleRevoked, "revoked_at": now, "revoked_by": by}); err != nil {
+	// 同一人同一角色的生效记录一并结束:并发申请偶尔会批下两条,只结束一条等于没收回。
+	if _, err := s.Repo.RevokeActiveTempRolesOf(g.UserID, g.RoleID, fitRunes(by, 128), now); err != nil {
 		return err
 	}
 	role, _ := s.Repo.GetRole(g.RoleID)

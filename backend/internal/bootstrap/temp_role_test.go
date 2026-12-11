@@ -17,7 +17,7 @@ func TestTempRole_EffectiveWhileActiveOnly(t *testing.T) {
 	app := newTestApp(t)
 	db := app.repo.DB()
 	// 只读角色(夹具里已收窄到 analytics);临时角色带 orders 标签与「结构对比」菜单
-	tmp := model.Role{Code: "tmp-orders", Name: "订单库临时", Layer: "L3"}
+	tmp := model.Role{Code: "tmp-orders", Name: "订单库临时", Layer: "L3", Requestable: true, TempMaxDays: 7}
 	mustCreate(t, db, &tmp)
 	mustCreate(t, db, &model.RoleTag{RoleID: tmp.ID, Tag: "orders"})
 	mustCreate(t, db, &model.RoleMenu{RoleID: tmp.ID, MenuKey: "schemadiff", Enabled: true})
@@ -441,7 +441,7 @@ func TestAccessReview(t *testing.T) {
 	app := newTestApp(t)
 	db := app.repo.DB()
 	admin := app.login("linwei@aegisdb.io", "aegisdb123") // 登录 = 有一条 login 审计
-	role := model.Role{Code: "tmp-x", Name: "临时 X", Layer: "L3"}
+	role := model.Role{Code: "tmp-x", Name: "临时 X", Layer: "L3", Requestable: true, TempMaxDays: 7}
 	mustCreate(t, db, &role)
 	zl := app.storedUser("zhaolei@aegisdb.io")
 	mustCreate(t, db, &model.TempRoleGrant{UserID: zl.ID, RoleID: role.ID, StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(48 * time.Hour), Status: model.TempRoleActive})
@@ -550,5 +550,71 @@ func TestTempRole_AcceptanceEndToEnd(t *testing.T) {
 	rv := app.do(http.MethodGet, "/api/v1/access-review", admin, nil)
 	if rv.Code != 0 || strings.Contains(string(rv.Data), "验收临时") {
 		t.Errorf("复核里不应再列出过期的临时角色: %d %.300s", rv.Code, rv.Data)
+	}
+}
+
+// 安全复查的收紧(#483)。
+func TestTempRole_ReviewHardening(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	role, gid := tempRoleSetup(t, app)
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	uid := app.storedUser("zhaolei@aegisdb.io").ID
+
+	// T1:批准即生效的临时角色单不能撤回(撤回改不了已生效的授权)
+	var g model.TempRoleGrant
+	db.First(&g, gid)
+	if r := app.do(http.MethodPost, "/api/v1/approvals/"+itoa(g.ApprovalID)+"/cancel", zl, nil); r.Code == 0 {
+		t.Error("已批准的临时角色单不应能撤回")
+	}
+	if r := app.do(http.MethodPost, "/api/v1/approvals/"+itoa(g.ApprovalID)+"/cancel", admin, nil); r.Code == 0 {
+		t.Error("管理员也不能撤回它(收回走撤销)")
+	}
+
+	// T5:同一人同一角色有两条生效记录时,放弃一并结束
+	mustCreate(t, db, &model.TempRoleGrant{UserID: uid, RoleID: role.ID, StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(time.Hour), Status: model.TempRoleActive})
+	eq(t, app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(gid)+"/relinquish", zl, nil).Code, 0, "放弃")
+	var left int64
+	db.Model(&model.TempRoleGrant{}).Where("user_id = ? AND role_id = ? AND status = ?", uid, role.ID, model.TempRoleActive).Count(&left)
+	eq(t, left, int64(0), "同角色的生效记录应全部结束")
+
+	// T3:角色已不可申请时,残留的生效记录(批准与角色变化之间的时间差里批下来的)不生效
+	g2 := model.TempRoleGrant{UserID: uid, RoleID: role.ID, StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(time.Hour), Status: model.TempRoleActive}
+	mustCreate(t, db, &g2)
+	if !has(app.listConnNames(zl), "order-cluster") {
+		t.Fatal("前提:可申请的角色上生效")
+	}
+	db.Model(&model.Role{}).Where("id = ?", role.ID).Update("requestable", false) // 直接改库:模拟没走撤销的那一下
+	if has(app.listConnNames(zl), "order-cluster") {
+		t.Error("角色已不可申请,残留的临时授权不应生效")
+	}
+	db.Model(&model.Role{}).Where("id = ?", role.ID).Update("requestable", true)
+
+	// T4:用读出时的旧对象写回基本信息,不覆盖别处改过的可申请 / 最长天数
+	stale, _ := app.repo.GetRole(role.ID)
+	db.Model(&model.Role{}).Where("id = ?", role.ID).Updates(map[string]any{"requestable": false, "temp_max_days": 0})
+	stale.Name = "订单库临时(改名)"
+	if err := app.repo.UpdateRole(stale); err != nil {
+		t.Fatal(err)
+	}
+	var after model.Role
+	db.First(&after, role.ID)
+	if after.Requestable || after.Name != "订单库临时(改名)" {
+		t.Errorf("改名不应把可申请写回: %+v", after)
+	}
+
+	// T2:DBA 负责人(owner)即使去掉审批能力、设了标签也不能开放申请
+	owner := app.roleIDByCode(admin, "owner")
+	db.Model(&model.Role{}).Where("id = ?", owner).Update("can_approve", false)
+	mustCreate(t, db, &model.RoleTag{RoleID: owner, Tag: "orders"})
+	if r := app.do(http.MethodPut, "/api/v1/roles/"+itoa(owner)+"/requestable", admin, map[string]any{"requestable": true, "maxDays": 3}); r.Code == 0 {
+		t.Error("owner 不应能开放申请(它按代号拿到全员审计)")
+	}
+
+	// T6:复核导出的邮箱列同样防公式注入
+	db.Model(&model.User{}).Where("id = ?", uid).Update("email", "=1+2@x.co")
+	if raw := string(app.raw(http.MethodGet, "/api/v1/access-review/export", admin)); !strings.Contains(raw, "'=1+2@x.co") {
+		t.Errorf("邮箱列应垫单引号: %.300s", raw)
 	}
 }
