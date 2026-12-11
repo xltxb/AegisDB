@@ -646,7 +646,8 @@
   rbSt_pending: 'Unconfirmed', rbSt_available: 'Available', rbSt_expired: 'Expired', rbSt_rolled_back: 'Rolled back', rbSt_partial: 'Partly rolled back', rbSt_void: 'Void',
   setRbMaxRows: 'Rollback snapshot row limit', setRbMaxRowsD: 'UPDATE / DELETE run from approvals and releases back up the affected rows first. A statement affecting more rows than this cannot take a snapshot and is blocked or run anyway, per the tier\'s Rollback optional switch. Default 10000.',
   setRbRetention: 'Rollback snapshot retention (days)', setRbRetentionD: 'How long snapshot files stay on the gateway. Once expired they are deleted and can no longer be rolled back. Default 7.',
-  setRbMaxTotal: 'Rollback snapshot capacity (MB)', setRbMaxTotalD: 'Cap on all snapshot files together; beyond it new snapshots cannot be stored (treated as no snapshot). Default 10240 MB.',
+  setRbUserQuota: 'Per-user snapshot quota (% of capacity)', setRbUserQuotaD: 'Snapshots under one person may not exceed this share of total capacity; beyond it only their own later snapshots are affected (treated as no snapshot). Default 20%.',
+  setRbMaxTotal: 'Rollback snapshot capacity (MB)', setRbMaxTotalD: 'Cap on all snapshots together; beyond it new snapshots cannot be stored (treated as no snapshot). Default 10240 MB.',
   setRbPath: 'Rollback snapshot directory', setRbPathD: 'Snapshots are now kept in the store database; this path is only used to read and clean up older snapshots saved as files before the upgrade. Empty uses rollback under the gateway working directory.', setRbPathPlaceholder: 'e.g. /data/aegisdb/rollback',
   apTypeAll: 'All types',
   apType_cmd: 'Command', apType_release: 'Release', apType_window: 'Window', apType_export: 'Export', apType_grant: 'Access request',
@@ -2336,6 +2337,8 @@
     mf112f2c3: 'No database is selected in the session, so table {0} cannot be located',
     // 你修改了登录口令
     me71eac1c: 'you changed your sign-in password',
+    // 你名下的回滚快照已占满个人配额,这一份存不下;可等旧快照过期,或请管理员调高 rollback.userQuotaPct
+    m86fda1cd: 'Your rollback snapshots have used up your personal quota; this one cannot be stored. Wait for old snapshots to expire, or ask an admin to raise rollback.userQuotaPct',
     // 你在网关里解除了绑定
     m0e41d2e3: 'you removed it in the gateway',
     // 你对 %s/%s 已有一张待审批的申请 %s,请等它处理完或先撤回

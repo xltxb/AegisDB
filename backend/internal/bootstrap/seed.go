@@ -567,6 +567,7 @@ func seedReference(repo *repository.Repo, cfg *Config) (map[string]int64, error)
 		"rollback.maxRows":       10000,
 		"rollback.retentionDays": 7,
 		"rollback.maxTotalMB":    10240,
+		"rollback.userQuotaPct":  20,
 
 		"approval.onTimeout":      "auto-escalate",
 		"approval.timeoutMinutes": 720,

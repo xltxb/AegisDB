@@ -74,6 +74,20 @@ func (s *Services) rollbackMaxTotalBytes() int64 {
 	return int64(mb) << 20
 }
 
+// rollbackUserQuotaBytes:一个人名下快照合计的上限,总容量的 rollback.userQuotaPct%(默认 20%,#438)。
+func (s *Services) rollbackUserQuotaBytes() int64 {
+	pct := s.settingInt("rollback.userQuotaPct", defaultRollbackUserQuotaPct)
+	if pct < 1 || pct > 100 {
+		pct = defaultRollbackUserQuotaPct
+	}
+	return s.rollbackMaxTotalBytes() * int64(pct) / 100
+}
+
+const defaultRollbackUserQuotaPct = 20
+
+// ErrRollbackUserQuota:这个人名下的快照到了配额,这一份存不下(只影响他自己)。
+var ErrRollbackUserQuota = apimsg.Errorf("你名下的回滚快照已占满个人配额,这一份存不下;可等旧快照过期,或请管理员调高 rollback.userQuotaPct")
+
 // ErrRollbackCapacity:快照总量到了上限,这一份存不下。
 var ErrRollbackCapacity = apimsg.Errorf("回滚快照已占满容量上限,这一份存不下;请清理或调高 rollback.maxTotalMB")
 
@@ -108,6 +122,16 @@ func (s *Services) SaveRollbackSnapshot(meta RollbackSnapshotMeta, snap *rollbac
 	}
 	if used+int64(len(sealed)) > s.rollbackMaxTotalBytes() {
 		return nil, ErrRollbackCapacity
+	}
+	// 按人配额:一个人反复做大改动占满总容量时,只影响他自己,不影响别人(#438)
+	if meta.CreatedBy > 0 {
+		mine, err := s.Repo.RollbackSnapshotBytesBy(meta.CreatedBy)
+		if err != nil {
+			return nil, err
+		}
+		if mine+int64(len(sealed)) > s.rollbackUserQuotaBytes() {
+			return nil, ErrRollbackUserQuota
+		}
 	}
 	sum := sha256.Sum256(sealed)
 	now := time.Now()

@@ -71,12 +71,12 @@ test('没有快照时面板不显示', async ({ page }) => {
 })
 
 // 系统设置 · 网关策略:回滚快照的行数上限、保留天数、总容量、存放目录,读得回已存的值,保存时带上。
-test('设置页:回滚快照四项读回已存的值,保存时带上', async ({ page }) => {
+test('设置页:回滚快照各项读回已存的值,保存时带上', async ({ page }) => {
   const saved: Record<string, unknown>[] = []
   await stubCommon(page)
   await page.route('**/api/v1/settings', (r) => {
     if (r.request().method() === 'GET') {
-      return r.fulfill(envelope({ settings: { 'rollback.maxRows': '5000', 'rollback.retentionDays': '14', 'rollback.maxTotalMB': '2048', 'rollback.savePath': '"/data/rb"' }, secretsSet: {} }))
+      return r.fulfill(envelope({ settings: { 'rollback.maxRows': '5000', 'rollback.retentionDays': '14', 'rollback.maxTotalMB': '2048', 'rollback.userQuotaPct': '30', 'rollback.savePath': '"/data/rb"' }, secretsSet: {} }))
     }
     saved.push(r.request().postDataJSON())
     return r.fulfill(envelope({}))
@@ -85,10 +85,12 @@ test('设置页:回滚快照四项读回已存的值,保存时带上', async ({ 
   await expect(page.getByTestId('set-rb-rows')).toHaveValue('5000')
   await expect(page.getByTestId('set-rb-days')).toHaveValue('14')
   await expect(page.getByTestId('set-rb-path')).toHaveValue('/data/rb')
+  await expect(page.getByTestId('set-rb-quota')).toHaveValue('30')
   await page.getByTestId('set-rb-days').fill('30')
+  await page.getByTestId('set-rb-quota').fill('25')
   await page.locator('button', { hasText: '保存' }).first().click()
   await expect.poll(() => saved.length).toBeGreaterThan(0)
-  expect(saved[saved.length - 1]).toMatchObject({ 'rollback.maxRows': 5000, 'rollback.retentionDays': 30, 'rollback.maxTotalMB': 2048, 'rollback.savePath': '/data/rb' })
+  expect(saved[saved.length - 1]).toMatchObject({ 'rollback.maxRows': 5000, 'rollback.retentionDays': 30, 'rollback.maxTotalMB': 2048, 'rollback.userQuotaPct': 25, 'rollback.savePath': '/data/rb' })
 })
 
 // 整单回滚(#389):两份以上还能回滚的快照时给「回滚整单」,提交到 /rollback-tickets。

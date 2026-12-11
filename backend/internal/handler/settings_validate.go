@@ -276,6 +276,7 @@ var settingSchema = map[string]settingCheck{
 	"rollback.retentionDays": intIn(1, 3650),
 	"rollback.savePath":      absPath,
 	"rollback.maxTotalMB":    intIn(1, 10485760),
+	"rollback.userQuotaPct":  intIn(1, 100),
 
 	// 元数据同步 / 连通性巡检
 	"meta.sync.enabled":          boolean,
