@@ -43,7 +43,7 @@ func writeRolloverChain(t *testing.T, s *Services) []time.Time {
 	for i, f := range rolloverFracs {
 		at := base.Add(time.Duration(i) * time.Minute).Add(time.Duration(f))
 		pinAuditClock(t, at)
-		if a := s.appendAudit(actor, nil, fmt.Sprintf("SELECT %d", i), "low", "executed", "", "", "exec", ""); a == nil || a.ID == 0 {
+		if a := s.appendAudit(actor, nil, fmt.Sprintf("SELECT %d", i), "low", "executed", "", "", "exec", "", -1); a == nil || a.ID == 0 {
 			t.Fatalf("frac %d: 审计没写进去", f)
 		}
 		want = append(want, at.Truncate(time.Millisecond))

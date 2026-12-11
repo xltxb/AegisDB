@@ -76,6 +76,7 @@ func TestAuditHashPayload_CoversEveryFieldWorthQuoting(t *testing.T) {
 		{"来源 IP", func(a *model.AuditLog) { a.ClientIP = "10.0.0.10" }},
 		{"入口来源", func(a *model.AuditLog) { a.Source = "query" }},
 		{"处置链路", func(a *model.AuditLog) { a.TraceID = "t2" }},
+		{"执行耗时", func(a *model.AuditLog) { a.ExecMs = 999999 }},
 	}
 	for _, c := range cases {
 		if got := samplePayload(t, c.mutate); got == base {
@@ -97,6 +98,7 @@ func TestAuditPayloadGen_EachGenerationAddsExactlyItsOwnKey(t *testing.T) {
 		auditGen5: "ip",
 		auditGen6: "source",
 		auditGen7: "trace",
+		auditGen8: "ms",
 	}
 	keysOf := func(gen int) map[string]any {
 		var m map[string]any

@@ -972,12 +972,16 @@ type AuditLog struct {
 	// and only the tier in force at that moment explains why. Both are covered by
 	// the chain hash, so neither can be edited after the fact without breaking it.
 	// Empty on rows predating the split.
-	Env        string `gorm:"size:32" json:"env"`
-	TierCode   string `gorm:"size:16" json:"tierCode"`
-	Database   string `gorm:"column:db_name;size:128" json:"database"`           // target database the command ran against
-	Command    string `gorm:"type:mediumtext;not null" json:"command"`           // full query on purpose (EX5) — see migration 0018
-	Risk       string `gorm:"size:16;index:idx_audit_risk;not null" json:"risk"` // high|mid|low
-	Result     string `gorm:"size:16;not null" json:"result"`                    // executed|pending|rejected|warn
+	Env      string `gorm:"size:32" json:"env"`
+	TierCode string `gorm:"size:16" json:"tierCode"`
+	Database string `gorm:"column:db_name;size:128" json:"database"`           // target database the command ran against
+	Command  string `gorm:"type:mediumtext;not null" json:"command"`           // full query on purpose (EX5) — see migration 0018
+	Risk     string `gorm:"size:16;index:idx_audit_risk;not null" json:"risk"` // high|mid|low
+	Result   string `gorm:"size:16;not null" json:"result"`                    // executed|pending|rejected|warn
+	// ExecMs 是这次执行花了多少毫秒(迁移 0079,#454);-1 表示不适用(没有执行)或未知(之前的旧行)。
+	// 模型上不写 default:GORM 遇到零值会改用列默认值,0 毫秒的执行就会存成 -1、与算哈希时的值对不上。
+	// 列默认值 -1 只给加列之前的旧行用(迁移里写)。
+	ExecMs     int64  `gorm:"not null" json:"execMs"`
 	ApprovalNo string `gorm:"size:32;index:idx_audit_approval" json:"approvalNo"`
 	// Operator is who actually authorised/performed the action when that is not
 	// the actor — an external 飞书 approver, or an administrator acting on another

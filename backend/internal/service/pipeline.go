@@ -1103,14 +1103,14 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 		if res.Err != nil && flow.ContinueOnError() {
 			withOut(b.add(model.RelLogStmtFailCont, "pos", model.Itoa(i+1), "total", model.Itoa(len(stmts)), "ms", msText(res.Ms)), res, 300)
 			b.raw(execLogText(one))
-			s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultWarn, rel.RelNo, "exec")
+			s.recordAuditExec(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultWarn, rel.RelNo, "exec", int64(res.Ms))
 			failed = append(failed, model.Itoa(i+1))
 			continue
 		}
 		if res.Err != nil {
 			withOut(b.add(model.RelLogStmtFail, "pos", model.Itoa(i+1), "total", model.Itoa(len(stmts)), "ms", msText(res.Ms)), res, 300)
 			b.raw(execLogText(one))
-			s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultWarn, rel.RelNo, "exec")
+			s.recordAuditExec(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultWarn, rel.RelNo, "exec", int64(res.Ms))
 			// 报错原文也放进首行:发布的 error 只截日志开头 300 字,前面几条成功语句的回显不能把它挤掉
 			halt := relLog{}
 			withOut(halt.add(model.RelLogHaltedFail, "done", model.Itoa(i), "total", model.Itoa(len(stmts)), "pos", model.Itoa(i+1)), res, 200)
@@ -1140,7 +1140,7 @@ func (s *Services) stageExecute(rel *model.Release, conn *model.Connection, st *
 		resultPreview(&b, res)
 		// Every statement is audited individually: the chain must show what ran,
 		// not that "a release ran".
-		s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultExecuted, rel.RelNo, "exec")
+		s.recordAuditExec(model.AuditSourceRelease, creator, releaseOperator(rel), conn, one, v.Risk, model.ResultExecuted, rel.RelNo, "exec", int64(res.Ms))
 		if flow.IsExit(one) {
 			exitPos = i + 1
 			break
@@ -1332,8 +1332,8 @@ func (s *Services) stageVerify(rel *model.Release, conn *model.Connection, cfg s
 		withOut(f.add(model.RelLogVfFail), res, 0)
 		return stageOutcome{status: model.RunFailed, log: f}
 	}
-	s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, "RELEASE-VERIFY "+rel.RelNo+" :: "+safeClip(sql, 200),
-		model.RiskLow, model.ResultExecuted, rel.RelNo, "exec")
+	s.recordAuditExec(model.AuditSourceRelease, creator, releaseOperator(rel), conn, "RELEASE-VERIFY "+rel.RelNo+" :: "+safeClip(sql, 200),
+		model.RiskLow, model.ResultExecuted, rel.RelNo, "exec", int64(res.Ms))
 	var log relLog
 	withOut(log.add(model.RelLogVfDone, "ms", msText(res.Ms)), res, 0)
 	switch cfg.str("expect", "") {

@@ -361,7 +361,7 @@ func (s *Services) BizQueryExec(ctx context.Context, u *model.User, req dto.BizQ
 		}
 		ref := bizExecFailure(err, p.timeoutSec)
 		resp.ErrorRef, resp.Error, resp.TimedOut = ref, model.RenderBizReason(ref), ref.Code == model.BizExecTimeout
-		s.recordAuditBy(u, auditTag(p, 0, false, resp.Ms, bizFailureTag(ref, p.timeoutSec)), p.conn, p.query, model.RiskLow, model.ResultWarn, "", model.AuditEventExec)
+		s.recordAuditExec("", u, auditTag(p, 0, false, resp.Ms, bizFailureTag(ref, p.timeoutSec)), p.conn, p.query, model.RiskLow, model.ResultWarn, "", model.AuditEventExec, int64(resp.Ms))
 		return resp, nil
 	}
 	resp.Columns, resp.Rows = nonNil(res.Columns), res.Data
@@ -373,7 +373,7 @@ func (s *Services) BizQueryExec(ctx context.Context, u *model.User, req dto.BizQ
 	if simulated {
 		result = model.ResultSimulated
 	}
-	s.recordAuditBy(u, auditTag(p, len(resp.Rows), resp.Truncated, resp.Ms, ""), p.conn, p.query, model.RiskLow, result, "", model.AuditEventExec)
+	s.recordAuditExec("", u, auditTag(p, len(resp.Rows), resp.Truncated, resp.Ms, ""), p.conn, p.query, model.RiskLow, result, "", model.AuditEventExec, int64(resp.Ms))
 	return resp, nil
 }
 
@@ -400,7 +400,7 @@ func (s *Services) BizQueryExport(ctx context.Context, u *model.User, req dto.Bi
 		}
 		ref := bizExecFailure(err, p.timeoutSec)
 		f := &BizQueryFailure{Ref: ref, Msg: model.RenderBizReason(ref), TimedOut: ref.Code == model.BizExecTimeout}
-		s.recordAuditBy(u, auditTag(p, 0, false, ms, "导出失败 · "+bizFailureTag(ref, p.timeoutSec)), p.conn, p.query, model.RiskLow, model.ResultWarn, "", model.AuditEventExec)
+		s.recordAuditExec("", u, auditTag(p, 0, false, ms, "导出失败 · "+bizFailureTag(ref, p.timeoutSec)), p.conn, p.query, model.RiskLow, model.ResultWarn, "", model.AuditEventExec, int64(ms))
 		return "", nil, f
 	}
 	var buf bytes.Buffer
@@ -420,7 +420,7 @@ func (s *Services) BizQueryExport(ctx context.Context, u *model.User, req dto.Bi
 	}
 	w.Flush()
 	name := fmt.Sprintf("%s_%s.csv", safeFileStem(req.Database), time.Now().Format("20060102_150405"))
-	s.recordAuditBy(u, auditTag(p, len(res.Data), res.Truncated, ms, "导出 CSV"), p.conn, p.query, model.RiskLow, model.ResultExported, "", model.AuditEventExec)
+	s.recordAuditExec("", u, auditTag(p, len(res.Data), res.Truncated, ms, "导出 CSV"), p.conn, p.query, model.RiskLow, model.ResultExported, "", model.AuditEventExec, int64(ms))
 	return name, buf.Bytes(), nil
 }
 

@@ -289,7 +289,7 @@ func TestAuditSource_ChainCoversSourceAndOldRowsStillVerify(t *testing.T) {
 	admin := app.login("linwei@aegisdb.io", "aegisdb123")
 	dev := app.connIDByEnv(admin, "dev")
 	_, cur := service.AuditGenRange()
-	eq(t, cur, 7, "当前载荷代") // 第七代(0068)加了 trace;source 仍在载荷里
+	eq(t, cur, 8, "当前载荷代") // 第七代(0068)加了 trace、第八代(0079)加了 ms;source 仍在载荷里
 
 	// 清空后按老键集造两行旧记录(升级前的表)。
 	if err := app.repo.DB().Where("1 = 1").Delete(&model.AuditLog{}).Error; err != nil {

@@ -198,7 +198,7 @@ func (s *Services) runAsyncJob(id int64) {
 		failed := apimsg.Sprintf("· 执行失败: %s", runErr)
 		final += failed.S + "\n"
 		_ = s.Repo.FinishAsyncJob(id, model.AsyncFailed, final, apimsg.LinesJSON(append(lines, failed)), clip(runErr.Error(), 500), apimsg.RefJSON(apimsg.RefOf(runErr)), int(rows), fin)
-		s.recordAuditSrc(model.AuditSourceTerminal, u, conn, "ASYNC "+job.SQL, asyncAuditRisk(job), model.ResultWarn, "", "exec")
+		s.recordAuditExec(model.AuditSourceTerminal, u, "", conn, "ASYNC "+job.SQL, asyncAuditRisk(job), model.ResultWarn, "", "exec", fin.Sub(start).Milliseconds())
 		return
 	}
 	done := apimsg.Sprintf("· 执行完成 @ %s · 影响 %d 行", fin.Format("2006-01-02 15:04:05"), rows)
@@ -207,7 +207,7 @@ func (s *Services) runAsyncJob(id int64) {
 	}
 	final += done.S + "\n"
 	_ = s.Repo.FinishAsyncJob(id, model.AsyncDone, final, apimsg.LinesJSON(append(lines, done)), "", "", int(rows), fin)
-	s.recordAuditSrc(model.AuditSourceTerminal, u, conn, "ASYNC "+job.SQL, asyncAuditRisk(job), model.ResultExecuted, "", "exec")
+	s.recordAuditExec(model.AuditSourceTerminal, u, "", conn, "ASYNC "+job.SQL, asyncAuditRisk(job), model.ResultExecuted, "", "exec", fin.Sub(start).Milliseconds())
 }
 
 func (s *Services) failAsync(id int64, m apimsg.M) {

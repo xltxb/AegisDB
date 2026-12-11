@@ -373,7 +373,7 @@ func (s *Services) applyVerdict(ctx context.Context, u *model.User, conn *model.
 		}
 		res := s.execCommand(ctx, conn, sql, s.execTimeout())
 		res = hook.decorate(res)
-		row := s.recordAuditBy(u, windowOperator(win), conn, sql, v.Risk, execResultStatus(res), "", "exec")
+		row := s.recordAuditExec("", u, windowOperator(win), conn, sql, v.Risk, execResultStatus(res), "", "exec", int64(res.Ms))
 		var rbSource int64
 		if hook != nil && len(hook.snapshots) > 0 && row != nil {
 			// 快照挂到这次执行的审计记录上:终端结果与审计详情都按它取

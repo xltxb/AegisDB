@@ -302,7 +302,7 @@ func (s *Services) executeApprovedRollback(actor *model.User, ap *model.Approval
 	if err := s.Repo.SetApprovalExecResult(ap.ID, result.Output, result.OutputRef, doneRows, execStatus); err != nil {
 		slog.Error("failed to record rollback execution result", "apNo", ap.ApNo, "err", err)
 	}
-	s.recordAuditFrom(model.AuditSourceApproval, actor, actor.Name, conn, ap.Command, ap.RiskLevel, execResultStatus(result), ap.ApNo, "exec")
+	s.recordAuditExec(model.AuditSourceApproval, actor, actor.Name, conn, ap.Command, ap.RiskLevel, execResultStatus(result), ap.ApNo, "exec", int64(result.Ms))
 	if actor.ID != ap.InitiatorID {
 		title, typ := apimsg.T("你的工单已由他人执行"), model.NotifApprovalApproved
 		if rerr != nil {
