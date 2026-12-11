@@ -96,8 +96,10 @@ func (s *Services) runStmt(ctx context.Context, conn *model.Connection, stmt str
 		m := apimsg.Sprintf("第 %d 条做不了回滚快照,按分层策略没有执行:%s。可以改写成能备份的写法(单表、有主键、条件里没有易变函数、受影响的行在上限以内)后重新提单,或请管理员打开该分层的「回滚脚本可缺」", h.pos, err)
 		return gateway.ExecResult{Output: m.S, OutputRef: m.Ref, Err: errors.New(m.S)}
 	default:
-		if row != nil { // 落盘之后提交失败:快照作废
-			s.VoidRollbackSnapshot(row)
+		// 落盘之后提交出错:改动是否生效不确定,快照保留(停在待确认),不作废(#440)。回滚带冲突检查;
+		// 待确认的 INSERT 快照不许回滚(见 rollbackable)。
+		if row != nil {
+			h.snapshots = append(h.snapshots, row.ID)
 		}
 		h.executed++ // 事务已经开过;到底生没生效以报错为准,不当作"没有下发"
 		m := apimsg.Sprintf("%s", err)

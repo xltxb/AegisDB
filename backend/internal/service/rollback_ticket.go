@@ -31,6 +31,10 @@ func rollbackable(r *model.RollbackSnapshot) error {
 	if r.SizeBytes == 0 {
 		return ErrRollbackFileGone
 	}
+	// 待确认:改动是否生效不确定。INSERT 的回滚按整行删除,改动其实没生效时会删掉别人后来插入的相同行(#440)
+	if r.Status == model.RollbackPending && r.Verb == "INSERT" {
+		return apimsg.Errorf("这份 INSERT 快照的改动是否生效不确定(待确认),回滚可能删掉别人后来插入的相同行,不能发起")
+	}
 	return nil
 }
 

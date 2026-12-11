@@ -115,3 +115,15 @@ test('只有一份可回滚的快照时不给「回滚整单」', async ({ page 
   await expect(page.getByTestId('rb-snap-6')).toBeVisible()
   await expect(page.getByTestId('rb-request-all')).toHaveCount(0)
 })
+
+// 待确认的 INSERT 快照(提交结果不明)不给回滚按钮,也不算进整单(#440);待确认的 UPDATE 照常可回滚。
+test('待确认的 INSERT 快照:不给回滚按钮', async ({ page }) => {
+  await open(page, [
+    { ...SNAP, id: 6, verb: 'INSERT', status: 'pending' },
+    { ...SNAP, id: 7, verb: 'UPDATE', status: 'pending' },
+  ])
+  await expect(page.getByTestId('rb-snap-6')).toBeVisible()
+  await expect(page.getByTestId('rb-request-6')).toHaveCount(0)
+  await expect(page.getByTestId('rb-request-7')).toBeVisible()
+  await expect(page.getByTestId('rb-request-all')).toHaveCount(0) // 能回滚的只有一份,不给整单
+})

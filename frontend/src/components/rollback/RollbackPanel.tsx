@@ -17,6 +17,8 @@ import './RollbackPanel.scoped.css'
 interface Props { sourceKind: 'approval' | 'release' | 'terminal'; sourceId: number }
 
 const ACTIVE = new Set(['available', 'pending'])
+// 待确认的 INSERT 快照不能回滚:改动是否生效不确定,按整行删除可能删掉别人后来插入的相同行(#440)
+const canRollback = (r: RollbackSnapshot) => ACTIVE.has(r.status) && r.sizeBytes > 0 && !(r.status === 'pending' && r.verb === 'INSERT')
 
 export default function RollbackPanel({ sourceKind, sourceId }: Props) {
   const { t } = useI18n()
@@ -69,7 +71,7 @@ export default function RollbackPanel({ sourceKind, sourceId }: Props) {
   }
 
   if (!rows.length) return null
-  const live = rows.filter((r) => ACTIVE.has(r.status) && r.sizeBytes > 0)
+  const live = rows.filter(canRollback)
   return (
     <div className="rbpanel" data-testid="rb-panel">
       <div className="rbtop">
@@ -108,7 +110,7 @@ export default function RollbackPanel({ sourceKind, sourceId }: Props) {
                   {pv ? <EyeOff size={13} /> : <Eye size={13} />}{t(pv ? 'rbHide' : 'rbPreview')}
                 </VButton>
               )}
-              {ACTIVE.has(r.status) && r.sizeBytes > 0 && asking !== r.id && (
+              {canRollback(r) && asking !== r.id && (
                 <VButton variant="danger" height="28px" onClick={() => { setAsking(r.id); setReason('') }} data-testid={'rb-request-' + r.id}>
                   <Undo2 size={13} />{t('rbRequest')}
                 </VButton>

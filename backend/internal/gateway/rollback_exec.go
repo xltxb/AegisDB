@@ -203,7 +203,8 @@ func RunWithRollbackSnapshot(ctx context.Context, conn *model.Connection, stmt s
 		return ExecResult{}, nil, noSnapshot(apimsg.Errorf("回滚快照存不下:%w", err))
 	}
 	if err := tx.Commit(); err != nil {
-		return ExecResult{}, snap, apimsg.Errorf("提交失败,语句未生效:%w", err)
+		// 提交时出错(如提交那一刻连接断开):改动可能已经生效,不能说"未生效";快照留给调用方保留(#440)
+		return ExecResult{}, snap, apimsg.Errorf("提交时出错,改动是否生效不确定(回滚快照已保留,待确认):%w", err)
 	}
 	committed = true
 	ms := int(time.Since(start).Milliseconds())
