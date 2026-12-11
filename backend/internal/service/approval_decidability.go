@@ -59,6 +59,16 @@ func (s *Services) decideBlock(u *model.User, ap *model.Approval) (DecideBlock, 
 	if ap.Status != model.StatusPending {
 		return BlockNotPending, nil
 	}
+	// 临时角色申请(#473):自己给自己加权限正是这条流程要挡的,不受自审批开关影响;
+	// 审批链建单时取的是当时的平台管理员,决定的这一刻再核一次此人仍是。
+	if model.ApprovalType(ap) == model.ApTypeTempRole {
+		if u.ID == ap.InitiatorID {
+			return BlockSelf, nil
+		}
+		if !s.IsAdmin(u) {
+			return BlockNotInChain, nil
+		}
+	}
 	// 两人控制(R16):发起人不能决定自己的工单,除非管理员显式开了自审批开关
 	// (小团队 / 单人运维)。默认关闭,保住职责分离。
 	if u.ID == ap.InitiatorID && !s.settingBool("approval.allowSelfApprove", false) {

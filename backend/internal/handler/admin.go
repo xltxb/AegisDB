@@ -850,8 +850,8 @@ func (h *Handler) ApproveApproval(c *gin.Context) {
 		resp.Fail(c, resp.CodeBadRequest, "该工单已被处理,请刷新")
 		return
 	}
-	if errors.Is(err, service.ErrGrantInvalid) {
-		// 数据查询权限申请在批准前按此刻的设置重新校验没通过:原因要给审批人看,他该驳回。
+	if errors.Is(err, service.ErrGrantInvalid) || errors.Is(err, service.ErrBadRequest) {
+		// 申请类工单(数据查询权限、临时角色)在批准前按此刻的设置重新校验没通过:原因要给审批人看,他该驳回。
 		resp.FailErr(c, resp.CodeBadRequest, err)
 		return
 	}

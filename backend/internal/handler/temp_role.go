@@ -43,3 +43,59 @@ func (h *Handler) SetRoleRequestable(c *gin.Context) {
 	r, _ := h.Svc.RoleDetail(pathID(c))
 	resp.OK(c, r)
 }
+
+// RequestableRoles godoc
+// @Summary 可申请的临时角色;ownTagsOverride 表示调用者自己设了实例标签,角色带的实例范围对他不起作用
+// @Router  /temp-roles/requestable [get]
+func (h *Handler) RequestableRoles(c *gin.Context) {
+	roles, override, err := h.Svc.RequestableRolesFor(middleware.CurrentUser(c))
+	if err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, gin.H{"roles": roles, "ownTagsOverride": override, "maxDaysCap": h.Svc.TempRoleMaxDaysCap()})
+}
+
+// ApplyTempRole godoc
+// @Summary 申请临时加入某个角色;生成一张只有平台管理员能批的审批单
+// @Router  /temp-roles/apply [post]
+func (h *Handler) ApplyTempRole(c *gin.Context) {
+	var req struct {
+		RoleID int64  `json:"roleId"`
+		Days   int    `json:"days"`
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.RoleID <= 0 {
+		resp.Fail(c, resp.CodeBadRequest, "参数错误")
+		return
+	}
+	ap, err := h.Svc.ApplyTempRole(middleware.CurrentUser(c), req.RoleID, req.Days, req.Reason)
+	if err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, gin.H{"apNo": ap.ApNo, "approvalId": ap.ID, "grantId": ap.TempRoleGrantID})
+}
+
+// MyTempRoles godoc
+// @Summary 我的临时角色申请与授权
+// @Router  /temp-roles/mine [get]
+func (h *Handler) MyTempRoles(c *gin.Context) {
+	out, err := h.Svc.MyTempRoles(middleware.CurrentUser(c))
+	if err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, out)
+}
+
+// CancelTempRoleRequest godoc
+// @Summary 撤回自己还在等审批的临时角色申请
+// @Router  /temp-roles/{id}/cancel [post]
+func (h *Handler) CancelTempRoleRequest(c *gin.Context) {
+	if err := h.Svc.CancelTempRoleRequest(middleware.CurrentUser(c), pathID(c)); err != nil {
+		tempRoleErr(c, err)
+		return
+	}
+	resp.OK(c, nil)
+}

@@ -4,6 +4,7 @@ import "time"
 
 // 临时角色授权的状态。
 const (
+	TempRolePending = "pending" // 申请中:审批单还没批(批准时改成 active;驳回 / 撤回时看审批单的状态)
 	TempRoleActive  = "active"
 	TempRoleExpired = "expired" // 清理任务标记;判定不依赖它,到期即失效
 	TempRoleRevoked = "revoked" // 管理员撤销或本人放弃
@@ -23,6 +24,8 @@ type TempRoleGrant struct {
 	ApprovalID int64      `gorm:"not null;default:0" json:"approvalId"`
 	Approver   string     `gorm:"size:128;not null;default:''" json:"approver"`
 	Reason     string     `gorm:"size:512;not null;default:''" json:"reason"`
+	Days       int        `gorm:"not null;default:0" json:"days"`    // 申请的天数(迁移 0084)
+	RenewOf    int64      `gorm:"not null;default:0" json:"renewOf"` // 续期时指回被续的那一条
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 	RevokedBy  string     `gorm:"size:128;not null;default:''" json:"revokedBy,omitempty"`
 	CreatedAt  time.Time  `json:"createdAt"`

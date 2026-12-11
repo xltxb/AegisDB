@@ -894,6 +894,8 @@ type Approval struct {
 	QueryGrantReqID int64 `gorm:"column:query_grant_req_id;not null;default:0;index:idx_approval_qgr" json:"queryGrantReqId,omitempty"`
 	// RollbackSnapshotID 把一张单指回它要回滚的那份快照(tbl_rollback_snapshot,迁移 0077,#381)。
 	RollbackSnapshotID int64 `gorm:"column:rollback_snapshot_id;not null;default:0" json:"rollbackSnapshotId,omitempty"`
+	// TempRoleGrantID 把一张单指回一次临时角色申请(tbl_temp_role_grant,迁移 0084,#473)。
+	TempRoleGrantID int64 `gorm:"column:temp_role_grant_id;not null;default:0;index:idx_approval_temp_role" json:"tempRoleGrantId,omitempty"`
 	// Notice 是要审批人特别留意的一句话(规范中文),NoticeRef 是它的机器可读形式,界面按读者语言显示。
 	// 目前只有一种:生产大表上、在线变更做不了的 DDL ——"将直接执行,可能长时间锁表"。迁移 0049。
 	Notice    string   `gorm:"type:text" json:"notice,omitempty"`
@@ -1663,6 +1665,8 @@ const (
 	ApTypeGrant = "grant"
 	// ApTypeRollback:按回滚快照把数据改回去(#381)。通过之后由发起人执行。
 	ApTypeRollback = "rollback"
+	// ApTypeTempRole:临时加入某个角色的申请(#473)。只有平台管理员能批,批准即生效。
+	ApTypeTempRole = "temprole"
 )
 
 // approvalKind 是一类工单在表上的样子:挂在哪个外键上,批准之后要不要人去执行。
@@ -1686,6 +1690,7 @@ var approvalKinds = []approvalKind{
 	{ApTypeOSC, "osc_job_id", func(a *Approval) int64 { return a.OSCJobID }, true},
 	{ApTypeGrant, "query_grant_req_id", func(a *Approval) int64 { return a.QueryGrantReqID }, false},
 	{ApTypeRollback, "rollback_snapshot_id", func(a *Approval) int64 { return a.RollbackSnapshotID }, true},
+	{ApTypeTempRole, "temp_role_grant_id", func(a *Approval) int64 { return a.TempRoleGrantID }, false},
 }
 
 // ApprovalTypes lists every ticket type, command first.

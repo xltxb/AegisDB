@@ -85,7 +85,7 @@ test.describe('审批列表 · 工单类型', () => {
   test('筛选列表包含全部类型,在线变更单也能筛', async ({ page }) => {
     const urls = await openPage(page)
     await typeSelect(page).locator('.control').click()
-    await expect(typeSelect(page).locator('.opt')).toHaveText(['全部类型', '命令单', '升级单', '窗口单', '导出单', '在线变更', '权限申请', '回滚单'])
+    await expect(typeSelect(page).locator('.opt')).toHaveText(['全部类型', '命令单', '升级单', '窗口单', '导出单', '在线变更', '权限申请', '回滚单', '临时角色'])
     await typeSelect(page).locator('.opt', { hasText: '在线变更' }).click()
     await expect.poll(() => urls[urls.length - 1]).toBe('osc')
     // 回滚单(#381)同样能筛

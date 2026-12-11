@@ -3159,6 +3159,53 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InspectionReport' }
+  /temp-roles/requestable:
+    get:
+      tags: [admin]
+      summary: '[temprole] 可申请的临时角色'
+      description: |
+        登录即可读。列出标了可申请、且仍合格的角色(每次最长天数取角色上限与全局上限 `tempRole.maxDays` 的较小值),
+        并标出调用者已持有的(`held`)、已有待审批申请的(`pending`)。`ownTagsOverride` 为真表示调用者自己设了实例标签:
+        以他的为准,角色带的实例范围对他不起作用。
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /temp-roles/apply:
+    post:
+      tags: [admin]
+      summary: '[temprole] 申请临时加入某个角色'
+      description: |
+        生成一张 `temprole` 类型的审批单,审批人是平台管理员(申请人除外);申请人不能批自己的申请,不受全局自审批开关影响。
+        批准前再核一次(角色仍可申请且合格、天数仍在上限内、申请人还没持有),批准即生效,从批准那一刻起算 `days` 天。
+        已持有这个角色、天数越界、没写理由、同一角色已有待审批的申请时返回 400。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleId, days, reason]
+              properties:
+                roleId: { type: integer, format: int64 }
+                days: { type: integer }
+                reason: { type: string }
+      responses:
+        '200': { description: 'OK(apNo、approvalId、grantId)', content: { application/json: { schema: { type: object } } } }
+  /temp-roles/mine:
+    get:
+      tags: [admin]
+      summary: '[temprole] 我的临时角色申请与授权'
+      description: |
+        新的在前。`status`:pending(申请中)、active、expired、revoked,以及来自审批单的 rejected / cancelled。
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+  /temp-roles/{id}/cancel:
+    post:
+      tags: [admin]
+      summary: '[temprole] 撤回自己还在等审批的临时角色申请'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
   /weekly-reports:
     get:
       tags: [inspection]

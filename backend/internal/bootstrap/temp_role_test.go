@@ -149,3 +149,117 @@ func TestTempRole_RequestableRules(t *testing.T) {
 		t.Error("非管理员不能改")
 	}
 }
+
+// 申请与审批(#473):只有平台管理员能批、申请人不能批(开了自审批也不行);批准即生效、起算申请的天数;
+// 已持有、天数越界、没写理由、重复申请都不收;撤回后可以再申请;批准前再核一次,角色不可申请了就不让批。
+func TestTempRole_ApplyAndApprove(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	db := app.repo.DB()
+	tmp := model.Role{Code: "tmp-orders", Name: "订单库临时", Layer: "L3"}
+	mustCreate(t, db, &tmp)
+	mustCreate(t, db, &model.RoleTag{RoleID: tmp.ID, Tag: "orders"})
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/requestable", admin, map[string]any{"requestable": true, "maxDays": 7}).Code, 0, "可申请")
+
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	apply := func(tok string, days int, reason string) apiResp {
+		return app.do(http.MethodPost, "/api/v1/temp-roles/apply", tok, map[string]any{"roleId": tmp.ID, "days": days, "reason": reason})
+	}
+	r := app.do(http.MethodGet, "/api/v1/temp-roles/requestable", zl, nil)
+	if r.Code != 0 || !strings.Contains(string(r.Data), `"code":"tmp-orders"`) || !strings.Contains(string(r.Data), `"maxDays":7`) {
+		t.Fatalf("可申请的角色: %d %s", r.Code, r.Data)
+	}
+	if apply(zl, 8, "查订单").Code == 0 || apply(zl, 0, "查订单").Code == 0 || apply(zl, 3, " ").Code == 0 {
+		t.Error("天数越界或没写理由不应收")
+	}
+	r = apply(zl, 3, "排查订单对账")
+	eq(t, r.Code, 0, "申请:"+r.Msg)
+	var res struct {
+		ApNo       string `json:"apNo"`
+		ApprovalID int64  `json:"approvalId"`
+	}
+	_ = json.Unmarshal(r.Data, &res)
+	if apply(zl, 3, "再来一张").Code == 0 {
+		t.Error("同一角色只能有一张待审批的申请")
+	}
+	if has(app.listConnNames(zl), "order-cluster") {
+		t.Error("申请中不生效")
+	}
+	decide := func(tok string, verb string) apiResp {
+		return app.do(http.MethodPost, "/api/v1/approvals/"+itoa(res.ApprovalID)+"/"+verb, tok, nil)
+	}
+	if decide(app.login("zhangwei@aegisdb.io", "aegisdb123"), "approve").Code == 0 {
+		t.Error("DBA 负责人不是平台管理员,不能批")
+	}
+	if decide(zl, "approve").Code == 0 {
+		t.Error("申请人不能批自己的")
+	}
+	r = decide(app.login("wangmin@aegisdb.io", "aegisdb123"), "approve")
+	eq(t, r.Code, 0, "平台管理员批准:"+r.Msg)
+	if !has(app.listConnNames(zl), "order-cluster") {
+		t.Error("批准后应生效")
+	}
+	var mine []struct {
+		Status string    `json:"status"`
+		EndsAt time.Time `json:"endsAt"`
+		ApNo   string    `json:"apNo"`
+	}
+	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/temp-roles/mine", zl, nil).Data, &mine)
+	if len(mine) != 1 || mine[0].Status != "active" || mine[0].ApNo != res.ApNo ||
+		mine[0].EndsAt.Sub(time.Now()) < 71*time.Hour || mine[0].EndsAt.Sub(time.Now()) > 73*time.Hour {
+		t.Errorf("我的临时角色: %+v", mine)
+	}
+	if r := apply(zl, 3, "续一下"); r.Code == 0 || !strings.Contains(r.Msg, "已经持有") {
+		t.Errorf("已持有的不能再申请: %d %s", r.Code, r.Msg)
+	}
+	app.mustAudit("temprole.grant role=tmp-orders", "生效记审计")
+
+	// 撤回后可再申请;开了自审批也不能批自己的
+	ch := app.login("chenhao@aegisdb.io", "aegisdb123")
+	r = apply(ch, 2, "临时排查")
+	eq(t, r.Code, 0, "陈浩申请")
+	var g1 struct{ GrantID int64 }
+	_ = json.Unmarshal(r.Data, &g1)
+	eq(t, app.do(http.MethodPost, "/api/v1/temp-roles/"+itoa(g1.GrantID)+"/cancel", ch, nil).Code, 0, "撤回")
+	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/temp-roles/mine", ch, nil).Data, &mine)
+	if len(mine) != 1 || mine[0].Status != "cancelled" {
+		t.Errorf("撤回后的状态: %+v", mine)
+	}
+	app.setSettings(admin, map[string]any{"approval.allowSelfApprove": true})
+	r = apply(admin, 2, "管理员自己也申请")
+	eq(t, r.Code, 0, "管理员申请")
+	_ = json.Unmarshal(r.Data, &res)
+	// 审批链本来不含申请人;这里硬塞一步进去,验的是决定那一刻的「不能自批」这道闸本身
+	mustCreate(t, db, &model.ApprovalStep{ApprovalID: res.ApprovalID, StepOrder: 9, ApproverID: app.storedUser("linwei@aegisdb.io").ID, Approver: "Lin Wei", Status: "waiting"})
+	if decide(admin, "approve").Code == 0 {
+		t.Error("开了自审批,临时角色申请也不能自己批")
+	}
+	app.setSettings(admin, map[string]any{"approval.allowSelfApprove": false})
+
+	// 建单之后审批人不再是平台管理员:决定那一刻再核,不能批
+	r = apply(app.login("sunqi@aegisdb.io", "aegisdb123"), 2, "孙琪申请")
+	eq(t, r.Code, 0, "孙琪申请")
+	_ = json.Unmarshal(r.Data, &res)
+	wm := app.storedUser("wangmin@aegisdb.io")
+	l2 := app.roleIDByCode(admin, "l2")
+	db.Model(&model.User{}).Where("id = ?", wm.ID).Update("role_id", l2)
+	db.Where("user_id = ? AND role_id = ?", wm.ID, app.roleIDByCode(admin, "admin")).Delete(&model.RoleMember{})
+	if r := decide(app.login("wangmin@aegisdb.io", "aegisdb123"), "approve"); r.Code == 0 {
+		t.Error("已不是平台管理员的审批人不能批")
+	}
+	db.Model(&model.User{}).Where("id = ?", wm.ID).Update("role_id", app.roleIDByCode(admin, "admin"))
+	mustCreate(t, db, &model.RoleMember{RoleID: app.roleIDByCode(admin, "admin"), UserID: wm.ID})
+
+	// 批准前再核:角色不可申请了就不让批
+	r = apply(ch, 2, "再申请")
+	eq(t, r.Code, 0, "陈浩再申请")
+	_ = json.Unmarshal(r.Data, &res)
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(tmp.ID)+"/requestable", admin, map[string]any{"requestable": false}).Code, 0, "关掉可申请")
+	if r := decide(app.login("wangmin@aegisdb.io", "aegisdb123"), "approve"); r.Code == 0 || !strings.Contains(r.Msg, "不能申请") {
+		t.Errorf("角色已不可申请,不应能批,且要说明原因: %d %s", r.Code, r.Msg)
+	}
+	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/temp-roles/mine", ch, nil).Data, &mine)
+	if len(mine) == 0 || mine[0].Status != "pending" {
+		t.Errorf("没批准应仍在申请中: %+v", mine)
+	}
+}
