@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	reviewStaleDays        = 90 // 这么多天里没登录也没执行 = 很久没用
-	reviewTempExpiringDays = 3  // 临时角色这么多天内到期 = 快到期
-	reviewGrantExpiringDays = 7 // 查询授权这么多天内到期 = 快到期
+	reviewStaleDays         = 90 // 这么多天里没登录也没执行 = 很久没用
+	reviewTempExpiringDays  = 3  // 临时角色这么多天内到期 = 快到期
+	reviewGrantExpiringDays = 7  // 查询授权这么多天内到期 = 快到期
 )
 
 // ReviewTempRole / ReviewGrant 是复核行里的一项授权。
