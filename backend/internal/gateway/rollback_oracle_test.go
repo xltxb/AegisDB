@@ -143,6 +143,7 @@ func TestRollbackOracle_UpdateVerifiesActualRows(t *testing.T) {
 	if _, _, err := r.run("UPDATE rb_ora_vf SET a = 1 WHERE id = 2", 100); err == nil {
 		t.Fatal("实际改到的不是锁读出的行,核对应失败")
 	}
+	_ = tx.Rollback() // 放开锁读锁住的那一行,下面的事务才锁得到
 	// 对得上时照常
 	tx2, err := db.BeginTx(ctx, nil)
 	if err != nil {
