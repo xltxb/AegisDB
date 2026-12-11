@@ -3206,6 +3206,61 @@ paths:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /temp-roles/{id}/renew:
+    post:
+      tags: [admin]
+      summary: '[temprole] 申请续期一条生效中的临时角色'
+      description: |
+        只能续自己的、仍在生效的;天数受角色上限与全局上限约束;同一角色已有待审批的申请时不能再提。生成一张 `temprole`
+        审批单(只有平台管理员能批),批准后原授权的结束时间往后延 `days` 天并清掉到期提醒。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days, reason]
+              properties:
+                days: { type: integer }
+                reason: { type: string }
+      responses:
+        '200': { description: 'OK(apNo、approvalId、grantId)', content: { application/json: { schema: { type: object } } } }
+  /temp-roles/{id}/relinquish:
+    post:
+      tags: [admin]
+      summary: '[temprole] 本人提前放弃一条临时角色,立即失效'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /temp-roles:
+    get:
+      tags: [admin]
+      summary: '[temprole] 全部临时角色(平台管理员)'
+      description: 新的在前,最多 500 条;不含申请中与并入的续期记录。`status` 可筛 active / expired / revoked。
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+  /temp-roles/{id}/revoke:
+    post:
+      tags: [admin]
+      summary: '[temprole] 平台管理员撤销一条临时角色,立即失效'
+      description: 通知本人,记审计。已结束的返回 400。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
   /weekly-reports:
     get:
       tags: [inspection]

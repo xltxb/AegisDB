@@ -218,6 +218,8 @@ func main() {
 	go svc.RunInspectSchedule(context.Background())
 	// 慢查询与风险语句周报(#461):同上 —— 默认关着、启动时不补跑;到点生成上一周的。
 	go svc.RunWeeklySchedule(context.Background())
+	// 临时角色(#475):到期的标成过期并记审计,快到期的提醒申请人。判定本来就按时间失效,这里只是记账与提醒。
+	go svc.RunTempRoleSweep(context.Background())
 
 	// Background: resume release pipelines whose approval has been decided.
 	//

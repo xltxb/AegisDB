@@ -74,3 +74,41 @@ func (r *Repo) PendingTempRoleRequest(userID, roleID int64) (*model.Approval, er
 	}
 	return &ap, nil
 }
+
+// TempRolesEndedBy 是状态仍是 active、但已到期的临时角色(等清理任务标成 expired)。
+func (r *Repo) TempRolesEndedBy(now time.Time) ([]model.TempRoleGrant, error) {
+	var out []model.TempRoleGrant
+	err := r.db.Where("status = ? AND ends_at <= ?", model.TempRoleActive, now).Order("id asc").Limit(1000).Find(&out).Error
+	return out, err
+}
+
+// MarkTempRoleExpired 把一条到期的标成 expired;只改仍是 active 的(多副本 / 刚被撤销时不重复)。
+func (r *Repo) MarkTempRoleExpired(id int64) (int64, error) {
+	res := r.db.Model(&model.TempRoleGrant{}).Where("id = ? AND status = ?", id, model.TempRoleActive).Update("status", model.TempRoleExpired)
+	return res.RowsAffected, res.Error
+}
+
+// TempRolesEndingBefore 是在 (now, by] 之间到期、还没提醒过的生效中临时角色。
+func (r *Repo) TempRolesEndingBefore(now, by time.Time) ([]model.TempRoleGrant, error) {
+	var out []model.TempRoleGrant
+	err := r.db.Where("status = ? AND reminded_at IS NULL AND ends_at > ? AND ends_at <= ? AND starts_at <= ?",
+		model.TempRoleActive, now, by, now).Order("id asc").Limit(1000).Find(&out).Error
+	return out, err
+}
+
+// MarkTempRoleReminded 记下已提醒;只改还没提醒过的(多副本不重复提醒)。
+func (r *Repo) MarkTempRoleReminded(id int64, at time.Time) (int64, error) {
+	res := r.db.Model(&model.TempRoleGrant{}).Where("id = ? AND reminded_at IS NULL", id).Update("reminded_at", at)
+	return res.RowsAffected, res.Error
+}
+
+// ListTempRoleGrants 列出临时角色授权(新的在前),不含申请中与并进去的续期记录;status 为空时不筛。
+func (r *Repo) ListTempRoleGrants(status string, limit int) ([]model.TempRoleGrant, error) {
+	q := r.db.Where("status NOT IN ?", []string{model.TempRolePending, model.TempRoleMerged})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var out []model.TempRoleGrant
+	err := q.Order("id desc").Limit(limit).Find(&out).Error
+	return out, err
+}

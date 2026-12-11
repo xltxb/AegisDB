@@ -1786,6 +1786,9 @@ const (
 	// 聊天账号绑上 / 解绑了审批机器人,发给本人。谁能替自己批单变了,本人必须知道。
 	NotifChatBound   = "chat-bound"
 	NotifChatUnbound = "chat-unbound"
+	// 临时角色(#475):快到期了(提醒续期)、被管理员撤销了。
+	NotifTempRoleExpiring = "temprole-expiring"
+	NotifTempRoleRevoked  = "temprole-revoked"
 )
 
 // Notification — an in-app message to a single user (e.g. their approval was

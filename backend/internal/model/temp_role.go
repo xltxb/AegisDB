@@ -8,6 +8,7 @@ const (
 	TempRoleActive  = "active"
 	TempRoleExpired = "expired" // 清理任务标记;判定不依赖它,到期即失效
 	TempRoleRevoked = "revoked" // 管理员撤销或本人放弃
+	TempRoleMerged  = "merged"  // 续期申请批准后并进了原授权(原授权的结束时间往后延)
 )
 
 // TempRoleGrant 是一次临时角色授权(迁移 0082,#469):用户在 [StartsAt, EndsAt) 内额外持有 RoleID。
@@ -28,6 +29,7 @@ type TempRoleGrant struct {
 	RenewOf    int64      `gorm:"not null;default:0" json:"renewOf"` // 续期时指回被续的那一条
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 	RevokedBy  string     `gorm:"size:128;not null;default:''" json:"revokedBy,omitempty"`
+	RemindedAt *time.Time `json:"remindedAt,omitempty"` // 到期前提醒过(迁移 0085)
 	CreatedAt  time.Time  `json:"createdAt"`
 	UpdatedAt  time.Time  `json:"updatedAt"`
 }

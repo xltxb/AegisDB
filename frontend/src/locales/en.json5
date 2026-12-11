@@ -1015,6 +1015,7 @@
     apGrantApply: 'Request data query access · {scope}/{db} · {days} days · Reason: {reason}',
     apGrantApplyExport: 'Request data query access (with export) · {scope}/{db} · {days} days · Reason: {reason}',
     apTempRoleApply: 'Request temporary role “{role}” · {days} days · Reason: {reason}',
+    apTempRoleRenew: 'Renew temporary role “{role}” · extend by {days} days · Reason: {reason}',
     winOnce: 'One-off {start} → {end}',
     winOnceUnset: 'One-off (time not set)',
     winDaily: 'Recurring daily {start}-{end} ({tz})',
@@ -1685,6 +1686,8 @@
     mf979b864: '{0} executed your ticket {1}: {2}',
     // %s 撤回了你的工单：%s
     mb192e71e: '{0} withdrew your ticket: {1}',
+    // %s 撤销了你的临时角色「%s」,即刻失效。
+    me3cff004: '{0} revoked your temporary role “{1}”; it no longer applies.',
     // %s 是 cqlsh 的客户端命令,网关不执行
     ma9766d0e: '{0} is a cqlsh client command; the gateway does not run it',
     // %s 是服务账号,不能被授予查询权
@@ -1815,6 +1818,10 @@
     m270a68c0: '{0}: the request record could not be read',
     // %w: 能审批的角色不能被申请
     m7dc8cb96: '{0}: roles that can approve cannot be requested',
+    // %w: 要续期的临时角色已经结束,请重新申请
+    m526323cf: '{0}: the temporary role to renew has already ended; please apply again',
+    // %w: 要续期的临时角色读不出来,请驳回
+    m26c88b5e: '{0}: the temporary role to renew could not be read; please reject',
     // %w: 角色「%s」不能申请
     mbadabd06: '{0}: the role “{1}” cannot be requested',
     // %w: 该账号没有本地口令
@@ -1825,6 +1832,8 @@
     m1dbc4827: '{0}: please enter your current password',
     // %w: 这张申请已经处理过
     m2941ad69: '{0}: this request has already been handled',
+    // %w: 这条临时角色已经结束
+    me7f906fd: '{0}: this temporary role has already ended',
     // %w:一次 1–%d 条,实际 %d
     m3a0c9f2c: '{0}: 1–{1} alerts per request, got {2}',
     // %w:第 %d 条没有告警名
@@ -2313,6 +2322,10 @@
     m4dc0fd74: 'The business query role does not exist; restart the gateway to finish initialization: {0}',
     // 临时/中间表 %s 未以 _YYYYMMDD 结尾,清理时无从判断它属于哪一天
     m1e2d1e81: 'Temporary/intermediate table {0} does not end with _YYYYMMDD, so cleanup cannot tell which day it belongs to',
+    // 临时角色即将到期
+    m89ddcc48: 'Temporary role expiring soon',
+    // 临时角色已被撤销
+    me2e4d17f: 'Temporary role revoked',
     // 临时角色未能生效
     m0321593e: 'The temporary role did not take effect',
     // 临时角色申请已通过
@@ -2395,6 +2408,8 @@
     me6a2e173: 'Your open terminal tabs have reached the database connection limit ({0}); close unused tabs and try again',
     // 你的 %s 审批机器人绑定已解除:%s。
     me0d55aed: 'Your {0} approval bot link was removed: {1}.',
+    // 你的临时角色「%s」将于 %s 到期。还需要的话,可以在「我的临时角色」里申请续期。
+    m9c436c41: 'Your temporary role “{0}” expires at {1}. If you still need it, request a renewal under My temporary roles.',
     // 你的工单已由他人执行
     m44b040b1: 'Your ticket was executed by someone else',
     // 你的工单由他人执行,但失败了
