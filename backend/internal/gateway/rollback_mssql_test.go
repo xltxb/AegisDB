@@ -113,3 +113,29 @@ func TestConnInTransaction_MSSQL(t *testing.T) {
 	_, _ = c.ExecContext(ctx, "SET IMPLICIT_TRANSACTIONS OFF")
 	check(false, "IMPLICIT_TRANSACTIONS OFF")
 }
+
+// SQL Server 的 UPDATE 核对实际改到的行(#452):拿一份条件不同的计划去跑(模拟解析与服务器理解不一致),
+// 改到的不是锁读出的那一行时核对失败。
+func TestRollbackMSSQL_UpdateVerifiesActualRows(t *testing.T) {
+	conn, _ := msConn(t)
+	rawExec(t, conn, "DROP TABLE IF EXISTS rb_ms_vf", "CREATE TABLE rb_ms_vf (id INT PRIMARY KEY, a INT)", "INSERT INTO rb_ms_vf VALUES (1, 0), (2, 0)")
+	plan, err := RollbackPlan(conn.Engine, "UPDATE rb_ms_vf SET a = 1 WHERE id = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, release, err := openConn(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	r := rbRun{ctx: ctx, tx: tx, engine: conn.Engine, plan: plan}
+	if _, _, err := r.run("UPDATE rb_ms_vf SET a = 1 WHERE id = 2", 100); err == nil {
+		t.Fatal("实际改到的不是锁读出的行,核对应失败")
+	}
+}

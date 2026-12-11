@@ -89,7 +89,9 @@
   (`rollback.userQuotaPct`),超了只影响他自己后续的快照。
 - ~~提交结果不明时快照作废;待确认的快照可发起回滚。~~ 已解决(#440):提交时出错改为保留快照(停在待确认),报错写明
   "是否生效不确定";待确认的 INSERT 快照不许回滚(按整行删除可能删到别人后来插入的相同行),UPDATE / DELETE 照常(带冲突检查)。
-- Oracle、SQL Server 的 UPDATE 执行后仍按锁读行数核对,没有核对主键集合;它们已知的解析分歧已堵掉。
+- ~~Oracle、SQL Server 的 UPDATE 执行后仍按锁读行数核对。~~ 已解决(#452):SQL Server 用 `OUTPUT inserted.<主键>`、
+  Oracle 用 PL/SQL 块 `RETURNING ROWID BULK COLLECT`,核对实际改到的就是锁读出的那些行(SQL Server 表上有启用的
+  触发器时仍按行数核对)。
 - ~~终端里 Oracle 的 PL/SQL 匿名块会被当成开了事务。~~ 已解决(#448):Oracle 上以 `BEGIN` / `DECLARE` 开头的语句不算开事务,
   事务由数据库侧检测兜住。
 - ~~列快照不记审计;预览不另按读能力复判。~~ 已解决(#450):列快照记一条审计;预览前按查看人与分层对那张表的读判定,
