@@ -26,6 +26,8 @@ type WeeklyReportContent struct {
 	Overview  WeeklyCounts     `json:"overview"`
 	Prev      WeeklyCounts     `json:"prev"`
 	Instances []WeeklyInstance `json:"instances"` // 本周有任何一项不为零的实例,按实例名排
+	// Truncated:内容太大,各列表的条数被逐级减少过(TopN 是减少后的值);仍放不下时只留了计数(#485)
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // WeeklyCounts 是一周里各项的计数。
@@ -36,6 +38,7 @@ type WeeklyCounts struct {
 	ToApproval   int64 `json:"toApproval"`   // 高危语句转了审批
 	ApprovedExec int64 `json:"approvedExec"` // 高危语句审批通过后执行
 	Rejected     int64 `json:"rejected"`     // 高危语句审批被驳回
+	HighDirect   int64 `json:"highDirect"`   // 高危语句没有审批单就执行了(执行窗口放行、或分层放行)(#485)
 	Denied       int64 `json:"denied"`       // 越权尝试:被判定层禁止或被只读守卫拦下(不论风险级别)
 }
 
@@ -60,6 +63,17 @@ type WeeklySlowStmt struct {
 	MaxMs  int64    `json:"maxMs"`
 	AvgMs  int64    `json:"avgMs"`
 	Actors []string `json:"actors"` // 执行人,按次数多少排,最多 5 个
+	// PerActor 是按执行人拆开的统计(#485):非全量视图只给本人看他自己的那一份。
+	PerActor []WeeklyActorStat `json:"perActor,omitempty"`
+}
+
+// WeeklyActorStat 是一位执行人在一条慢语句上的统计。
+type WeeklyActorStat struct {
+	ActorID int64  `json:"actorId"`
+	Actor   string `json:"actor"`
+	Count   int64  `json:"count"`
+	MaxMs   int64  `json:"maxMs"`
+	AvgMs   int64  `json:"avgMs"`
 }
 
 // WeeklyDBStmt 是一条库侧 Top SQL。数据库的统计是自上次重置以来的累计值,不能按天相加;
@@ -76,17 +90,20 @@ type WeeklyDBStmt struct {
 
 // WeeklyRiskyStmt 是一位执行人的一条高危语句在本周的去向。
 type WeeklyRiskyStmt struct {
+	ActorID      int64  `json:"actorId,omitempty"`
 	Actor        string `json:"actor"`
 	SQL          string `json:"sql"`
 	Blocked      int64  `json:"blocked"`
 	ToApproval   int64  `json:"toApproval"`
 	ApprovedExec int64  `json:"approvedExec"`
 	Rejected     int64  `json:"rejected"`
+	Direct       int64  `json:"direct"` // 没有审批单就执行了
 }
 
 // WeeklyDenialItem 是一个人从一个入口被拦下的次数。
 type WeeklyDenialItem struct {
-	Actor  string `json:"actor"`
-	Source string `json:"source"` // 审计的入口(terminal / bizquery / export …),空是旧记录
-	Count  int64  `json:"count"`
+	ActorID int64  `json:"actorId,omitempty"`
+	Actor   string `json:"actor"`
+	Source  string `json:"source"` // 审计的入口(terminal / bizquery / export …),空是旧记录
+	Count   int64  `json:"count"`
 }

@@ -3,13 +3,13 @@ import { envelope, failure, stubCommon, ME } from './helpers'
 
 // 慢查询与风险语句周报(#465):列表、详情、按权限过滤的提示、管理员手动生成,以及设置页的周报设置项。
 
-const C = (o: Partial<Record<string, number>> = {}) => ({ executed: 0, slow: 0, blocked: 0, toApproval: 0, approvedExec: 0, rejected: 0, denied: 0, ...o })
+const C = (o: Partial<Record<string, number>> = {}) => ({ executed: 0, slow: 0, blocked: 0, toApproval: 0, approvedExec: 0, rejected: 0, highDirect: 0, denied: 0, ...o })
 const INST = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
   connectionId: id, name, engine: 'PostgreSQL', counts: C({ executed: 10, slow: 3, denied: 1 }), prev: C({ executed: 8, slow: 5, denied: 1 }),
   slow: [], dbTop: [], dbTopDays: [], risky: [], denials: [], ...extra,
 })
 const REPORT = (week: string, full = true) => ({
-  weekStart: week, weekEnd: '2026-12-06', generatedAt: '2026-12-07T06:00:00Z', slowMs: 1000, topN: 20, full,
+  weekStart: week, weekEnd: '2026-12-06', generatedAt: '2026-12-07T06:00:00Z', slowMs: 1000, topN: 20, full, dbTopHidden: !full,
   overview: C({ executed: 20, slow: 4, blocked: 1, denied: 2 }), prev: C({ executed: 15, slow: 6, blocked: 1, denied: 0 }),
   instances: [
     INST(2, 'prod-pg', {
@@ -52,6 +52,8 @@ test('默认看最新一周:概览计数与较上周的增减,每台实例一节
   await expect(page.getByTestId('wk-overview').getByTestId('wk-count-denied')).toContainText('较上周 +2')
   await expect(page.getByTestId('wk-overview').getByTestId('wk-count-blocked')).toContainText('与上周持平')
   await expect(page.getByTestId('wk-partial')).toHaveCount(0)
+  await expect(page.getByTestId('wk-dbtop-hidden')).toHaveCount(0)
+  await expect(page.getByTestId('wk-overview').getByTestId('wk-count-highDirect')).toContainText('0')
   await expect(page.getByTestId('wk-inst-name')).toHaveText(['prod-pg', 'order-mysql'])
   const pg = page.getByTestId('wk-inst').filter({ hasText: 'prod-pg' })
   await expect(pg.getByTestId('wk-slow')).toContainText("SELECT * FROM t WHERE phone = '?'")
@@ -73,6 +75,7 @@ test('只看得到部分实例的人:提示合计只覆盖可访问的实例,没
   await open(page, { admin: false, full: false })
   await page.goto('/#/weekly-reports?week=2026-11-30')
   await expect(page.getByTestId('wk-partial')).toContainText('只显示你能访问的实例')
+  await expect(page.getByTestId('wk-dbtop-hidden')).toContainText('只对有巡检权限的人显示')
   await expect(page.getByTestId('wk-inst-name')).toHaveText(['prod-pg'])
   await expect(page.getByTestId('wk-gen')).toHaveCount(0)
 })

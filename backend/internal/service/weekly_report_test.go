@@ -28,7 +28,8 @@ func TestWeeklyReport_Generate(t *testing.T) {
 	audit := func(when time.Time, conn *model.Connection, actor, cmd, risk, result, ev, apNo, src string, ms int64) {
 		t.Helper()
 		seq++
-		row := model.AuditLog{OccurredAt: when, ActorID: 1, ActorName: actor, Command: cmd, Risk: risk, Result: result,
+		ids := map[string]int64{"张三": 11, "李四": 12, "王五": 13, "赵六": 14}
+		row := model.AuditLog{OccurredAt: when, ActorID: ids[actor], ActorName: actor, Command: cmd, Risk: risk, Result: result,
 			EventType: ev, ApprovalNo: apNo, Source: src, ExecMs: ms,
 			PrevHash: fmt.Sprintf("%064d", seq), Hash: fmt.Sprintf("%064x", seq)}
 		if conn != nil {
@@ -178,5 +179,72 @@ func TestWeeklyFingerprint(t *testing.T) {
 		if got := weeklyFingerprint(c.engine, c.cmd); got != c.want {
 			t.Errorf("%s %q → %q,应为 %q", c.engine, c.cmd, got, c.want)
 		}
+	}
+}
+
+// 安全复查(#485):引擎未知(实例已删)时只留命令名;DynamoDB 不加空格的 JSON、Mongo 没有括号的命令、
+// Cosmos 双引号字符串都不漏字面量;高危语句没审批单就执行了单独计数;报告过大时逐级减条数而不是存不进去。
+func TestWeeklyReport_ReviewHardening(t *testing.T) {
+	for _, c := range []struct{ engine, cmd, leak string }{
+		{"", "SET session:9f2 eyJhbGciOiJIUzI1NiJ9 EX 3600", "eyJhbGci"},
+		{"", `db.users.insertOne({name: "Alice", pin: 1234})`, "Alice"},
+		{"DynamoDB", `PutItem{"TableName":"users","Item":{"ssn":{"S":"123456789"}}}`, "123456789"},
+		{"MongoDB", `{"insert":"users","documents":[{"ssn":"123-45-6789"}]}`, "123-45-6789"},
+		{"Cosmos DB", `SELECT * FROM o WHERE o.email = "alice@example.com"`, "alice@example.com"},
+		{"PostgreSQL", `UPDATE t SET name=E'O\'Brien', ssn='123-45-6789'`, "123-45-6789"},
+	} {
+		if got := weeklyFingerprint(c.engine, c.cmd); strings.Contains(got, c.leak) {
+			t.Errorf("%q %q → %q,漏了 %q", c.engine, c.cmd, got, c.leak)
+		}
+	}
+	if got := weeklyFingerprint("", "SET k v"); got != "SET …" {
+		t.Errorf("引擎未知只留命令名: %q", got)
+	}
+
+	g, s := pgAuditStore(t)
+	conn := model.Connection{Name: "pg-h", Engine: "PostgreSQL", Host: "h", Port: 5432}
+	if err := g.Create(&conn).Error; err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 30, 10, 0, 0, 0, time.Local)
+	for i, ap := range []string{"", "AP-9"} { // 窗口放行(没有审批单)与审批后执行
+		row := model.AuditLog{OccurredAt: at.Add(time.Duration(i) * time.Hour), ActorID: 7, ActorName: "王五", ConnectionID: conn.ID, Instance: conn.Name,
+			Command: "DROP TABLE t" + strings.Repeat("x", i), Risk: "high", Result: "executed", EventType: "exec", ApprovalNo: ap, ExecMs: 5,
+			PrevHash: fmt.Sprintf("%064d", 900+i), Hash: fmt.Sprintf("%064x", 900+i)}
+		if err := g.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := s.GenerateWeeklyReport(at, WeeklyOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Overview.HighDirect != 1 || rep.Overview.ApprovedExec != 1 {
+		t.Errorf("高危直接执行应单独计: %+v", rep.Overview)
+	}
+	direct := 0
+	for _, r := range rep.Instances[0].Risky {
+		direct += int(r.Direct)
+	}
+	if direct != 1 {
+		t.Errorf("高危语句表里应有一条直接执行: %+v", rep.Instances[0].Risky)
+	}
+
+	// 过大:把上限调小,应逐级减条数、标 Truncated,照样存得下
+	old := weeklyMaxBytes
+	full, _ := s.GenerateWeeklyReport(at, WeeklyOpts{TopN: 8})
+	body, _ := json.Marshal(full)
+	weeklyMaxBytes = len(body) - 1 // 比完整内容小一点:要减掉一条才放得下
+	defer func() { weeklyMaxBytes = old }()
+	rep, err = s.GenerateWeeklyReport(at, WeeklyOpts{TopN: 8})
+	if err != nil {
+		t.Fatalf("过大时应减条数后存下: %v", err)
+	}
+	if !rep.Truncated || rep.TopN >= 8 {
+		t.Errorf("应标注并减条数: truncated=%v topN=%d", rep.Truncated, rep.TopN)
+	}
+	weeklyMaxBytes = 50 // 只留计数也放不下:报错,不存半份
+	if _, err := s.GenerateWeeklyReport(at, WeeklyOpts{}); err == nil {
+		t.Error("只留计数也放不下时应报错")
 	}
 }

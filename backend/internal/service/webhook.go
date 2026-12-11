@@ -693,9 +693,10 @@ func (d *Dispatcher) SendLarkNotice(kind, title string, fields []chat.Field, url
 	if webhook == "" {
 		return false, ""
 	}
+	// 纯文本:字段值里有实例名等别人起的名字,lark_md 会把其中的 <at> 与链接标记当真(#485)
 	var fs []any
 	for _, f := range fields {
-		fs = append(fs, map[string]any{"is_short": true, "text": map[string]any{"tag": "lark_md", "content": "**" + larkSafe(f.Label) + "**\n" + larkSafe(f.Value)}})
+		fs = append(fs, map[string]any{"is_short": true, "text": map[string]any{"tag": "plain_text", "content": f.Label + "\n" + f.Value}})
 	}
 	elements := []any{map[string]any{"tag": "div", "fields": fs}}
 	if url != "" {

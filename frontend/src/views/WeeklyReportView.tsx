@@ -15,7 +15,7 @@ import { useMountEffect, useUpdateEffect } from '@/hooks/effects'
 import type { WeeklyCounts, WeeklyInstance, WeeklyList, WeeklyReport } from '@/types'
 import './WeeklyReportView.scoped.css'
 
-const COUNT_KEYS: (keyof WeeklyCounts)[] = ['executed', 'slow', 'blocked', 'toApproval', 'approvedExec', 'rejected', 'denied']
+const COUNT_KEYS: (keyof WeeklyCounts)[] = ['executed', 'slow', 'blocked', 'toApproval', 'approvedExec', 'rejected', 'highDirect', 'denied']
 
 /** 上一周的周一(本地日期),手动生成的默认值。 */
 function lastMonday(): string {
@@ -106,6 +106,8 @@ export default function WeeklyReportView() {
               <div className="cs grow">{t('wkParams', { ms: report.slowMs, n: report.topN })}</div>
             </div>
             {!report.full && <div className="note" data-testid="wk-partial">{t('wkPartial')}</div>}
+            {report.dbTopHidden && <div className="note" data-testid="wk-dbtop-hidden">{t('wkDbTopHidden')}</div>}
+            {report.truncated && <div className="note" data-testid="wk-truncated">{t('wkTruncated', { n: report.topN })}</div>}
             <Counts cur={report.overview} prev={report.prev} />
           </div>
           {report.instances.length === 0 && <div className="card"><div className="empty">{t('wkNoInstances')}</div></div>}
@@ -168,9 +170,9 @@ function Instance({ inst }: { inst: WeeklyInstance }) {
       {inst.risky.length > 0 && (
         <Section title={t('wkRisky')}>
           <table className="tbl" data-testid="wk-risky">
-            <thead><tr><th>{t('wkActor')}</th><th>{t('wkSql')}</th><th>{t('wkCount_blocked')}</th><th>{t('wkCount_toApproval')}</th><th>{t('wkCount_approvedExec')}</th><th>{t('wkCount_rejected')}</th></tr></thead>
+            <thead><tr><th>{t('wkActor')}</th><th>{t('wkSql')}</th><th>{t('wkCount_blocked')}</th><th>{t('wkCount_toApproval')}</th><th>{t('wkCount_approvedExec')}</th><th>{t('wkCount_rejected')}</th><th>{t('wkDirect')}</th></tr></thead>
             <tbody>{inst.risky.map((r, i) => (
-              <tr key={i}><td>{r.actor}</td><td className="sql mono">{r.sql}</td><td>{r.blocked}</td><td>{r.toApproval}</td><td>{r.approvedExec}</td><td>{r.rejected}</td></tr>
+              <tr key={i}><td>{r.actor}</td><td className="sql mono">{r.sql}</td><td>{r.blocked}</td><td>{r.toApproval}</td><td>{r.approvedExec}</td><td>{r.rejected}</td><td>{r.direct ?? 0}</td></tr>
             ))}</tbody>
           </table>
         </Section>

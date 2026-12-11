@@ -33,6 +33,10 @@ func Sanitize(engine, sql string) string {
 	chish := engines.FamilyOf(engine) == engines.FamilyClickHouse
 	// Snowflake:'…' 里反斜杠是转义符,// 是注释,$$…$$ 是字符串(由下面 PG 的 $tag$ 分支处理)
 	sfish := engines.FamilyOf(engine) == engines.FamilySnowflake
+	// PostgreSQL:E'…' 里反斜杠是转义符;块注释可以嵌套(/* a /* b */ c */ 整段是注释)
+	pgish := engines.FamilyOf(engine) == engines.FamilyPostgres
+	// Cosmos DB:"…" 是字符串,不是标识符
+	cosmosish := engines.FamilyOf(engine) == engines.FamilyCosmos
 	hashComment := mysqlish || chish
 	backslash := mysqlish || chish || sfish
 
@@ -89,6 +93,25 @@ func Sanitize(engine, sql string) string {
 				i += 3
 				continue
 			}
+			if pgish {
+				// 嵌套:数着 /* 与 */ 配对,到最外层闭合为止
+				depth, j := 1, i+2
+				for j < n && depth > 0 {
+					switch {
+					case r[j] == '/' && j+1 < n && r[j+1] == '*':
+						depth++
+						j += 2
+					case r[j] == '*' && j+1 < n && r[j+1] == '/':
+						depth--
+						j += 2
+					default:
+						j++
+					}
+				}
+				i = j
+				b.WriteByte(' ')
+				continue
+			}
 			end := strings.Index(string(r[i+2:]), "*/")
 			if end < 0 {
 				i = n
@@ -112,10 +135,30 @@ func Sanitize(engine, sql string) string {
 			i++
 
 		// 字符串
+		case pgish && (c == 'E' || c == 'e') && i+1 < n && r[i+1] == '\'' && !prevIdent(i):
+			// PG 的转义字符串 E'…':\' 是被转义的引号,不是结束
+			j := i + 2
+			for j < n {
+				if r[j] == '\\' && j+1 < n {
+					j += 2
+					continue
+				}
+				if r[j] == '\'' && j+1 < n && r[j+1] == '\'' {
+					j += 2
+					continue
+				}
+				if r[j] == '\'' {
+					j++
+					break
+				}
+				j++
+			}
+			i = j
+			b.WriteString("'?'")
 		case c == '\'':
 			i = skipQuoted(i, '\'')
 			b.WriteString("'?'")
-		case c == '"' && mysqlish:
+		case c == '"' && (mysqlish || cosmosish):
 			i = skipQuoted(i, '"')
 			b.WriteString("'?'")
 		case (c == 'q' || c == 'Q') && i+2 < n && r[i+1] == '\'' && !prevIdent(i):
