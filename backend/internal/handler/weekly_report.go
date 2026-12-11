@@ -12,13 +12,14 @@ import (
 // @Router  /weekly-reports/generate [post]
 func (h *Handler) GenerateWeeklyReport(c *gin.Context) {
 	var req struct {
-		Week string `json:"week"` // 这一周里任意一天,YYYY-MM-DD
+		Week   string `json:"week"`   // 这一周里任意一天,YYYY-MM-DD
+		Notify bool   `json:"notify"` // 生成后推送到聊天渠道与 webhook
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || req.Week == "" {
 		resp.Fail(c, resp.CodeBadRequest, "week 必填(YYYY-MM-DD)")
 		return
 	}
-	rep, err := h.Svc.RegenerateWeeklyReport(middleware.CurrentUser(c), req.Week)
+	rep, err := h.Svc.RegenerateWeeklyReport(middleware.CurrentUser(c), req.Week, req.Notify)
 	if err != nil {
 		resp.FailErr(c, resp.CodeBadRequest, err)
 		return

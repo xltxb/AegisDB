@@ -3151,6 +3151,7 @@ paths:
               required: [week]
               properties:
                 week: { type: string, example: '2026-12-09' }
+                notify: { type: boolean, description: '生成后把摘要推到管理员、审计员的聊天渠道、飞书群与出站 webhook(weekly_report.generated)' }
       responses:
         '200':
           description: OK(返回整份周报内容)
