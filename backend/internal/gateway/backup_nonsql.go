@@ -151,6 +151,10 @@ func mongoBackupCheck(src string) (string, error) {
 			if key != "$match" && key != "$project" {
 				return "", apimsg.Errorf("备份管道只许 $match / $project,第 %d 步是 %s", i+1, key)
 			}
+			// $project 只许 0 / 1 取舍字段:计算、改名会让副本的列名与源对不上,跟到副本上的脱敏规则就漏了(#434)
+			if key == "$project" && !mongoPlainProjection(d[0].Value) {
+				return "", apimsg.Errorf("备份管道的 $project 只许用 0 / 1 选取字段,不许计算或改名")
+			}
 			continue
 		}
 		if key != "$out" {
@@ -163,9 +167,40 @@ func mongoBackupCheck(src string) (string, error) {
 		if target == c.Coll {
 			return "", apimsg.Errorf("备份不能写回源集合 %s", target)
 		}
+		if strings.HasPrefix(target, "system.") || strings.ContainsAny(target, "$\x00") {
+			return "", apimsg.Errorf("备份目标 %s 不是普通集合名", target)
+		}
 		return target, nil
 	}
 	return "", apimsg.Errorf("MongoDB 的备份只收 db.集合.aggregate([… {$out: \"新集合\"}])")
+}
+
+// mongoPlainProjection:$project 的每一项都是 0 / 1 / true / false。
+func mongoPlainProjection(v any) bool {
+	d, ok := v.(bson.D)
+	if !ok || len(d) == 0 {
+		return false
+	}
+	for _, e := range d {
+		switch x := e.Value.(type) {
+		case bool:
+		case int32:
+			if x != 0 && x != 1 {
+				return false
+			}
+		case int64:
+			if x != 0 && x != 1 {
+				return false
+			}
+		case float64:
+			if x != 0 && x != 1 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // redisBackupCheck:`COPY 源键 目标键`(Redis 6.2+),一行一个键。不许 REPLACE(会覆盖已有的键)、DB(复制到别的库);

@@ -843,7 +843,14 @@ var backupVerbs = map[string]bool{"CREATE": true, "INSERT": true, "SELECT": true
 const defaultBackupMaxRows = 100000
 
 // gatewayBackupCopy 由网关执行一条备份句(读出再写入,#335),结果包成 ExecResult,日志与审计沿用下发执行的写法。
+// maxBackupCopyRows:网关读出再写入的备份行数的硬上限,备份点配置的 maxRows 超过它按它算:全部数据要先读进
+// 网关内存(#434)。
+const maxBackupCopyRows = 1_000_000
+
 func (s *Services) gatewayBackupCopy(ctx context.Context, conn *model.Connection, cmd string, maxRows int) gateway.ExecResult {
+	if maxRows <= 0 || maxRows > maxBackupCopyRows {
+		maxRows = maxBackupCopyRows
+	}
 	start := time.Now()
 	cctx, cancel := context.WithTimeout(ctx, s.asyncExecTimeout())
 	defer cancel()

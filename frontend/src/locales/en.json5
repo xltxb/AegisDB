@@ -2702,10 +2702,14 @@
     mb0682cec: 'The condition of a backup can only be one reading WHERE',
     // 备份的源与目标各是一个具体的索引名(不是通配、多个索引或别的集群)
     m0c684131: 'The source and the target of a backup must each be one concrete index (not a wildcard, several indices or another cluster)',
+    // 备份目标 %s 不是普通集合名
+    m1f54b47f: 'The backup target {0} is not an ordinary collection name',
     // 备份目标 %s 写了不止一次
     m4d988c44: 'Backup target {0} is written more than once',
     // 备份管道只许 $match / $project,第 %d 步是 %s
     mc77f3064: 'A backup pipeline may only use {\'$\'}match / {\'$\'}project; step {0} is {1}',
+    // 备份管道的 $project 只许用 0 / 1 选取字段,不许计算或改名
+    mb80114c7: 'The backup pipeline {\'$\'}project may only pick fields with 0 / 1; no computed or renamed fields',
     // 备份管道的最后一步要是 $out,实际是 %s
     me42a5309: 'The last step of a backup pipeline must be {\'$\'}out, got {0}',
     // 备份管道的第 %d 步写法认不出
