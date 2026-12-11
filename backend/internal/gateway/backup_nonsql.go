@@ -9,12 +9,15 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"aegisdb/internal/apimsg"
 	"aegisdb/internal/model"
@@ -64,6 +67,43 @@ func NonSQLBackupRun(ctx context.Context, conn *model.Connection, cmd string, ma
 		return cosmosBackupCopy(ctx, conn, cmd, maxRows)
 	}
 	return 0, apimsg.Errorf("%s 的备份点暂不支持", conn.Engine)
+}
+
+// NonSQLBackupClaim 在执行备份前先建出空的目标、占住名字(#442):MongoDB 建集合、ES 建索引。目标已存在时报错,
+// 这一条不执行。"确认目标不存在"与执行之间若有人抢先建了同名目标,$out 会整个替换它、_reindex 会覆盖同 _id 的
+// 文档;先占住就不会。占住之后 $out 原子地替换这个空集合、_reindex 往这个空索引里写。其余引擎不需要:
+// Redis 的 COPY 不覆盖、Cassandra / Cosmos 由网关建目标(已存在即失败)、DynamoDB 的备份不覆盖。
+func NonSQLBackupClaim(conn *model.Connection, target string) error {
+	r, err := sharedRunner(conn)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	switch rr := r.(type) {
+	case *mongoRunner:
+		// MongoDB 7 起,用相同选项建已存在的集合直接返回成功;带一个与默认不同、但对备份无影响的选项
+		// (关掉校验的空 validator),别人先用普通方式建了同名集合时才会因选项不一致报 NamespaceExists。
+		err := rr.client.Database(rr.db).CreateCollection(ctx, target,
+			options.CreateCollection().SetValidator(bson.D{}).SetValidationLevel("off"))
+		var ce mongo.CommandError
+		if errors.As(err, &ce) && ce.Code == 48 { // NamespaceExists
+			return apimsg.Errorf("备份目标 %s 已经存在(检查之后被人建了),这一条没有执行", target)
+		}
+		return err
+	case *esRunner:
+		status, body, err := rr.do(ctx, "PUT", "/"+target, nil, nil, "")
+		if err != nil {
+			return err
+		}
+		if status == 400 && strings.Contains(string(body), "resource_already_exists_exception") {
+			return apimsg.Errorf("备份目标 %s 已经存在(检查之后被人建了),这一条没有执行", target)
+		}
+		if status >= 300 {
+			return apimsg.Errorf("占住备份目标 %s 失败:%s", target, clipText(string(body), 300))
+		}
+	}
+	return nil
 }
 
 // NonSQLBackupTargetExists 报告备份目标在实例上是否已经存在。

@@ -950,9 +950,22 @@ func (s *Services) stageBackup(rel *model.Release, conn *model.Connection, cfg s
 	byGateway := gateway.NonSQLBackupByGateway(conn.Engine)
 	for i := range stmts {
 		var res gateway.ExecResult
-		if byGateway {
+		switch {
+		case byGateway:
 			res = s.gatewayBackupCopy(ctx, conn, stmts[i], cfg.int("maxRows", defaultBackupMaxRows))
-		} else {
+		case gateway.NonSQLEngine(conn.Engine):
+			// 先占住目标再复制:确认目标不存在之后有人抢先建了同名目标时不覆盖(#442)
+			target, cerr := gateway.NonSQLBackupCheck(conn.Engine, stmts[i])
+			if cerr == nil && target != "" {
+				cerr = gateway.NonSQLBackupClaim(conn, target)
+			}
+			if cerr != nil {
+				m := apimsg.Sprintf("%s", cerr)
+				res = gateway.ExecResult{Err: cerr, Output: m.S, OutputRef: m.Ref}
+				break
+			}
+			res = s.Executor.Run(ctx, conn, execs[i], s.asyncExecTimeout())
+		default:
 			res = s.Executor.Run(ctx, conn, execs[i], s.asyncExecTimeout())
 		}
 		if res.Err != nil {

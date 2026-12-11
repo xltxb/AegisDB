@@ -2475,6 +2475,8 @@
     m567a6664: 'The table defines {0} partitions, exceeding the limit of {1}; too many partitions cause small files and lock contention',
     // 单表索引 %d 个,超过上限 %d,过多索引会拖慢写入
     m9a5bd605: 'The table has {0} indexes, exceeding the limit of {1}; too many indexes slow down writes',
+    // 占住备份目标 %s 失败:%s
+    m046bc795: 'Could not claim the backup target {0}: {1}',
     // 原密码错误
     maab8905e: 'The old password is incorrect',
     // 参数 %s 不是此规则认识的参数
@@ -2709,6 +2711,8 @@
     m1f54b47f: 'The backup target {0} is not an ordinary collection name',
     // 备份目标 %s 写了不止一次
     m4d988c44: 'Backup target {0} is written more than once',
+    // 备份目标 %s 已经存在(检查之后被人建了),这一条没有执行
+    m293db222: 'The backup target {0} already exists (someone created it after the check); this one was not run',
     // 备份管道只许 $match / $project,第 %d 步是 %s
     mc77f3064: 'A backup pipeline may only use {\'$\'}match / {\'$\'}project; step {0} is {1}',
     // 备份管道的 $project 只许用 0 / 1 选取字段,不许计算或改名

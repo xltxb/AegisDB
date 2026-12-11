@@ -328,6 +328,17 @@ func TestMongo_BackupCommand(t *testing.T) {
 	if exists, err := NonSQLBackupTargetExists(conn, target); err != nil || exists {
 		t.Fatalf("备份前目标不应存在: %v %v", exists, err)
 	}
+	// 先占住目标(#442):检查之后有人抢先建了同名集合时占位失败;没人抢时占住、照常复制
+	if _, err := RealRun(ctx, conn, `db.createCollection("aegis_orders_bak")`, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := NonSQLBackupClaim(conn, target); err == nil || !strings.Contains(err.Error(), "已经存在") {
+		t.Fatalf("别人先建了同名集合时占位应失败: %v", err)
+	}
+	_, _ = RealRun(ctx, conn, `db.aegis_orders_bak.drop()`, time.Minute)
+	if err := NonSQLBackupClaim(conn, target); err != nil {
+		t.Fatalf("占住目标: %v", err)
+	}
 	if _, err := RealRun(ctx, conn, cmd, time.Minute); err != nil {
 		t.Fatalf("备份: %v", err)
 	}
