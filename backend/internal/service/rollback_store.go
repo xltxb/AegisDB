@@ -109,14 +109,6 @@ func (s *Services) SaveRollbackSnapshot(meta RollbackSnapshotMeta, snap *rollbac
 	if used+int64(len(sealed)) > s.rollbackMaxTotalBytes() {
 		return nil, ErrRollbackCapacity
 	}
-	dir := s.rollbackDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(dir, fileID+rollbackFileExt)
-	if err := writeFileSync(path, sealed); err != nil {
-		return nil, err
-	}
 	sum := sha256.Sum256(sealed)
 	now := time.Now()
 	row := &model.RollbackSnapshot{
@@ -129,35 +121,19 @@ func (s *Services) SaveRollbackSnapshot(meta RollbackSnapshotMeta, snap *rollbac
 		Status: model.RollbackPending, CreatedBy: meta.CreatedBy, CreatedAt: now, UpdatedAt: now,
 		ExpiresAt: now.AddDate(0, 0, s.RollbackRetentionDays()),
 	}
-	if err := s.Repo.CreateRollbackSnapshot(row); err != nil {
-		_ = os.Remove(path)
+	// 密文存进存储库,与这一行在同一个事务里(#436):多副本共用,改了存放目录也不影响
+	if err := s.Repo.CreateRollbackSnapshotWithBlob(row, sealed); err != nil {
 		return nil, err
 	}
 	return row, nil
 }
 
-// writeFileSync 写临时文件、落盘、改名:读到的要么是完整的文件,要么没有文件。
-func writeFileSync(path string, data []byte) error {
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
+// dropRollbackContent 删一份快照的内容:库里的密文,以及升级前留在存放目录里的旧文件。
+func (s *Services) dropRollbackContent(fileID string) {
+	if err := s.Repo.DeleteRollbackSnapshotBlob(fileID); err != nil {
+		slog.Error("rollback: delete snapshot content failed", "file", fileID, "err", err)
 	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, path)
+	_ = os.Remove(filepath.Join(s.rollbackDir(), fileID+rollbackFileExt))
 }
 
 // ConfirmRollbackSnapshot:执行事务已提交,快照可用。
@@ -166,9 +142,9 @@ func (s *Services) ConfirmRollbackSnapshot(id int64) error {
 	return err
 }
 
-// VoidRollbackSnapshot:执行事务没有提交,快照作废,文件删掉。
+// VoidRollbackSnapshot:执行事务没有提交,快照作废,内容删掉。
 func (s *Services) VoidRollbackSnapshot(row *model.RollbackSnapshot) {
-	_ = os.Remove(filepath.Join(s.rollbackDir(), row.FileID+rollbackFileExt))
+	s.dropRollbackContent(row.FileID)
 	if _, err := s.Repo.SetRollbackSnapshotStatus(row.ID, "", model.RollbackVoid, map[string]any{"size_bytes": 0}); err != nil {
 		slog.Error("rollback: void snapshot failed", "id", row.ID, "err", err)
 	}
@@ -182,12 +158,18 @@ func (s *Services) LoadRollbackSnapshot(row *model.RollbackSnapshot) (*rollback.
 	if row.SizeBytes == 0 || row.Status == model.RollbackExpired || row.Status == model.RollbackVoid {
 		return nil, ErrRollbackFileGone
 	}
-	data, err := os.ReadFile(filepath.Join(s.rollbackDir(), row.FileID+rollbackFileExt))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrRollbackFileGone
-	}
+	data, found, err := s.Repo.RollbackSnapshotBlob(row.FileID)
 	if err != nil {
 		return nil, err
+	}
+	if !found { // 升级前存在存放目录里的旧快照
+		data, err = os.ReadFile(filepath.Join(s.rollbackDir(), row.FileID+rollbackFileExt))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrRollbackFileGone
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != row.SHA256 {
@@ -206,6 +188,10 @@ func (s *Services) SweepRollbackRetention() {
 	}
 	dir := s.rollbackDir()
 	for _, r := range rows {
+		if err := s.Repo.DeleteRollbackSnapshotBlob(r.FileID); err != nil {
+			slog.Error("rollback retention: delete content failed", "id", r.ID, "err", err)
+			continue
+		}
 		if err := os.Remove(filepath.Join(dir, r.FileID+rollbackFileExt)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.Error("rollback retention: delete file failed", "id", r.ID, "err", err)
 			continue

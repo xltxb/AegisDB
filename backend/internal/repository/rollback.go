@@ -107,3 +107,45 @@ func (r *Repo) GetAuditLog(id int64) (*model.AuditLog, error) {
 	}
 	return &a, nil
 }
+
+// rollbackBlobChunk:快照密文按这个大小分块存(MySQL 的 max_allowed_packet 默认 64 MB,一块远小于它)。
+const rollbackBlobChunk = 4 << 20
+
+// CreateRollbackSnapshotWithBlob 在一个事务里建快照记录并存密文(#436):要么都在,要么都不在。
+func (r *Repo) CreateRollbackSnapshotWithBlob(row *model.RollbackSnapshot, sealed []byte) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(row).Error; err != nil {
+			return err
+		}
+		for seq, off := 0, 0; off < len(sealed); seq, off = seq+1, off+rollbackBlobChunk {
+			end := min(off+rollbackBlobChunk, len(sealed))
+			if err := tx.Create(&model.RollbackSnapshotBlob{FileID: row.FileID, Seq: seq, Chunk: sealed[off:end]}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RollbackSnapshotBlob 读出一份快照的密文;库里没有时 found=false(升级前存在目录里的旧快照)。
+func (r *Repo) RollbackSnapshotBlob(fileID string) (data []byte, found bool, err error) {
+	var parts []model.RollbackSnapshotBlob
+	if err := r.db.Where("file_id = ?", fileID).Order("seq").Find(&parts).Error; err != nil {
+		return nil, false, err
+	}
+	if len(parts) == 0 {
+		return nil, false, nil
+	}
+	for i, p := range parts {
+		if p.Seq != i {
+			return nil, true, errors.New("rollback snapshot blob has a missing chunk")
+		}
+		data = append(data, p.Chunk...)
+	}
+	return data, true, nil
+}
+
+// DeleteRollbackSnapshotBlob 删掉一份快照的密文(作废、过期)。
+func (r *Repo) DeleteRollbackSnapshotBlob(fileID string) error {
+	return r.db.Where("file_id = ?", fileID).Delete(&model.RollbackSnapshotBlob{}).Error
+}
