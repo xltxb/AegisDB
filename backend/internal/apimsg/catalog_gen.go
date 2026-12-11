@@ -762,6 +762,7 @@ var catalog = []Entry{
 	{"拿不到这个终端标签的连接:%w", true},
 	{"拿表锁: %w", true},
 	{"持锁 %s 内未能把重放追到 %s", true},
+	{"按你的权限与分层规则,读表 %s 要审批或被禁止(%s),不能预览回滚语句", true},
 	{"按语句模板取执行计划需要 PostgreSQL 16 及以上(EXPLAIN GENERIC_PLAN)", true},
 	{"换班已经结束", true},
 	{"换班的层只能是主值班或二线", true},
