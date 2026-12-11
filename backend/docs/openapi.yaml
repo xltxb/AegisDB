@@ -3261,6 +3261,25 @@ paths:
                 reason: { type: string }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /access-review:
+    get:
+      tags: [admin]
+      summary: '[review] 权限复核:每个人此刻持有的权限'
+      description: |
+        平台管理员与审计员(与全量审计同一道闸,含管理后台 IP 白名单与空闲超时)。每人一行:角色、单独设的实例标签、
+        生效中的临时角色与到期时间、有效的查询授权与到期时间、最近一次登录 / 执行。`stale`:在用的账号 90 天内没登录也没执行;
+        `expiring`:有 3 天内到期的临时角色或 7 天内到期的查询授权。
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /access-review/export:
+    get:
+      tags: [admin]
+      summary: '[review] 导出权限复核 CSV'
+      description: 同上一道闸。UTF-8 带 BOM;以 = + - @ 开头的单元格前垫单引号(防公式注入);`lang=en` 时表头用英文。每次导出记审计。
+      parameters:
+        - { name: lang, in: query, required: false, schema: { type: string, enum: [zh, en] } }
+      responses:
+        '200': { description: CSV, content: { text/csv: { schema: { type: string } } } }
   /weekly-reports:
     get:
       tags: [inspection]

@@ -434,3 +434,71 @@ func TestTempRole_SweepExpireAndRemind(t *testing.T) {
 		t.Error("非管理员不能看全部")
 	}
 }
+
+// 权限复核(#479):角色、单独设的标签、临时角色、查询授权、最近登录;很久没用与快到期的标记;
+// 只给平台管理员与审计员;导出 CSV 带 BOM、防公式注入、记审计。
+func TestAccessReview(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	admin := app.login("linwei@aegisdb.io", "aegisdb123") // 登录 = 有一条 login 审计
+	role := model.Role{Code: "tmp-x", Name: "临时 X", Layer: "L3"}
+	mustCreate(t, db, &role)
+	zl := app.storedUser("zhaolei@aegisdb.io")
+	mustCreate(t, db, &model.TempRoleGrant{UserID: zl.ID, RoleID: role.ID, StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(48 * time.Hour), Status: model.TempRoleActive})
+	ch := app.storedUser("chenhao@aegisdb.io")
+	conn := app.connIDByName(admin, "analytics-ro")
+	mustCreate(t, db, &model.QueryGrant{UserID: ch.ID, ConnectionID: conn, DBName: "events", StartsAt: time.Now().Add(-time.Hour),
+		EndsAt: time.Now().AddDate(0, 0, 30), Status: "active"})
+	eq(t, app.setUserTags(admin, ch.ID, []string{"analytics"}).Code, 0, "陈浩单独设标签")
+	db.Model(&model.User{}).Where("id = ?", app.storedUser("sunqi@aegisdb.io").ID).Update("dept", "=HYPERLINK(\"http://x\")")
+
+	r := app.do(http.MethodGet, "/api/v1/access-review", app.login("hujun@aegisdb.io", "aegisdb123"), nil)
+	eq(t, r.Code, 0, "审计员可看:"+r.Msg)
+	var d struct {
+		Rows []struct {
+			Email       string `json:"email"`
+			Roles       []string
+			Tags        []string
+			TempRoles   []struct{ Role string }       `json:"tempRoles"`
+			QueryGrants []struct{ Source, DB string } `json:"queryGrants"`
+			LastLogin   *time.Time                    `json:"lastLogin"`
+			Stale       bool                          `json:"stale"`
+			Expiring    bool                          `json:"expiring"`
+		} `json:"rows"`
+	}
+	_ = json.Unmarshal(r.Data, &d)
+	row := func(email string) int {
+		for i, x := range d.Rows {
+			if x.Email == email {
+				return i
+			}
+		}
+		t.Fatalf("没有 %s", email)
+		return -1
+	}
+	if x := d.Rows[row("zhaolei@aegisdb.io")]; len(x.TempRoles) != 1 || x.TempRoles[0].Role != "临时 X" || !x.Expiring {
+		t.Errorf("赵磊:临时角色 2 天后到期,应标快到期: %+v", x)
+	}
+	if x := d.Rows[row("chenhao@aegisdb.io")]; len(x.QueryGrants) != 1 || x.QueryGrants[0].DB != "events" || x.Expiring ||
+		len(x.Tags) != 1 || x.Tags[0] != "analytics" {
+		t.Errorf("陈浩:查询授权 30 天后到期不算快到期、单独设了标签: %+v", x)
+	}
+	if x := d.Rows[row("linwei@aegisdb.io")]; x.LastLogin == nil || x.Stale || len(x.Roles) == 0 {
+		t.Errorf("林薇刚登录过,不算很久没用: %+v", x)
+	}
+	if x := d.Rows[row("sunqi@aegisdb.io")]; !x.Stale {
+		t.Errorf("孙琪从没登录过,应标很久没用: %+v", x)
+	}
+	if x := d.Rows[row("qianyi@aegisdb.io")]; x.Stale {
+		t.Error("停用的账号不算很久没用(它本来就用不了)")
+	}
+	if app.do(http.MethodGet, "/api/v1/access-review", app.login("zhangwei@aegisdb.io", "aegisdb123"), nil).Code == 0 {
+		t.Error("DBA 负责人不能看")
+	}
+
+	raw := string(app.raw(http.MethodGet, "/api/v1/access-review/export", admin))
+	if !strings.HasPrefix(raw, "\xef\xbb\xbf用户,邮箱") || !strings.Contains(raw, "临时 X(") || !strings.Contains(raw, `'=HYPERLINK`) {
+		t.Errorf("CSV: %.400s", raw)
+	}
+	app.mustAudit("access.review.export rows=", "导出记审计")
+}
