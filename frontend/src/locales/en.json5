@@ -3113,10 +3113,10 @@
     m4f09f59d: 'The description cannot exceed 255 characters',
     // 提交失败,回滚没有生效:%w
     mda6f9f3b: 'Commit failed; the rollback did not take effect: {0}',
-    // 提交失败,语句未生效:%w
-    m055edcc9: 'Commit failed; the statement did not take effect: {0}',
     // 提交失败:%s
     mc3c1bae2: 'Submit failed: {0}',
+    // 提交时出错,改动是否生效不确定(回滚快照已保留,待确认):%w
+    m243164f3: 'Commit failed; whether the change took effect is uncertain (rollback snapshot kept, pending confirmation): {0}',
     // 插入了 %d 行,按主键读回 %d 行,对不上;已回滚,语句未生效
     m00dfa93f: 'Inserted {0} row(s) but read back {1} by primary key; they do not match. Rolled back, the statement did not take effect',
     // 插入了 %d 行,语句里写了 %d 行,对不上;已回滚,语句未生效
@@ -4011,6 +4011,8 @@
     mad4c0a77: 'This terminal tab\'s session is inside a transaction (or it cannot be told); a rollback snapshot needs its own transaction, which would commit yours',
     // 这个终端标签里有你自己开的事务(或关了自动提交),回滚快照要另开事务,会把它提交掉
     m4c567fd8: 'You have your own transaction open in this terminal tab (or autocommit is off); a rollback snapshot needs its own transaction, which would commit yours',
+    // 这份 INSERT 快照的改动是否生效不确定(待确认),回滚可能删掉别人后来插入的相同行,不能发起
+    m8591ae80: 'Whether this INSERT took effect is uncertain (pending); a rollback could delete identical rows inserted later by others, so it cannot be requested',
     // 这份快照已作废(原语句没有生效),不需要回滚
     m635dd7d3: 'This snapshot is void (the original statement did not take effect); nothing to roll back',
     // 这份快照已有回滚单 %s
