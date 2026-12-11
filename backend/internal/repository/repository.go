@@ -498,14 +498,16 @@ func (r *Repo) EffectiveRoles(u *model.User) ([]int64, error) {
 		out = append(out, u.RoleID)
 	}
 	ids, merr := r.RoleIDsOfUser(u.ID)
-	for _, id := range ids {
+	// 临时角色(#469):此刻生效的并进来。只并进这个人自己的有效角色,不进 MembersOfRole。
+	tmp, terr := r.ActiveTempRoleIDs(u.ID, time.Now())
+	for _, id := range append(ids, tmp...) {
 		if !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}
 	}
 	out, err := r.existingRoles(out)
-	return out, errors.Join(merr, err)
+	return out, errors.Join(merr, terr, err)
 }
 
 // existingRoles drops ids that name no role.
