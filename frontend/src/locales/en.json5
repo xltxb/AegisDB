@@ -1139,6 +1139,7 @@
     vfNoSQL: '· No verification statement configured; stage skipped',
     vfNotRead: '· The verification statement must be a read-only query',
     vfOne: '· The verification must be a single command',
+    vfJudged: '· By the requester\'s permissions and the tier rules the verification cannot run directly ({rule}); it was not run',
     vfFile: '· The verification statement may not write files (INTO OUTFILE / DUMPFILE)',
     vfFunc: '· The verification statement must be read-only and may not call the side-effecting function {fn}',
     vfFail: '· Verification failed: {inner}',

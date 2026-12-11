@@ -1313,17 +1313,27 @@ func (s *Services) stageVerify(rel *model.Release, conn *model.Connection, cfg s
 	if fn := gateway.EffectfulCallFor(conn.Engine, sql); fn != "" {
 		return failStage(model.RelLogVfFunc, "fn", fn)
 	}
+	// 按发起人与实例所在分层判定一次(与终端同一套,#444):能力矩阵、全表扫描护栏、高危规则。不是"放行"就不执行 ——
+	// 否则发起人在终端里要审批或被禁止的读,能借校验语句直接执行。
+	creator, _ := s.Repo.GetUserByID(rel.CreatorID)
+	if creator == nil {
+		return failStage(model.RelLogVfJudged, "rule", "发起人不存在")
+	}
+	tier, terr := s.tierCodeOf(conn)
+	if terr != nil {
+		return failStage(model.RelLogVfJudged, "rule", "认不出实例所在的分层")
+	}
+	if v := s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(creator), conn, tier, sql); v.Action != gateway.ActionAllow {
+		return failStage(model.RelLogVfJudged, "rule", v.Rule)
+	}
 	res := s.Executor.Run(s.withTierMasking(context.Background(), conn), conn, sql, s.execTimeout())
 	if res.Err != nil {
 		var f relLog
 		withOut(f.add(model.RelLogVfFail), res, 0)
 		return stageOutcome{status: model.RunFailed, log: f}
 	}
-	creator, _ := s.Repo.GetUserByID(rel.CreatorID)
-	if creator != nil {
-		s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, "RELEASE-VERIFY "+rel.RelNo+" :: "+safeClip(sql, 200),
-			model.RiskLow, model.ResultExecuted, rel.RelNo, "exec")
-	}
+	s.recordAuditFrom(model.AuditSourceRelease, creator, releaseOperator(rel), conn, "RELEASE-VERIFY "+rel.RelNo+" :: "+safeClip(sql, 200),
+		model.RiskLow, model.ResultExecuted, rel.RelNo, "exec")
 	var log relLog
 	withOut(log.add(model.RelLogVfDone, "ms", msText(res.Ms)), res, 0)
 	switch cfg.str("expect", "") {
