@@ -329,8 +329,13 @@ var (
 	termTxChainRe = regexp.MustCompile(`(?is)^\s*(COMMIT|ROLLBACK|END|ABORT)(\s+(WORK|TRANSACTION))?\s+AND\s+CHAIN\b`)
 )
 
+// oraclePLSQLBlockRe:Oracle 的 PL/SQL 匿名块。它以 BEGIN / DECLARE 开头,但不开事务(#448)。
+var oraclePLSQLBlockRe = regexp.MustCompile(`(?is)^\s*(BEGIN|DECLARE)\b`)
+
 // noteTermTxn 在标签的语句执行成功之后记下它对事务的影响。调用方持有 sem(lease)。
-func (l *termLease) noteTermTxn(query string) {
+// Oracle 的 BEGIN / DECLARE 是 PL/SQL 块,不算开事务;块里真做了改动、事务还开着时,数据库侧的检测
+// (connInTransaction)照样认得出(#448)。
+func (l *termLease) noteTermTxn(engine, query string) {
 	q := StripComments(query)
 	now := l.ts.opens.Load()
 	switch {
@@ -342,7 +347,7 @@ func (l *termLease) noteTermTxn(query string) {
 		l.ts.userTxAt = now
 	case termTxEndRe.MatchString(q):
 		l.ts.userTxAt = 0
-	case termTxBeginRe.MatchString(q):
+	case termTxBeginRe.MatchString(q) && !(IsOracleEngine(engine) && oraclePLSQLBlockRe.MatchString(q)):
 		l.ts.userTxAt = now
 	}
 }

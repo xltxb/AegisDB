@@ -532,7 +532,7 @@ func RealRun(ctx context.Context, conn *model.Connection, query string, timeout 
 	defer cancel()
 	res, err := realRun(ctx, db, conn, query)
 	if lease != nil && err == nil {
-		lease.noteTermTxn(query) // 用户自己开 / 收的事务:回滚快照据此避开(#391)
+		lease.noteTermTxn(conn.Engine, query) // 用户自己开 / 收的事务:回滚快照据此避开(#391)
 	}
 	switch {
 	case lease != nil && lease.Reconnected():

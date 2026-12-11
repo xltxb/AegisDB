@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,5 +187,30 @@ func TestRollbackSnapshot_TimeoutIsReported(t *testing.T) {
 	_, _, err = RunWithRollbackSnapshot(ctx, conn, "UPDATE rb_slow SET a = 1 WHERE id = 1", 100, 300*time.Millisecond, func(*rollback.Snapshot) error { return nil })
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("应认得出是超时: %v", err)
+	}
+}
+
+// 网关侧的事务记号(#448):Oracle 的 PL/SQL 块(BEGIN … END; / DECLARE …)不算开事务;别的引擎的 BEGIN 照旧算。
+func TestTermTxn_OraclePLSQLBlockIsNotTxn(t *testing.T) {
+	lease := func() *termLease {
+		ts := &termSession{opens: new(atomic.Int64)}
+		ts.opens.Store(1)
+		return &termLease{ts: ts}
+	}
+	for _, c := range []struct {
+		engine, q string
+		inTxn     bool
+	}{
+		{"Oracle 23ai", "BEGIN NULL; END;", false},
+		{"Oracle 23ai", "DECLARE n NUMBER; BEGIN n := 1; END;", false},
+		{"Oracle 23ai", "SAVEPOINT a", true},
+		{"MySQL 8.0", "BEGIN", true},
+		{"PostgreSQL 16", "BEGIN ISOLATION LEVEL SERIALIZABLE", true},
+	} {
+		l := lease()
+		l.noteTermTxn(c.engine, c.q)
+		if l.userTxn() != c.inTxn {
+			t.Errorf("%s %q: 在事务里应为 %v", c.engine, c.q, c.inTxn)
+		}
 	}
 }
