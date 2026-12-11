@@ -35,7 +35,9 @@ func TestRedis_Judgement(t *testing.T) {
 		{`TTL k`, "select", "allow", "allow"},
 		{`INFO memory`, "select", "allow", "allow"},
 		{`CONFIG GET maxmemory`, "select", "allow", "allow"},
-		{`config get *`, "select", "allow", "allow"},
+		{`config get *`, "select", "approve", "approve"}, // 通配会一并读出 requirepass 等口令类配置(#434)
+		{`CONFIG GET requirepass`, "select", "approve", "approve"},
+		{`ACL LIST`, "select", "approve", "approve"},
 		{`CLIENT LIST`, "select", "allow", "allow"},
 		{`SLOWLOG GET 10`, "select", "allow", "allow"},
 		{`MEMORY USAGE k`, "select", "allow", "allow"},

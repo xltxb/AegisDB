@@ -15,6 +15,7 @@ package gateway
 //     collMod → ALTER,授权 → GRANT / REVOKE)再交给字典匹配,DBA 配的字典对 MongoDB 同样生效。
 
 import (
+	"regexp"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -243,10 +244,16 @@ func mongoUnscoped(c *mongoCmd) bool {
 var mongoAdminCmds = map[string]bool{"dropdatabase": true, "killop": true, "dropallusersfromdatabase": true, "dropallrolesfromdatabase": true}
 
 // MongoHighRisk 返回 MongoDB 上的高危操作(""= 没有)。解析不了的命令不在这里管(读不出动词,本来就最严)。
+var mongoShowCredRe = regexp.MustCompile(`(?i)["']?showCredentials["']?\s*:\s*(true|1)\b`)
+
 func MongoHighRisk(cmd string) string {
 	c, err := mongoParse(cmd)
 	if err != nil {
 		return ""
+	}
+	// 带凭据的用户查询(usersInfo / getUsers 的 showCredentials: true)读出 SCRAM 凭据(#434)
+	if mongoShowCredRe.MatchString(cmd) {
+		return "showCredentials"
 	}
 	op := ""
 	for _, call := range c.Calls {

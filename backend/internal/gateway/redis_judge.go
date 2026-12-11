@@ -287,6 +287,18 @@ func RedisHighRisk(line string) string {
 	if c.Name == "DEBUG" || redisHighRiskVerbs[v] {
 		return v
 	}
+	// 会读出口令或凭据的读(#434):ACL 的用户清单带口令哈希;CONFIG GET 读口令类配置(通配也算)
+	if v == "ACL LIST" || v == "ACL GETUSER" {
+		return v
+	}
+	if v == "CONFIG GET" {
+		for _, a := range c.Args {
+			l := strings.ToLower(a)
+			if strings.ContainsAny(l, "*?[") || strings.Contains(l, "pass") || strings.Contains(l, "auth") {
+				return v + " " + a
+			}
+		}
+	}
 	if n := redisScanCount(c); n > redisScanCountMax {
 		return v + " COUNT " + strconv.FormatInt(n, 10)
 	}
