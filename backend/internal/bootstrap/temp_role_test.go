@@ -502,3 +502,53 @@ func TestAccessReview(t *testing.T) {
 	}
 	app.mustAudit("access.review.export rows=", "导出记审计")
 }
+
+// 权限申请自助化端到端验收(#481,真实 PG):管理员把角色标为可申请 → 只读用户申请 → 平台管理员批准 →
+// 在那台实例上真的能执行 → 到期后执行被拒 → 清理任务标成过期并记审计 → 复核里不再列出这条临时角色。
+func TestTempRole_AcceptanceEndToEnd(t *testing.T) {
+	app := newTestApp(t)
+	db := app.repo.DB()
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	conn := app.realPGConnIn(admin, "dev", "tr-acc")
+	db.Model(&model.Connection{}).Where("id = ?", conn).Update("tags", "tr-acc")
+	role := model.Role{Code: "tmp-tracc", Name: "验收临时", Layer: "L3"}
+	mustCreate(t, db, &role)
+	mustCreate(t, db, &model.RoleTag{RoleID: role.ID, Tag: "tr-acc"})
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(role.ID)+"/requestable", admin, map[string]any{"requestable": true, "maxDays": 7}).Code, 0, "标为可申请")
+
+	zl := app.login("zhaolei@aegisdb.io", "aegisdb123")
+	exec := func() apiResp {
+		return app.do(http.MethodPost, "/api/v1/terminal/exec", zl, map[string]any{"connectionId": conn, "sql": "SELECT 1 AS ok", "reason": "验收"})
+	}
+	if r := exec(); r.Code == 0 {
+		t.Fatal("前提:没有临时角色时不能在这台实例上执行")
+	}
+	r := app.do(http.MethodPost, "/api/v1/temp-roles/apply", zl, map[string]any{"roleId": role.ID, "days": 1, "reason": "验收:排查"})
+	eq(t, r.Code, 0, "申请:"+r.Msg)
+	var res struct {
+		ApprovalID int64 `json:"approvalId"`
+		GrantID    int64 `json:"grantId"`
+	}
+	_ = json.Unmarshal(r.Data, &res)
+	eq(t, app.do(http.MethodPost, "/api/v1/approvals/"+itoa(res.ApprovalID)+"/approve", app.login("wangmin@aegisdb.io", "aegisdb123"), nil).Code, 0, "批准")
+
+	if r := exec(); r.Code != 0 || !strings.Contains(string(r.Data), `"ok"`) {
+		t.Fatalf("批准后应能执行: %d %s %.200s", r.Code, r.Msg, r.Data)
+	}
+
+	// 到期:改结束时间模拟时间过去,状态仍是 active(清理还没跑)—— 执行照样被拒
+	db.Model(&model.TempRoleGrant{}).Where("id = ?", res.GrantID).Update("ends_at", time.Now().Add(-time.Minute))
+	if r := exec(); r.Code == 0 {
+		t.Fatal("到期后应不能执行")
+	}
+	if exp, _ := app.svc.SweepTempRoles(time.Now()); exp != 1 {
+		t.Errorf("清理应标 1 条过期,实际 %d", exp)
+	}
+	app.mustAudit("temprole.expire role=tmp-tracc", "过期记审计")
+	app.mustAudit("temprole.grant role=tmp-tracc", "生效记审计")
+
+	rv := app.do(http.MethodGet, "/api/v1/access-review", admin, nil)
+	if rv.Code != 0 || strings.Contains(string(rv.Data), "验收临时") {
+		t.Errorf("复核里不应再列出过期的临时角色: %d %.300s", rv.Code, rv.Data)
+	}
+}
