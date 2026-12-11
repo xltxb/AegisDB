@@ -1796,8 +1796,8 @@
     m11cfcae0: '{0}: this password is too common, please choose another',
     // %w: 已经持有角色「%s」
     m5849930c: '{0}: you already hold the role “{1}”',
-    // %w: 平台管理员与审计员角色不能被申请
-    m42f7327b: '{0}: the platform administrator and auditor roles cannot be requested',
+    // %w: 平台管理员、审计员与 DBA 负责人角色不能被申请
+    m1dd3f2a7: '{0}: the platform administrator, auditor and DBA lead roles cannot be requested',
     // %w: 当前登录密码错误
     m30424753: '{0}: your current password is incorrect',
     // %w: 数据查询权限需在外部审批系统申请
@@ -4114,6 +4114,8 @@
     m167fe673: 'This instance is syncing metadata; check the results later',
     // 这台实例的终端会话已满(%d 条),请关闭闲置的终端标签后重试
     maeecb24c: 'Terminal sessions on this instance are full ({0}); close idle terminal tabs and try again',
+    // 这张临时角色申请批准即已生效,不能撤回;请到「临时角色」里放弃,或由平台管理员撤销
+    m6a1ef539: 'This temporary role request took effect when it was approved and cannot be withdrawn; give the role up under Temporary roles, or have a platform administrator revoke it',
     // 这张单上没有还能回滚的快照
     maed527a9: 'This ticket has no snapshot that can still be rolled back',
     // 这张单的快照不在同一个库里,请逐份回滚
@@ -4124,6 +4126,8 @@
     m7d0e455d: 'The snapshot of this rollback ticket does not exist',
     // 这张工单的在线变更任务不存在
     m19c84ac5: 'The online change task of this ticket does not exist',
+    // 这张数据查询权限申请批准即已生效,不能撤回;请到「权限 · 查询授权」里撤销授权
+    maec8ab4d: 'This data query access request took effect when it was approved and cannot be withdrawn; revoke the grant under Permissions · Query grants',
     // 这张表上已经有一个在线变更在进行,请等它结束
     m11f7dca3: 'An online change is already running on this table; wait for it to finish',
     // 这张诊断单没有可一键执行的止血方案

@@ -29,8 +29,9 @@ func (s *Services) TempRoleMaxDaysCap() int {
 // tempRoleIneligible 说明这个角色为什么不能被临时申请;能申请时返回 nil。
 func (s *Services) tempRoleIneligible(r *model.Role) error {
 	switch {
-	case r.Code == "admin" || r.Code == "audit":
-		return apimsg.Errorf("%w: 平台管理员与审计员角色不能被申请", ErrBadRequest)
+	case r.Code == "admin" || r.Code == "audit" || r.Code == "owner":
+		// owner 按角色代号拿到全员审计、审计导出与链校验(canSeeAllActivity、AuditSupervisor),与审计员同一类
+		return apimsg.Errorf("%w: 平台管理员、审计员与 DBA 负责人角色不能被申请", ErrBadRequest)
 	case r.CanApprove:
 		return apimsg.Errorf("%w: 能审批的角色不能被申请", ErrBadRequest)
 	}
