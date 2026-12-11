@@ -1502,3 +1502,22 @@ export interface RollbackPreview {
   total: number
   truncated: boolean
 }
+
+// ---- 慢查询与风险语句周报(#465)----
+export interface WeeklyCounts { executed: number; slow: number; blocked: number; toApproval: number; approvedExec: number; rejected: number; denied: number }
+export interface WeeklySlowStmt { sql: string; count: number; maxMs: number; avgMs: number; actors: string[] }
+export interface WeeklyDBStmt { sql: string; db?: string; calls: number; totalSec: number; avgMs: number; days: number; asOf: string }
+export interface WeeklyRiskyStmt { actor: string; sql: string; blocked: number; toApproval: number; approvedExec: number; rejected: number }
+export interface WeeklyDenialItem { actor: string; source: string; count: number }
+export interface WeeklyInstance {
+  connectionId: number; name: string; engine: string; counts: WeeklyCounts; prev: WeeklyCounts
+  slow: WeeklySlowStmt[]; dbTop: WeeklyDBStmt[]; dbTopDays: string[]; risky: WeeklyRiskyStmt[]; denials: WeeklyDenialItem[]
+}
+export interface WeeklyReport {
+  weekStart: string; weekEnd: string; generatedAt: string; slowMs: number; topN: number
+  overview: WeeklyCounts; prev: WeeklyCounts; instances: WeeklyInstance[]
+  /** false:只含调用者能访问的实例,合计按这些实例重算 */
+  full: boolean
+}
+export interface WeeklySchedule { enabled: boolean; weekday: number; at: string }
+export interface WeeklyList { items: { weekStart: string; generatedAt: string }[]; schedule: WeeklySchedule; canGenerate: boolean; full: boolean }

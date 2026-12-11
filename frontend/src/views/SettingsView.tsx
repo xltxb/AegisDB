@@ -149,6 +149,13 @@ const INITIAL = {
   inspectEnabled: false,
   inspectDailyAt: '03:00',
   inspectConcurrency: num(2),
+  // 慢查询与风险语句周报(#465):定时生成默认关着;周几(1 = 周一)、几点、慢语句阈值、每个列表几条、保留几周
+  weeklyEnabled: false,
+  weeklyWeekday: num(1),
+  weeklyAt: '06:00',
+  weeklySlowMs: num(1000),
+  weeklyTopN: num(20),
+  weeklyRetention: num(52),
   // 诊断单二期:止血单有效期、止血后复检延迟(分钟)
   incidentKillTtl: num(5),
   incidentRecheck: num(3),
@@ -276,6 +283,12 @@ function formOf(g: Record<string, string | undefined>): Form {
     inspectEnabled: parse(g['inspect.enabled'], false),
     inspectDailyAt: validHHMM(parse<string>(g['inspect.dailyAt'], '03:00')),
     inspectConcurrency: clampInt(parse(g['inspect.concurrency'], 2), 2, 1, 8),
+    weeklyEnabled: parse(g['weekly.enabled'], false),
+    weeklyWeekday: clampInt(parse(g['weekly.weekday'], 1), 1, 1, 7),
+    weeklyAt: validHHMM(parse<string>(g['weekly.at'], '06:00')),
+    weeklySlowMs: clampInt(parse(g['weekly.slowMs'], 1000), 1000, 1, 3600000),
+    weeklyTopN: clampInt(parse(g['weekly.topN'], 20), 20, 1, 200),
+    weeklyRetention: clampInt(parse(g['weekly.retentionWeeks'], 52), 52, 1, 520),
     incidentKillTtl: clampInt(parse(g['incident.killTtlMinutes'], 5), 5, 1, 30),
     incidentRecheck: clampInt(parse(g['incident.recheckMinutes'], 3), 3, 1, 30),
     chatCardLang: keyOf(parse<string>(g['chat.cardLang'], ''), CHAT_LANG_KEYS, 'zh'),
@@ -341,6 +354,12 @@ function settingsPayload(f: Form) {
     'inspect.enabled': f.inspectEnabled,
     'inspect.dailyAt': validHHMM(f.inspectDailyAt),
     'inspect.concurrency': clampInt(f.inspectConcurrency, 2, 1, 8),
+    'weekly.enabled': f.weeklyEnabled,
+    'weekly.weekday': clampInt(f.weeklyWeekday, 1, 1, 7),
+    'weekly.at': validHHMM(f.weeklyAt),
+    'weekly.slowMs': clampInt(f.weeklySlowMs, 1000, 1, 3600000),
+    'weekly.topN': clampInt(f.weeklyTopN, 20, 1, 200),
+    'weekly.retentionWeeks': clampInt(f.weeklyRetention, 52, 1, 520),
     'incident.killTtlMinutes': clampInt(f.incidentKillTtl, 5, 1, 30),
     'incident.recheckMinutes': clampInt(f.incidentRecheck, 3, 1, 30),
     'security.sessionTTL': ttlKey,
@@ -703,6 +722,14 @@ export default function SettingsView() {
             {f.inspectEnabled && <Row title="setInspectAt" desc="setInspectAtD"><div className="w160">
               <input type="time" {...tx('inspectDailyAt')} className="pathinput" data-testid="inspect-at" /></div></Row>}
             {f.inspectEnabled && <Row title="setInspectConcurrency" desc="setInspectConcurrencyD"><div className="w160"><NumInput {...n('inspectConcurrency')} min="1" max="8" /></div></Row>}
+            {/* 慢查询与风险语句周报(#465):只读审计与巡检报告,不连库;放在巡检旁边是因为库侧慢语句来自巡检 */}
+            <Row title="setWeekly" desc="setWeeklyD"><VSwitch {...sw('weeklyEnabled')} data-testid="weekly-enabled" /></Row>
+            {f.weeklyEnabled && <Row title="setWeeklyDay" desc="setWeeklyDayD"><div className="w160"><NumInput {...n('weeklyWeekday')} min="1" max="7" data-testid="weekly-day" /></div></Row>}
+            {f.weeklyEnabled && <Row title="setWeeklyAt" desc="setWeeklyAtD"><div className="w160">
+              <input type="time" {...tx('weeklyAt')} className="pathinput" data-testid="weekly-at" /></div></Row>}
+            <Row title="setWeeklySlow" desc="setWeeklySlowD"><div className="w160"><NumInput {...n('weeklySlowMs')} min="1" max="3600000" data-testid="weekly-slow" /></div></Row>
+            <Row title="setWeeklyTopN" desc="setWeeklyTopND"><div className="w160"><NumInput {...n('weeklyTopN')} min="1" max="200" /></div></Row>
+            <Row title="setWeeklyRetention" desc="setWeeklyRetentionD"><div className="w160"><NumInput {...n('weeklyRetention')} min="1" max="520" /></div></Row>
             <Row title="setIncTTL" desc="setIncTTLD"><div className="w160"><NumInput {...n('incidentKillTtl')} min="1" max="30" data-testid="inc-ttl-set" /></div></Row>
             <Row title="setIncRecheck" desc="setIncRecheckD"><div className="w160"><NumInput {...n('incidentRecheck')} min="1" max="30" /></div></Row>
 

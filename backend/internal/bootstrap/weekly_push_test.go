@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"aegisdb/internal/chat"
+	"aegisdb/internal/model"
 	"aegisdb/internal/service"
 )
 
@@ -95,5 +97,72 @@ func TestWeeklyReport_Push(t *testing.T) {
 		if strings.Contains(body, "push-secret") || strings.Contains(body, "9876543") || strings.Contains(body, "pg_sleep") {
 			t.Errorf("群卡片 / 事件里出现了语句: %.400s", body)
 		}
+	}
+}
+
+// 周报的读取(#465):管理员与审计员看全部实例;其他人只看自己能访问的实例,合计按这些实例重算。
+func TestWeeklyReport_ViewFilteredByAccess(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	ana, ord := app.connIDByName(admin, "analytics-ro"), app.connIDByName(admin, "order-cluster")
+	week := service.WeekStartOf(time.Now()).AddDate(0, 0, -7)
+	for i, c := range []struct {
+		conn int64
+		name string
+		ms   int64
+	}{{ana, "analytics-ro", 1500}, {ord, "order-cluster", 2500}, {ord, "order-cluster", 3500}} {
+		mustCreate(t, app.repo.DB(), &model.AuditLog{OccurredAt: week.Add(time.Duration(i+1) * time.Hour), ActorID: 1, ActorName: "x",
+			ConnectionID: c.conn, Instance: c.name, Command: "SELECT 1", Risk: "low", Result: "executed", EventType: "exec",
+			ExecMs: c.ms, PrevHash: strings.Repeat(itoa(int64(i+1)), 64)[:64], Hash: strings.Repeat("f", 64)})
+	}
+	eq(t, app.do(http.MethodPost, "/api/v1/weekly-reports/generate", admin, map[string]any{"week": week.Format("2006-01-02")}).Code, 0, "生成")
+
+	type view struct {
+		Full      bool               `json:"full"`
+		Overview  model.WeeklyCounts `json:"overview"`
+		Instances []struct {
+			Name string `json:"name"`
+		} `json:"instances"`
+	}
+	get := func(token string) (view, int) {
+		r := app.do(http.MethodGet, "/api/v1/weekly-reports/"+week.AddDate(0, 0, 3).Format("2006-01-02"), token, nil)
+		var v view
+		_ = json.Unmarshal(r.Data, &v)
+		return v, r.Code
+	}
+	names := func(v view) string {
+		var out []string
+		for _, i := range v.Instances {
+			out = append(out, i.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if v, code := get(admin); code != 0 || !v.Full || names(v) != "analytics-ro,order-cluster" || v.Overview.Slow != 3 {
+		t.Errorf("管理员看全部: %d %+v", code, v)
+	}
+	if v, _ := get(app.login("hujun@aegisdb.io", "aegisdb123")); !v.Full || v.Overview.Slow != 3 {
+		t.Errorf("审计员看全部: %+v", v)
+	}
+	chen := app.userByEmail(admin, "chenhao@aegisdb.io")
+	eq(t, app.setUserTags(admin, chen.ID, []string{"analytics"}).Code, 0, "收窄到 analytics")
+	ch := app.login("chenhao@aegisdb.io", "aegisdb123")
+	if v, _ := get(ch); v.Full || names(v) != "analytics-ro" || v.Overview.Slow != 1 || v.Overview.Executed != 1 {
+		t.Errorf("只看得到 analytics-ro,合计按它重算: %+v", v)
+	}
+	r := app.do(http.MethodGet, "/api/v1/weekly-reports", ch, nil)
+	var list struct {
+		Items       []struct{ WeekStart string } `json:"items"`
+		CanGenerate bool                         `json:"canGenerate"`
+		Full        bool                         `json:"full"`
+	}
+	_ = json.Unmarshal(r.Data, &list)
+	if r.Code != 0 || len(list.Items) != 1 || list.Items[0].WeekStart != week.Format("2006-01-02") || list.CanGenerate || list.Full {
+		t.Errorf("列表: %d %s", r.Code, r.Data)
+	}
+	if r := app.do(http.MethodGet, "/api/v1/weekly-reports/2020-01-01", admin, nil); r.Code == 0 {
+		t.Error("没有的那周应返回未找到")
+	}
+	if r := app.do(http.MethodPost, "/api/v1/weekly-reports/generate", ch, map[string]any{"week": week.Format("2006-01-02")}); r.Code == 0 {
+		t.Error("非管理员不能生成")
 	}
 }

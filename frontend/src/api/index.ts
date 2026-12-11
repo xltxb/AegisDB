@@ -9,7 +9,7 @@ import type {
   SensitiveColumn, ServiceAccount,
   ReviewCheckResp, ReviewRule, RiskCheckResp, RuleRef, RiskCommandView, RoleBrief, RoleDetail,
   ScriptProgress, ScriptScanResp, ScriptUpload, SettingsResp, SnippetLimits, TerminalSnippet, UserView, WebhookConfig, WebhookDelivery, OnlineSession, OSCJobView,
-  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride } from '@/types'
+  ApprovalTodo, WindowStatements, AuditChainReport, InspectionLatestRow, InspectionReport, InspectSchedule, DiagnoseResult, Incident, IncidentList, ExplainResult, IncidentChange, IncidentGuard, Alert, AlertList, AlertSummary, ChatBinding, ChatBindCode, ChatStatus, OnCallSchedule, OnCallInput, OnCallShift, OnCallOverride, WeeklyList, WeeklyReport } from '@/types'
 
 // auditQS builds the audit query string, omitting empty filters. An absolute
 // from/to window takes precedence over the relative range on the backend.
@@ -233,6 +233,11 @@ export const api = {
     http.post<any, Envelope<QueryGrantRequest>>('/bizquery/apply', body).then(ok),
   myBizApplies: () => http.get<any, Envelope<QueryGrantRequest[]>>('/bizquery/apply/mine').then(ok),
   cancelBizApply: (id: number) => http.post<any, Envelope<any>>(`/bizquery/apply/${id}/cancel`).then(ok),
+  // ---- 慢查询与风险语句周报(#465)----
+  weeklyList: () => http.get<any, Envelope<WeeklyList>>('/weekly-reports').then(ok),
+  weeklyReport: (week: string) => http.get<any, Envelope<WeeklyReport>>('/weekly-reports/' + encodeURIComponent(week)).then(ok),
+  weeklyGenerate: (week: string, notify: boolean) =>
+    http.post<any, Envelope<WeeklyReport>>('/weekly-reports/generate', { week, notify }, { timeout: 180_000 }).then(ok),
   // ---- AI 巡检报告(.scratch/inspection-report)----
   inspectionLatest: () => http.get<any, Envelope<{ today: string; items: InspectionLatestRow[]; schedule?: InspectSchedule }>>('/inspection-reports/latest').then(ok),
   // 网关巡检与智能诊断(.scratch/db-inspect):都会主动连目标库,诊断还可能等模型一两分钟
