@@ -3868,6 +3868,8 @@
     m90e804d4: 'The request body is not valid JSON',
     // 请求体不是合法的 JSON:%s
     m2571be6e: 'The request body is not valid JSON: {0}',
+    // 请求体请写在正文里,不收 source 参数
+    m6000a3be: 'Put the request body in the body; the source parameter is not accepted',
     // 请求体过大
     mff21835f: 'Request body too large',
     // 请求体过大:脚本超过 15MB 上限

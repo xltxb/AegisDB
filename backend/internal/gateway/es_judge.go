@@ -95,6 +95,10 @@ func esParse(text string) (*esCmd, error) {
 			return nil, apimsg.Errorf("路径上的参数 %s 写了不止一次", k)
 		}
 	}
+	// 请求体经 source 参数传进来时,判定只看正文就看不到它(#428):一律写在正文里
+	if vals.Has("source") || vals.Has("source_content_type") {
+		return nil, apimsg.Errorf("请求体请写在正文里,不收 source 参数")
+	}
 	c.Path, c.Query = p, vals
 	segs := []string{}
 	for _, s := range strings.Split(strings.Trim(p, "/"), "/") {
@@ -374,13 +378,15 @@ var esKnownSub = map[string]bool{
 	"restore": true, "anomaly_detectors": true, "datafeeds": true, "trained_models": true,
 }
 
-// esScripted:请求体里有在服务器上执行的脚本(script、带 painless 的运行时字段等)。
+// esScripted:请求体里有在服务器上执行的脚本(script、带 painless 的运行时字段等)。键名里带 script 的一律算
+// (minimum_should_match_script、script_fields …);wrapper 查询把整段查询 base64 编码,里面是什么看不到,
+// 也按脚本算(#428)。
 func esScripted(c *esCmd) bool {
 	found := false
 	for _, d := range c.Docs {
 		esWalk(d, func(k string, v any) bool {
-			switch k {
-			case "script", "scripted_metric", "init_script", "map_script", "combine_script", "reduce_script", "bucket_script", "bucket_selector":
+			lk := strings.ToLower(k)
+			if strings.Contains(lk, "script") || lk == "bucket_selector" || lk == "wrapper" {
 				found = true
 			}
 			return !found
