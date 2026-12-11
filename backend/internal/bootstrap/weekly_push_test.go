@@ -166,3 +166,77 @@ func TestWeeklyReport_ViewFilteredByAccess(t *testing.T) {
 		t.Error("非管理员不能生成")
 	}
 }
+
+// 周报端到端验收(#467):真实 PG 上执行带字面量的慢语句 → 立即巡检(库侧 Top SQL)→ 生成并推送 → 按报告页接口读取。
+// 网关侧慢语句与库侧 Top SQL 都在,字面量哪里都没有;管理员收到卡片,webhook 收到事件。
+func TestWeeklyReport_AcceptanceEndToEnd(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	lark := newFakeChat(chatBot, "AegisBot")
+	app.svc.SetChatTransport(chat.Lark, lark)
+	app.bindRow("linwei@aegisdb.io", chat.Lark, chatBot)
+	var mu sync.Mutex
+	var events []string
+	wh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		events = append(events, string(b))
+		mu.Unlock()
+	}))
+	defer wh.Close()
+	eq(t, app.do(http.MethodPut, "/api/v1/settings/webhook", admin, map[string]any{"endpoint": wh.URL, "enabled": true, "events": "other", "retryMax": 1}).Code, 0, "存 webhook")
+	app.setSettings(admin, map[string]any{"inspection.savePath": t.TempDir(), "weekly.slowMs": 10, "notify.consoleURL": "https://gw.example.com"})
+
+	conn := app.realPGConnIn(admin, "dev", "weekly-acc")
+	if r := app.execSQL(admin, conn, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"); r.Code != 0 {
+		t.Skipf("装不上 pg_stat_statements:%s", r.Msg)
+	}
+	for i := 0; i < 3; i++ {
+		eq(t, app.execSQL(admin, conn, "SELECT pg_sleep(0.03), 'acc-secret-7654321' AS x").Code, 0, "慢语句")
+	}
+	eq(t, app.do(http.MethodPost, "/api/v1/inspection-reports/run", admin, map[string]any{"instanceId": conn}).Code, 0, "立即巡检")
+
+	week := service.WeekStartOf(time.Now()).Format("2006-01-02")
+	eq(t, app.do(http.MethodPost, "/api/v1/weekly-reports/generate", admin, map[string]any{"week": week, "notify": true}).Code, 0, "生成并推送")
+
+	r := app.do(http.MethodGet, "/api/v1/weekly-reports/"+week, admin, nil)
+	eq(t, r.Code, 0, "读周报:"+r.Msg)
+	if strings.Contains(string(r.Data), "acc-secret") || strings.Contains(string(r.Data), "7654321") {
+		t.Fatalf("周报里出现了字面量: %.500s", r.Data)
+	}
+	var rep model.WeeklyReportContent
+	_ = json.Unmarshal(r.Data, &rep)
+	var inst *model.WeeklyInstance
+	for i := range rep.Instances {
+		if rep.Instances[i].Name == "weekly-acc" {
+			inst = &rep.Instances[i]
+		}
+	}
+	if inst == nil {
+		t.Fatalf("周报里没有这台实例: %.500s", r.Data)
+	}
+	if len(inst.Slow) == 0 || inst.Slow[0].Count != 3 || !strings.Contains(inst.Slow[0].SQL, "pg_sleep") {
+		t.Errorf("网关侧慢语句: %+v", inst.Slow)
+	}
+	if len(inst.DBTop) == 0 || len(inst.DBTopDays) != 1 || inst.DBTopDays[0] != time.Now().Format("2006-01-02") {
+		t.Errorf("库侧 Top SQL: %+v %v", inst.DBTop, inst.DBTopDays)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(events)
+		mu.Unlock()
+		if n >= 1 && len(lark.sends()) >= 1 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if s := lark.sends(); len(s) != 1 || s[0].Card.DetailURL != "https://gw.example.com/#/weekly-reports?week="+week {
+		t.Errorf("管理员的卡片: %+v", s)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || strings.Contains(events[0], "acc-secret") {
+		t.Errorf("webhook 事件: %v", events)
+	}
+}
