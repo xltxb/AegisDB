@@ -99,7 +99,8 @@ const (
 	RelLogVfDone      = "vfDone"      // args: out, ms
 	RelLogVfWantEmpty = "vfWantEmpty" // args: n
 	RelLogVfWantRows  = "vfWantRows"
-	RelLogVfOne       = "vfOne" // 非 SQL 引擎的校验只能是一条命令(#325)
+	RelLogVfOne       = "vfOne"    // 非 SQL 引擎的校验只能是一条命令(#325)
+	RelLogVfJudged    = "vfJudged" // 校验语句按发起人与分层判定不是放行(#444)
 
 	RelLogNotified      = "notified"
 	RelLogConfirmedCont = "confirmedContinue" // args: who
@@ -141,7 +142,7 @@ var RelLogCodes = []string{
 	RelLogOSCHead, RelLogOSCPreFail, RelLogOSCBlocked, RelLogOSCWarn, RelLogOSCCreateFail, RelLogOSCLost, RelLogOSCDone,
 	RelLogOSCAborted, RelLogOSCFailed, RelLogOSCProgress, RelLogOSCProgPct, RelLogOSCCut, RelLogOSCThrottled, RelLogOSCPaused, RelLogOSCItem,
 	"oscPh_preparing", "oscPh_copying", "oscPh_catching_up", "oscPh_cutting_over", "oscPh_done", "oscPh_failed", "oscPh_aborted",
-	RelLogVfNoSQL, RelLogVfNotRead, RelLogVfFile, RelLogVfFunc, RelLogVfFail, RelLogVfDone, RelLogVfWantEmpty, RelLogVfWantRows, RelLogVfOne,
+	RelLogVfNoSQL, RelLogVfNotRead, RelLogVfFile, RelLogVfFunc, RelLogVfFail, RelLogVfDone, RelLogVfWantEmpty, RelLogVfWantRows, RelLogVfOne, RelLogVfJudged,
 	RelLogNotified, RelLogConfirmedCont, RelLogConfirmedExec, RelLogOutOk, RelLogOutRows, RelLogOutRowsTrunc,
 	RelErrQueueFull, RelErrPanic, RelErrConnGone, RelErrStageFailed, RelErrApRejected, RelErrApExpired,
 	RelErrAbortedOSC, RelErrAborted, RelErrRestart,
@@ -307,6 +308,8 @@ func RenderRelLog(r *RuleRef) string {
 		return "· 校验语句必须是只读查询"
 	case RelLogVfOne:
 		return "· 校验只能是一条命令"
+	case RelLogVfJudged:
+		return "· 校验语句按发起人的权限与分层规则不能直接执行(" + a["rule"] + "),没有执行"
 	case RelLogVfFile:
 		return "· 校验语句不得写出文件(INTO OUTFILE / DUMPFILE)"
 	case RelLogVfFunc:

@@ -115,3 +115,30 @@ func TestRelease_NonSQLBackupRefusesDuplicateTargets(t *testing.T) {
 		t.Fatalf("目标重复应整段拒绝并写明: %s %+v", done.Status, bk)
 	}
 }
+
+// 执行后校验按发起人与分层判定(#444):发起人在这个分层的读要审批时,校验语句不执行,阶段失败并写明原因。
+func TestRelease_VerifyRejudgedForCreator(t *testing.T) {
+	engines.MarkDrivableForTest(t, engines.Redis)
+	gateway.RegisterRunnerForTest(t, engines.Redis, func(*model.Connection) (gateway.Runner, error) { return fakeRedisRunner{}, nil })
+	app := newTestApp(t)
+	token := app.login("linwei@aegisdb.io", "aegisdb123")
+	redis := app.addConn(token, "cache-dev2", "Redis", "dev", "redis.example.com", "0", "", "pw")
+	eq(t, app.do("PUT", "/api/v1/roles/"+itoa(app.roleIDByCode(token, "admin"))+"/capabilities", token, map[string]any{
+		"matrix": map[string]any{"select": map[string]string{"dev": "approve"}},
+	}).Code, 0, "把管理员在 dev 的读改成需审批")
+	pid := app.createPipeline(token, "校验复判", "", []map[string]any{
+		{"name": "执行变更", "type": "execute"},
+		{"name": "执行后校验", "type": "verify", "config": `{"sql":"GET cfg:feature","expect":"nonempty"}`},
+	})
+	r := app.submitRelease(token, map[string]any{
+		"title": "开关", "pipelineId": pid, "connectionId": redis, "sql": "SET cfg:feature on", "reason": "回归测试",
+	})
+	eq(t, r.Code, 0, "submit: "+r.Msg)
+	var rel releaseView
+	_ = json.Unmarshal(r.Data, &rel)
+	done := app.confirmExecutionAndWait(token, rel.ID)
+	vf := stageByType(done, "verify")
+	if done.Status != "failed" || vf == nil || !strings.Contains(vf.Log, "不能直接执行") {
+		t.Fatalf("校验应按发起人复判、不执行: %s %+v", done.Status, vf)
+	}
+}
