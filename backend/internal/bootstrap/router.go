@@ -254,6 +254,11 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/bizquery/apply/mine", menu("query"), h.MyQueryGrantRequests)
 		a.POST("/bizquery/apply", menu("query"), h.ApplyQueryGrant)
 		a.POST("/bizquery/apply/:id/cancel", menu("query"), h.CancelQueryGrantRequest)
+		// 临时角色申请(#473):登录即可申请;审批只给平台管理员(见 service/temp_role_apply.go)
+		a.GET("/temp-roles/requestable", h.RequestableRoles)
+		a.POST("/temp-roles/apply", h.ApplyTempRole)
+		a.GET("/temp-roles/mine", h.MyTempRoles)
+		a.POST("/temp-roles/:id/cancel", h.CancelTempRoleRequest)
 		// 查询授权总表:看归 perms(谁能查哪个库,是权限的一部分),撤销只给管理员。
 		a.GET("/query-grants", menu("perms"), admin, h.ListQueryGrants)
 		a.POST("/query-grants/:id/revoke", menu("perms"), admin, h.RevokeQueryGrant)

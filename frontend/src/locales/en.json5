@@ -567,7 +567,7 @@
   ewDisable: 'Disable (stops relaxing now)', ewDisableConfirm: 'Disable window "{name}"? It stops relaxing approvals immediately; re-enabling needs a new approval.', ewApplicant: 'Applicant: {name}', ewTabMine: 'My requests', ewTabAll: 'All windows', ewAllNote: 'Every window you can review (including expired ones), read-only; use the review button on a row to see what ran while it was open', ewAllEmpty: 'No windows to review',
   ewDelConfirm: 'Withdraw execution window "{name}"? The door closes immediately.',
   apWindowLive: 'Execution window is live — nothing to run by hand',
-  apGrantLive: 'Query access is live — nothing to run by hand',
+  apGrantLive: 'Query access is live — nothing to run by hand', apTempRoleLive: 'The temporary role is live — nothing to run by hand',
   qaTitle: 'Request data query access', qaDesc: 'Submitting creates an approval ticket that goes through the approval chain; once approved, the grant takes effect and you can query on the Data Query page.',
   qaSource: 'Instance', qaSourcePh: 'Choose a business query instance', qaDb: 'Database', qaDbPh: 'Choose a database', qaDbNone: 'No requestable databases could be listed on this instance',
   qaDays: 'Validity (days)', qaDaysHint: '1 – {max} days', qaDaysN: '{n} days', qaExport: 'Need export', qaExportHint: 'Exported CSV is always masked', qaExportTag: 'with export',
@@ -726,7 +726,7 @@
   // Chinese string comes alongside it as the fallback (see lib/ruleText.ts).
   termOscRouted: '◆ Table {table} has about {rows} rows / {size}; not run directly, raised online-change ticket {no}',
   termOscNext: '  Run it from the Approvals page once approved; the pre-check runs again before it starts, and progress shows in the ticket',
-  apType_osc: 'Online change', apType_rollback: 'Rollback',
+  apType_osc: 'Online change', apType_rollback: 'Rollback', apType_temprole: 'Temporary role',
   oscTitle: 'Online change', oscSize: 'about {rows} rows / {size}', oscAwaiting: 'Once approved, someone with the rights clicks Run here to start; the pre-check runs again first',
   oscCopied: 'Copied {n} / about {total} rows', oscReplayed: 'Replayed {n} rows', oscCutOvers: '{n} cut-over attempts',
   oscPaused: 'Paused', oscThrottled: 'Database busy, throttled', oscThrottledBy: 'Throttled: {reason}', oscPause: 'Pause', oscResume: 'Resume', oscAbort: 'Abort',
@@ -875,6 +875,7 @@
     apWindowLive: '· Approved — the execution window is now in effect',
     apExportQueued: '· Approved — the export job has been queued',
     apGrantLive: '· Approved — the query grant is now in effect',
+    apTempRoleLive: '· Approved — the temporary role is now in effect',
     apPipeline: '· Approved — the release pipeline continues from here',
     apAwaitingExec: '· Approved — waiting for the initiator to execute',
   },
@@ -1013,6 +1014,7 @@
     apWindowOpenNoReason: 'Open execution window “{name}” · {scope}/{db} · {inner} · Reason: (none given)',
     apGrantApply: 'Request data query access · {scope}/{db} · {days} days · Reason: {reason}',
     apGrantApplyExport: 'Request data query access (with export) · {scope}/{db} · {days} days · Reason: {reason}',
+    apTempRoleApply: 'Request temporary role “{role}” · {days} days · Reason: {reason}',
     winOnce: 'One-off {start} → {end}',
     winOnceUnset: 'One-off (time not set)',
     winDaily: 'Recurring daily {start}-{end} ({tz})',
@@ -1723,6 +1725,8 @@
     m239545e0: '{0} is out of range ({1} ~ {2}): {3}',
     // %s 过长
     m0ae715a4: '{0} is too long',
+    // %s 通过了你的临时角色申请：%s\n角色已生效,到期自动收回。
+    m27849e7e: '{0} approved your temporary role request: {1}\nThe role is now in effect and will be withdrawn automatically when it expires.',
     // %s 通过了你的命令：%s\n请到「审批」页找到这张工单并执行。
     m63d84093: '{0} approved your command: {1}\nFind this ticket on the Approvals page and execute it.',
     // %s 通过了你的导出申请：%s\n任务已进入队列,完成后会再通知你。
@@ -1767,6 +1771,8 @@
     m62e02a3b: '{0} (the Hive execute request has not returned; this session has been discarded)',
     // %w(只读执行:语句经函数等方式改数据,被数据库拒绝)
     m6217631d: '{0} (read-only execution: the statement changes data through a function or similar and was refused by the database)',
+    // %w(请驳回)
+    m5dc98d59: '{0} (please reject)',
     // %w: %s
     md8a3c8f3: '{0}: {1}',
     // %w: MFA 状态刚被修改过,请刷新后重试
@@ -1775,10 +1781,16 @@
     m1e719bdf: '{0}: your SSO sign-in is more than 15 minutes old; sign in through SSO again before binding two-factor verification (or enter your current password)',
     // %w: 业务查询账号不设本地口令,业务方通过 SSO 登录进入网关
     mfa079c48: '{0}: business query accounts have no local password; business users sign in to the gateway through SSO',
+    // %w: 你对角色「%s」已有一张待审批的申请 %s,请等它处理完或先撤回
+    m3fb1d398: '{0}: you already have a pending request {2} for the role “{1}”; wait for it to be handled or withdraw it first',
     // %w: 原密码错误
     me17d2696: '{0}: the old password is incorrect',
+    // %w: 天数应在 1 到 %d 之间
+    m016b1b36: '{0}: the number of days must be between 1 and {1}',
     // %w: 密码过于常见,请换一个
     m11cfcae0: '{0}: this password is too common, please choose another',
+    // %w: 已经持有角色「%s」
+    m5849930c: '{0}: you already hold the role “{1}”',
     // %w: 平台管理员与审计员角色不能被申请
     m42f7327b: '{0}: the platform administrator and auditor roles cannot be requested',
     // %w: 当前登录密码错误
@@ -1791,14 +1803,28 @@
     m90179daa: '{0}: the new password must be at least 8 characters',
     // %w: 最长天数应在 1 到 %d 之间
     m5815d48b: '{0}: the maximum days must be between 1 and {1}',
+    // %w: 没有其他平台管理员可以审批这张申请
+    ma1d543a2: '{0}: there is no other platform administrator to approve this request',
     // %w: 没有标签的角色实例范围不受限,不能被申请;先给它设标签
     me040bb8d: '{0}: a role without tags is not limited to any instances and cannot be requested; give it tags first',
+    // %w: 申请理由不能超过 %d 个字
+    m350e744f: '{0}: the reason cannot exceed {1} characters',
+    // %w: 申请的角色已不存在,请驳回
+    m5f3099a8: '{0}: the requested role no longer exists; please reject',
+    // %w: 申请记录读不出来
+    m270a68c0: '{0}: the request record could not be read',
     // %w: 能审批的角色不能被申请
     m7dc8cb96: '{0}: roles that can approve cannot be requested',
+    // %w: 角色「%s」不能申请
+    mbadabd06: '{0}: the role “{1}” cannot be requested',
     // %w: 该账号没有本地口令
     meae83914: '{0}: this account has no local password',
+    // %w: 请填写申请理由
+    ma15cf8d4: '{0}: please give a reason for the request',
     // %w: 请输入当前登录密码
     m1dbc4827: '{0}: please enter your current password',
+    // %w: 这张申请已经处理过
+    m2941ad69: '{0}: this request has already been handled',
     // %w:一次 1–%d 条,实际 %d
     m3a0c9f2c: '{0}: 1–{1} alerts per request, got {2}',
     // %w:第 %d 条没有告警名
@@ -2287,6 +2313,10 @@
     m4dc0fd74: 'The business query role does not exist; restart the gateway to finish initialization: {0}',
     // 临时/中间表 %s 未以 _YYYYMMDD 结尾,清理时无从判断它属于哪一天
     m1e2d1e81: 'Temporary/intermediate table {0} does not end with _YYYYMMDD, so cleanup cannot tell which day it belongs to',
+    // 临时角色未能生效
+    m0321593e: 'The temporary role did not take effect',
+    // 临时角色申请已通过
+    mbc560074: 'Temporary role request approved',
     // 为确定拷贝起点短暂锁表: %w
     m090e60d5: 'Briefly locking the table to fix the copy starting point: {0}',
     // 主值班至少要有一个人,或填 PagerDuty 排班 ID
@@ -3423,6 +3453,8 @@
     m1b2a3e6b: 'User not found',
     // 申请 %s 已批准,但生成授权时失败:%s
     mfc459b96: 'Request {0} was approved, but creating the grant failed: {1}',
+    // 申请 %s 已批准,但生效时失败:%s
+    mfb1aad25: 'Request {0} was approved, but taking effect failed: {1}',
     // 申请不存在
     mccaece79: 'Request not found',
     // 申请理由不能超过 %d 个字
@@ -4083,6 +4115,8 @@
     m305f3965: 'The remediation plan of this incident is not a schema change',
     // 这批无效对象的名字都无法安全拼入编译语句,已全部拒绝
     mef7a19bf: 'None of these invalid objects\' names can be safely put into a compile statement; all refused',
+    // 这是临时角色的申请单,批准即生效,没有需要手动执行的命令
+    m0a7b6266: 'This is a temporary role request; it takes effect on approval and there is nothing to run by hand',
     // 这是升级单的审批工单,执行由发布流水线的执行阶段完成,不能在这里执行
     m75e6110a: 'This is the approval ticket of a release; execution happens in the release pipeline\'s execute stage, not here',
     // 这是升级单里的审批工单,不能单独撤回;请驳回它,或去发布单上取消整条流程

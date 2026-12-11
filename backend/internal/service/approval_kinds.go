@@ -101,6 +101,20 @@ var approvalFlows = map[string]approvalFlow{
 			return apimsg.Errorf("这是数据查询权限的申请单,批准即生效,没有需要手动执行的命令")
 		},
 	},
+
+	// 临时角色申请(#473):批的是"这段时间里额外持有这个角色"。批准之前再核一遍,批准即生效。
+	model.ApTypeTempRole: {
+		precheck: (*Services).precheckTempRoleApproval,
+		output:   "· 已批准,临时角色已生效", outputRef: model.OutApTempRoleLive,
+		title: func() apimsg.M { return apimsg.T("临时角色申请已通过") },
+		body: func(actor, cmd string) apimsg.M {
+			return apimsg.Sprintf("%s 通过了你的临时角色申请：%s\n角色已生效,到期自动收回。", actor, cmd)
+		},
+		after: (*Services).activateTempRole,
+		noManualExec: func() error {
+			return apimsg.Errorf("这是临时角色的申请单,批准即生效,没有需要手动执行的命令")
+		},
+	},
 }
 
 // flowOf returns the flow for ap's type. 表的完整性由测试保证;万一缺了,按命令单处理 ——
