@@ -56,6 +56,10 @@ func BackupMaskFollow(engine, stmt string, rules []SensitiveRule) (target string
 		names = referencedTables(stmt)
 	}
 	target = strings.ToLower(target)
+	// Cassandra 的目标可能写成 keyspace.表:规则按表名匹配,去掉 keyspace 前缀(与 SQL 的备份目标一致,#430)
+	if engineFamily(engine) == familyCassandra {
+		target = bareName(target)
+	}
 	for _, r := range rules {
 		tbl := strings.ToLower(strings.TrimSpace(r.Table))
 		if tbl == "" || tbl == "*" || tbl == target || !names[tbl] {

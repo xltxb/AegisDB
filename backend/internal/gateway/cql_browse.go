@@ -159,6 +159,26 @@ func (r *cassandraRunner) cqlQualified(name string) (string, string, error) {
 	return ks, t, nil
 }
 
+// cqlSystemKeyspaces:系统 keyspace,备份点不在这里读写(#430)。
+var cqlSystemKeyspaces = map[string]bool{"system": true, "system_auth": true, "system_schema": true, "system_distributed": true,
+	"system_traces": true, "system_views": true, "system_virtual_schema": true}
+
+// backupQualified:备份点用的限定名。只能在连接的 keyspace 里(连接没填默认 keyspace 时,至少不能是系统 keyspace),
+// 与 MongoDB 不许换库一致(#430)。
+func (r *cassandraRunner) backupQualified(name string) (string, string, error) {
+	ks, t, err := r.cqlQualified(name)
+	if err != nil {
+		return "", "", err
+	}
+	if cqlSystemKeyspaces[ks] {
+		return "", "", apimsg.Errorf("备份不能读写系统 keyspace %s", ks)
+	}
+	if own := strings.ToLower(r.keyspace); own != "" && ks != own {
+		return "", "", apimsg.Errorf("备份只能在连接的 keyspace %s 里,不能换到 %s", own, ks)
+	}
+	return ks, t, nil
+}
+
 func cassandraColumns(conn *model.Connection, name string) ([]string, error) {
 	r, err := cassandraRunnerFor(conn)
 	if err != nil {

@@ -2684,6 +2684,10 @@
     mf02f82b4: 'A backup cannot write back to the source key {0}',
     // 备份不能写回源集合 %s
     m3052e130: 'A backup cannot write back to the source collection {0}',
+    // 备份不能读写系统 keyspace %s
+    m5649f8e5: 'A backup cannot read or write the system keyspace {0}',
+    // 备份只能在连接的 keyspace %s 里,不能换到 %s
+    ma1165e3b: 'A backup must stay in the connection keyspace {0}; it cannot switch to {1}',
     // 备份命令不能用 %s
     mb5430215: 'A backup command cannot use {0}',
     // 备份的 _reindex 不带路径参数
