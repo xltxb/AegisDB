@@ -69,6 +69,7 @@ var allModels = []any{
 	&model.Release{}, &model.ReleaseStage{}, &model.APIClient{}, &model.Project{}, &model.DatabaseProject{}, &model.SensitiveColumn{},
 	&model.MetaTable{}, &model.MetaColumn{}, &model.MetaSync{},
 	&model.InspectionReport{},
+	&model.WeeklyReport{}, &model.RollbackSnapshot{}, &model.RollbackSnapshotBlob{}, &model.TempRoleGrant{},
 	&model.ChatBinding{}, &model.ChatBindCode{}, &model.ChatCard{},
 }
 
