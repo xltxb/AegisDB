@@ -294,6 +294,14 @@ var settingSchema = map[string]settingCheck{
 	service.SettingIncidentRecheck:    intIn(1, 30),
 	service.SettingAlertAutoDiagnose:  boolean,
 
+	// 慢查询与风险语句周报(#461)
+	service.SettingWeeklyEnabled:        boolean,
+	service.SettingWeeklyWeekday:        intIn(1, 7),
+	service.SettingWeeklyAt:             hhmm,
+	service.SettingWeeklySlowMs:         intIn(1, 3600000),
+	service.SettingWeeklyTopN:           intIn(1, 200),
+	service.SettingWeeklyRetentionWeeks: intIn(1, 520),
+
 	// 审批
 	"approval.onTimeout":        oneOf("auto-reject", "auto-escalate", "keep-waiting"),
 	"approval.timeoutMinutes":   intIn(0, 43200),

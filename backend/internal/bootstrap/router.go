@@ -268,6 +268,8 @@ func NewRouter(cfg *Config, h *handler.Handler, repo *repository.Repo, svc *serv
 		a.GET("/inspection-reports/:id/view", menu("inspection"), inspection, h.InspectionReportView)
 		// 网关巡检与智能诊断(.scratch/db-inspect):与查看报告同一道门。会主动连目标库,所以是 POST。
 		a.POST("/inspection-reports/run", menu("inspection"), inspection, h.RunInspection)
+		// 慢查询与风险语句周报(#461):手动生成 / 重新生成某一周,只给管理员
+		a.POST("/weekly-reports/generate", admin, h.GenerateWeeklyReport)
 		a.POST("/inspection-reports/diagnose", menu("inspection"), inspection, h.DiagnoseInstance)
 		// 诊断单(.scratch/ai-incident 一期):与巡检报告同一道门。一期没有任何执行能力。
 		a.GET("/incidents", menu("inspection"), inspection, h.ListIncidents)

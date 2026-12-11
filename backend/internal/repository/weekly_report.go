@@ -64,3 +64,9 @@ func (r *Repo) EachWeeklyAuditRow(from, to time.Time, fn func([]WeeklyAuditRow) 
 		FindInBatches(&batch, 2000, func(_ *gorm.DB, _ int) error { return fn(batch) })
 	return res.Error
 }
+
+// DeleteWeeklyReportsBefore 删掉周一早于 weekStart 的周报(保留期清理),返回删了几份。
+func (r *Repo) DeleteWeeklyReportsBefore(weekStart string) (int64, error) {
+	res := r.db.Where("week_start < ?", weekStart).Delete(&model.WeeklyReport{})
+	return res.RowsAffected, res.Error
+}

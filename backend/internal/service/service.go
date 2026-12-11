@@ -33,6 +33,8 @@ type Services struct {
 	ai aiState
 	// inspect:定期巡检今天跑过没有(inspect_run.go)
 	inspect inspectState
+	// weekly:定时周报这一周生成过没有(weekly_schedule.go)
+	weekly weeklyState
 	// events:控制台实时推送的事件总线(events.go)
 	events eventBus
 	// replica:本进程的随机标识(跨副本推送去回声、在线快照一副本一行,#276 / #278)
