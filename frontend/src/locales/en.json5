@@ -3088,6 +3088,8 @@
     mc1ed251d: 'Taking the table lock: {0}',
     // 持锁 %s 内未能把重放追到 %s
     m78e3ea85: 'Replay did not catch up to {1} within {0} while holding the lock',
+    // 按你的权限与分层规则,读表 %s 要审批或被禁止(%s),不能预览回滚语句
+    m5decf12a: 'By your permissions and the tier rules, reading table {0} needs approval or is denied ({1}); the rollback cannot be previewed',
     // 按语句模板取执行计划需要 PostgreSQL 16 及以上(EXPLAIN GENERIC_PLAN)
     m4c6a9ba2: 'Fetching a plan for a statement template needs PostgreSQL 16 or later (EXPLAIN GENERIC_PLAN)',
     // 换班已经结束

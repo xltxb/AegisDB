@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 
 	"aegisdb/internal/apimsg"
@@ -71,10 +72,18 @@ func (s *Services) RollbackSnapshotsOf(actor *model.User, kind string, sourceID 
 		return nil, err
 	}
 	out := make([]model.RollbackSnapshot, 0, len(rows))
+	var first *model.Connection
 	for _, r := range rows {
 		if conn, _ := s.Repo.GetConnection(r.ConnectionID); conn != nil && s.canAccessConn(actor, conn) {
 			out = append(out, r)
+			if first == nil {
+				first = conn
+			}
 		}
+	}
+	// 列快照也记一条审计(#450):快照里有那次改动的前像,谁看过清单要查得到
+	if first != nil {
+		s.recordAudit(actor, first, fmt.Sprintf("ROLLBACK-LIST %s #%d · %d 份快照", kind, sourceID, len(out)), model.RiskLow, model.ResultExecuted, "", "")
 	}
 	return out, nil
 }
@@ -91,6 +100,11 @@ func (s *Services) PreviewRollback(actor *model.User, id int64) (*RollbackPrevie
 	}
 	if !s.canAccessConn(actor, conn) || !s.canSeeRollbackSource(actor, row.SourceKind, row.SourceID) {
 		return nil, ErrForbidden
+	}
+	// 预览会看到前像数据:按查看人与分层对这张表的读判定一次,不是放行就不给看(#450)。否则把某分层的读改成
+	// 需审批 / 禁止之后,预览成了绕开它的读通道。
+	if err := s.rollbackPreviewReadAllowed(actor, conn, row); err != nil {
+		return nil, err
 	}
 	snap, err := s.LoadRollbackSnapshot(row)
 	if err != nil {
@@ -114,4 +128,20 @@ func (s *Services) PreviewRollback(actor *model.User, id int64) (*RollbackPrevie
 	}
 	s.recordAudit(actor, conn, "ROLLBACK-PREVIEW #"+model.Itoa(int(row.ID))+" "+strings.TrimSpace(row.SchemaName+"."+row.Tbl), model.RiskLow, model.ResultExecuted, "", "")
 	return out, nil
+}
+
+// rollbackPreviewReadAllowed:按 actor 与实例所在分层,对快照那张表的读判定一次。
+func (s *Services) rollbackPreviewReadAllowed(actor *model.User, conn *model.Connection, row *model.RollbackSnapshot) error {
+	tier, err := s.tierCodeOf(conn)
+	if err != nil {
+		return ErrBadRequest
+	}
+	table := row.Tbl
+	if row.SchemaName != "" {
+		table = row.SchemaName + "." + table
+	}
+	if v := s.Engine.EvaluateConn(s.Repo.EffectiveRoleIDs(actor), conn, tier, "SELECT * FROM "+table); v.Action != gateway.ActionAllow {
+		return apimsg.Errorf("按你的权限与分层规则,读表 %s 要审批或被禁止(%s),不能预览回滚语句", table, v.Rule)
+	}
+	return nil
 }

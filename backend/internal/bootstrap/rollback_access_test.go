@@ -127,3 +127,48 @@ func TestRollback_RequestRejudgesInitiator(t *testing.T) {
 		t.Errorf("应说明被禁止: %s", rr.Msg)
 	}
 }
+
+// 列快照记审计;预览按查看人与分层对那张表的读判定,读要审批时不给预览(#450)。
+func TestRollback_ListAuditedPreviewRejudgesRead(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	uid := app.userIDByEmail(admin, "linwei@aegisdb.io")
+	t.Cleanup(func() {
+		gateway.CloseTermSessionsOf(uid)
+		time.Sleep(300 * time.Millisecond)
+	})
+	dev, _ := app.sameDBConns(admin, "rb-read")
+	for _, q := range []string{"CREATE TABLE t_rd (id int PRIMARY KEY, v text)", "INSERT INTO t_rd VALUES (1, 'a')"} {
+		if r := app.execSQL(admin, dev, q); r.Code != 0 {
+			t.Fatalf("%s: %s", q, r.Msg)
+		}
+	}
+	r := app.do(http.MethodPost, "/api/v1/terminal/exec", admin, map[string]any{"connectionId": dev, "sql": "UPDATE t_rd SET v = 'b' WHERE id = 1"})
+	var out struct {
+		RollbackSourceID int64 `json:"rollbackSourceId"`
+	}
+	_ = json.Unmarshal(r.Data, &out)
+	if out.RollbackSourceID == 0 {
+		t.Fatalf("终端执行应做快照: %s", r.Data)
+	}
+	var snaps []model.RollbackSnapshot
+	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/rollback-snapshots?sourceKind=terminal&sourceId="+itoa(out.RollbackSourceID), admin, nil).Data, &snaps)
+	if len(snaps) != 1 {
+		t.Fatalf("应列出 1 份快照: %+v", snaps)
+	}
+	var n int64
+	app.repo.DB().Model(&model.AuditLog{}).Where("command LIKE ?", "ROLLBACK-LIST terminal #"+itoa(out.RollbackSourceID)+"%").Count(&n)
+	if n != 1 {
+		t.Errorf("列快照应记一条审计,实际 %d 条", n)
+	}
+	if c := app.do(http.MethodGet, "/api/v1/rollback-snapshots/"+itoa(snaps[0].ID)+"/preview", admin, nil).Code; c != 0 {
+		t.Fatalf("读放行时应能预览: %d", c)
+	}
+	eq(t, app.do(http.MethodPut, "/api/v1/roles/"+itoa(app.roleIDByCode(admin, "admin"))+"/capabilities", admin, map[string]any{
+		"matrix": map[string]any{"select": map[string]string{"dev": "approve"}},
+	}).Code, 0, "把管理员在 dev 的读改成需审批")
+	pr := app.do(http.MethodGet, "/api/v1/rollback-snapshots/"+itoa(snaps[0].ID)+"/preview", admin, nil)
+	if pr.Code == 0 || !strings.Contains(pr.Msg, "不能预览") {
+		t.Errorf("读要审批时不该给预览: %d %s", pr.Code, pr.Msg)
+	}
+}
