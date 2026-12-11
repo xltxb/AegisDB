@@ -766,12 +766,14 @@ func esWriteResult(c *esCmd, o esObj) (RunResult, bool) {
 		}
 		n := esNum(esGet(o, "deleted")) + esNum(esGet(o, "updated")) + esNum(esGet(o, "created"))
 		notice := fmt.Sprintf("处理 %s 条,版本冲突 %s 条", esCell(esGet(o, "total")), esCell(esGet(o, "version_conflicts")))
+		var failed int64
 		if f, ok := o.get("failures"); ok {
 			if fa, ok := f.([]any); ok && len(fa) > 0 {
+				failed = int64(len(fa))
 				notice += ",失败 " + strconv.Itoa(len(fa)) + " 条:" + esCell(fa[0])
 			}
 		}
-		return RunResult{Affected: n, Notice: notice}, true
+		return RunResult{Affected: n, Notice: notice, Failed: failed}, true
 	case "_bulk":
 		items, ok := o.get("items")
 		if !ok {
@@ -799,7 +801,7 @@ func esWriteResult(c *esCmd, o esObj) (RunResult, bool) {
 		if bad > 0 {
 			notice = fmt.Sprintf("%d 条失败,第一条:%s", bad, firstErr)
 		}
-		return RunResult{Affected: okN, Notice: notice}, true
+		return RunResult{Affected: okN, Notice: notice, Failed: bad}, true
 	}
 	return RunResult{}, false
 }

@@ -62,6 +62,9 @@ type RunResult struct {
 	AffectedUnknown bool
 	// Notice 是要用户留意的一句话(引擎的警告等)。
 	Notice string
+	// Failed:批量操作里失败的条数(ES 的 _bulk 有 error 的条目、_update_by_query 的 failures)。
+	// 不为 0 时这条命令只是部分生效:后台任务按失败处理(#432)。
+	Failed int64
 }
 
 // resultMasker:Runner 可选实现的、引擎自己的打码补充(按列名的那一步之后再做,只会多打)。结果的形状
@@ -341,7 +344,7 @@ func openRunnerSession(conn *model.Connection) (*ExecSession, error) {
 
 // runAsyncViaRunner 是 RealRunAsyncGuarded 的 Runner 分支:专为这个任务开一个 Runner,跑完关掉。
 // 有结果集时读完它,返回读到的行数。
-func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Duration, readOnly bool) (AsyncRows, error) {
+func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Duration, readOnly bool, onNotice func(string)) (AsyncRows, error) {
 	f, _ := runnerFactoryFor(conn)
 	r, err := f(conn)
 	if err != nil {
@@ -364,14 +367,20 @@ func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Durati
 	}
 	var total AsyncRows
 	for i, u := range units {
-		n, unknown, err := runAsyncUnit(ctx, r, u, readOnly)
+		n, unknown, notice, err := runAsyncUnit(ctx, r, u, readOnly)
+		total.N += n // 部分生效的那一条,生效的行也算上
+		if notice != "" && onNotice != nil {
+			if len(units) > 1 {
+				notice = fmt.Sprintf("第 %d 条:%s", i+1, notice)
+			}
+			onNotice(notice) // 引擎的提示进任务日志(部分失败、服务器端任务号 …,#432)
+		}
 		if err != nil {
 			if len(units) > 1 {
 				err = apimsg.Errorf("第 %d / %d 条命令失败:%w", i+1, len(units), err)
 			}
 			return total, err
 		}
-		total.N += n
 		if unknown {
 			total.Unknown++
 		}
@@ -381,7 +390,10 @@ func runAsyncViaRunner(conn *model.Connection, query string, timeout time.Durati
 
 // runAsyncUnit 执行后台任务里的一条命令:有结果集时读完它、返回读到的行数,否则返回影响的行数;
 // 数据库没有报影响行数时(CQL、PartiQL、Cosmos 的写 …)unknown 为真,行数记 0(#317)。
-func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (int64, bool, error) {
+//
+// 返回引擎的提示(Notice);批量操作有条目失败时(Failed > 0)返回生效的行数与一个错误:只部分生效的命令
+// 不能记成成功(#432)。
+func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (int64, bool, string, error) {
 	rr, err := r.Run(ctx, query, RunOptions{ReadOnly: readOnly})
 	if err == nil && len(rr.Columns) > 0 && rr.Rows != nil {
 		var n int64
@@ -393,16 +405,19 @@ func runAsyncUnit(ctx context.Context, r Runner, query string, readOnly bool) (i
 			n++
 		}
 		if err == nil {
-			return n, false, nil
+			return n, false, rr.Notice, nil
 		}
 	}
 	if err != nil {
 		if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 			err = fmt.Errorf("%w (%v)", ctx.Err(), err)
 		}
-		return 0, false, err
+		return 0, false, "", err
 	}
-	return rr.Affected, rr.AffectedUnknown, nil
+	if rr.Failed > 0 {
+		return rr.Affected, false, "", apimsg.Errorf("部分失败:%d 条没有生效(%s)", rr.Failed, rr.Notice)
+	}
+	return rr.Affected, rr.AffectedUnknown, rr.Notice, nil
 }
 
 // ErrRunnerAuth 包住认证失败(错误的口令、过期的 token),连通性检查据此归为"认证失败"

@@ -56,6 +56,11 @@ func (f *fakeRunner) Run(ctx context.Context, cmd string, opts RunOptions) (RunR
 	case strings.HasPrefix(cmd, "affect "):
 		fmt.Sscan(strings.TrimPrefix(cmd, "affect "), &n)
 		return RunResult{Affected: int64(n)}, nil
+	case strings.HasPrefix(cmd, "partial "): // 批量里 N 条生效、1 条失败(ES _bulk 的样子)
+		fmt.Sscan(strings.TrimPrefix(cmd, "partial "), &n)
+		return RunResult{Affected: int64(n), Failed: 1, Notice: "1 条失败,第一条:document_missing"}, nil
+	case cmd == "notice":
+		return RunResult{Affected: 1, Notice: "已在后台执行:任务 n1:42"}, nil
 	case cmd == "block":
 		if f.blocked != nil {
 			close(f.blocked)
@@ -328,5 +333,35 @@ func TestRunner_AsyncCountsUnknownRows(t *testing.T) {
 	r, err := RealRunAsyncRows(conn, "rows 2\nunknown\naffect 3", time.Second, nil, false)
 	if err != nil || r.N != 5 || r.Unknown != 1 {
 		t.Fatalf("行数与未知条数: %+v %v", r, err)
+	}
+}
+
+// 后台任务:引擎的提示进任务日志;批量操作有条目失败时这一条按失败处理,生效的行照算(#432)。
+func TestRunner_AsyncNoticesAndPartialFailure(t *testing.T) {
+	f := &fakeRunner{}
+	engines.MarkDrivableForTest(t, engines.Redis)
+	RegisterRunnerForTest(t, engines.Redis, func(*model.Connection) (Runner, error) { return f, nil })
+	pw, _ := crypto.EncryptSecret("pw")
+	conn := &model.Connection{ID: 3, Name: "r", Engine: "Redis", Host: "127.0.0.1", Port: 6379, Password: pw}
+
+	var notes []string
+	r, err := RealRunAsyncRows(conn, "notice\naffect 2", time.Second, func(s string) { notes = append(notes, s) }, false)
+	if err != nil || r.N != 3 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "任务 n1:42") {
+		t.Errorf("引擎的提示应进日志: %q", notes)
+	}
+
+	notes = nil
+	r, err = RealRunAsyncRows(conn, "affect 1\npartial 2\naffect 5", time.Second, func(s string) { notes = append(notes, s) }, false)
+	if err == nil || !strings.Contains(err.Error(), "第 2 / 3 条命令失败") || !strings.Contains(err.Error(), "部分失败") {
+		t.Fatalf("部分失败应按失败处理: %v", err)
+	}
+	if r.N != 3 {
+		t.Errorf("生效的行应算上(1 + 2),实际 %d", r.N)
+	}
+	if f.ran[len(f.ran)-1] != "partial 2" {
+		t.Errorf("遇错即停: %q", f.ran)
 	}
 }
