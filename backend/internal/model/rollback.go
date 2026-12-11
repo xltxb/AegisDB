@@ -51,3 +51,12 @@ const (
 	RollbackFromRelease  = "release"
 	RollbackFromTerminal = "terminal" // 终端直接执行(#391):source_id 是那次执行的审计记录
 )
+
+// RollbackSnapshotBlob 是一份快照加密内容的一块(#436)。按 seq 顺序拼起来就是整份密文。
+type RollbackSnapshotBlob struct {
+	FileID string `gorm:"column:file_id;size:64;primaryKey"`
+	Seq    int    `gorm:"column:seq;primaryKey"`
+	Chunk  []byte `gorm:"column:chunk"`
+}
+
+func (RollbackSnapshotBlob) TableName() string { return "tbl_rollback_snapshot_blob" }

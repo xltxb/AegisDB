@@ -1,6 +1,8 @@
 package service
 
 import (
+	"bytes"
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -52,18 +54,22 @@ func TestRollbackStore_SaveLoad(t *testing.T) {
 	if err != nil || snap.Table != "t" || len(snap.Pre) != 1 {
 		t.Fatalf("%+v %v", snap, err)
 	}
-	// 篡改:SHA256 对不上
-	path := filepath.Join(dir, got.FileID+".rbk")
-	data, _ := os.ReadFile(path)
-	data[0] ^= 1
-	_ = os.WriteFile(path, data, 0o600)
-	if _, err := s.LoadRollbackSnapshot(got); !errors.Is(err, rollback.ErrTampered) {
-		t.Errorf("改过的文件应报篡改: %v", err)
+	// 内容存在存储库里,不写存放目录(#436)
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("存放目录里不该有文件: %v", entries)
 	}
-	// 作废:文件删掉
+	// 篡改:SHA256 对不上
+	if err := s.Repo.DB().Model(&model.RollbackSnapshotBlob{}).Where("file_id = ? AND seq = 0", got.FileID).
+		Update("chunk", []byte("tampered")).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadRollbackSnapshot(got); !errors.Is(err, rollback.ErrTampered) {
+		t.Errorf("改过的内容应报篡改: %v", err)
+	}
+	// 作废:内容删掉
 	s.VoidRollbackSnapshot(got)
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Error("作废后文件应删除")
+	if _, found, _ := s.Repo.RollbackSnapshotBlob(got.FileID); found {
+		t.Error("作废后内容应删除")
 	}
 	got, _ = s.Repo.GetRollbackSnapshot(row.ID)
 	if _, err := s.LoadRollbackSnapshot(got); !errors.Is(err, ErrRollbackFileGone) {
@@ -108,12 +114,18 @@ func TestRollbackStore_SweepAndCapacity(t *testing.T) {
 	if gc.Status != model.RollbackPending || gc.SizeBytes == 0 {
 		t.Errorf("没过期的不动: %+v", gc)
 	}
-	for p, want := range map[string]bool{orphanOld: false, orphanNew: true, other: true,
-		filepath.Join(dir, ga.FileID+".rbk"): false, filepath.Join(dir, gc.FileID+".rbk"): true} {
+	for p, want := range map[string]bool{orphanOld: false, orphanNew: true, other: true} {
 		_, err := os.Stat(p)
 		if (err == nil) != want {
 			t.Errorf("%s 存在应为 %v", filepath.Base(p), want)
 		}
+	}
+	// 内容在存储库里:过期的删掉,没过期的还在(#436)
+	if _, found, _ := s.Repo.RollbackSnapshotBlob(ga.FileID); found {
+		t.Error("过期快照的内容应删除")
+	}
+	if _, found, _ := s.Repo.RollbackSnapshotBlob(gc.FileID); !found {
+		t.Error("没过期快照的内容应还在")
 	}
 
 	if err := s.Repo.SetSetting("rollback.maxTotalMB", "1"); err != nil {
@@ -137,5 +149,53 @@ func TestRollbackStore_EmptyDirFallsBack(t *testing.T) {
 		if got := s.rollbackDir(); got != DefaultRollbackDir {
 			t.Fatalf("留空 %s 应回落到默认目录,实际 %q", v, got)
 		}
+	}
+}
+
+// 升级前存在存放目录里的旧快照照样读得出、过期照样清(#436)。
+func TestRollbackStore_LegacyFileStillReadable(t *testing.T) {
+	s, dir := rollbackTestServices(t)
+	row, err := s.SaveRollbackSnapshot(RollbackSnapshotMeta{SourceKind: model.RollbackFromApproval, SourceID: 9, ConnectionID: 1}, testSnapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 模拟旧快照:内容挪到目录里的文件
+	data, _, _ := s.Repo.RollbackSnapshotBlob(row.FileID)
+	_ = s.Repo.DeleteRollbackSnapshotBlob(row.FileID)
+	path := filepath.Join(dir, row.FileID+".rbk")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err := s.LoadRollbackSnapshot(row); err != nil || snap.Table != "t" {
+		t.Fatalf("旧快照应读得出: %v", err)
+	}
+	_, _ = s.Repo.SetRollbackSnapshotStatus(row.ID, "", model.RollbackAvailable, map[string]any{"expires_at": time.Now().Add(-time.Hour)})
+	s.SweepRollbackRetention()
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Error("过期后旧文件应删除")
+	}
+}
+
+// 大快照按块存、按块拼回(#436):密文超过一块(4 MB)时也读得出。
+func TestRollbackStore_LargeSnapshotChunks(t *testing.T) {
+	s, _ := rollbackTestServices(t)
+	big := make([]byte, 9<<20)
+	if _, err := rand.Read(big); err != nil { // 随机字节压不小,密文一定超过两块
+		t.Fatal(err)
+	}
+	snap := testSnapshot()
+	snap.Pre[0][1] = rollback.Value{K: "b", B: big}
+	row, err := s.SaveRollbackSnapshot(RollbackSnapshotMeta{SourceKind: model.RollbackFromApproval, SourceID: 1, ConnectionID: 1}, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	s.Repo.DB().Model(&model.RollbackSnapshotBlob{}).Where("file_id = ?", row.FileID).Count(&n)
+	if n < 3 {
+		t.Errorf("应分成至少 3 块,实际 %d", n)
+	}
+	got, err := s.LoadRollbackSnapshot(row)
+	if err != nil || !bytes.Equal(got.Pre[0][1].B, big) {
+		t.Fatalf("拼回后应一致: %v", err)
 	}
 }
