@@ -162,7 +162,7 @@ func (s *Services) ExecuteApproved(actor *model.User, id int64, mfaCode string) 
 		slog.Error("failed to record approval execution result",
 			"apNo", ap.ApNo, "execStatus", execStatus, "err", err)
 	}
-	s.recordAuditFrom(model.AuditSourceApproval, actor, actor.Name, conn, ap.Command, ap.RiskLevel, execResultStatus(res), ap.ApNo, "exec")
+	s.recordAuditExec(model.AuditSourceApproval, actor, actor.Name, conn, ap.Command, ap.RiskLevel, execResultStatus(res), ap.ApNo, "exec", int64(res.Ms))
 	// 别人替你跑了,你必须知道。审计里当然记着,但发起人不会天天去翻审计 —— 而
 	// "我的变更什么时候生效的"是他一定会问的问题。
 	if actor.ID != ap.InitiatorID {

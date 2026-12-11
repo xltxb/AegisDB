@@ -236,6 +236,7 @@ func (s *Services) nextAuditID() string {
 //     第五代  ＋ ip                        （迁移 0041,这一下从哪台机器发出来的）
 //     第六代  ＋ source                    （迁移 0063,这一下从网关哪个入口进来的）
 //     第七代  ＋ trace                     （迁移 0068,这一下属于哪条处置链路）
+//     第八代  ＋ ms                        （迁移 0079,这次执行花了多久）
 //
 //     老行的哈希**不重算**,它们仍然按写下那天的键集成立。
 //
@@ -252,8 +253,9 @@ const (
 	auditGen5       = 5 // ＋ ip      (迁移 0041)
 	auditGen6       = 6 // ＋ source  (迁移 0063)
 	auditGen7       = 7 // ＋ trace   (迁移 0068)
+	auditGen8       = 8 // ＋ ms      (迁移 0079)
 	auditGenOldest  = auditGen1
-	auditGenCurrent = auditGen7
+	auditGenCurrent = auditGen8
 )
 
 // auditHashPayload 按**当前代**的键集算这一行的载荷。写入走这一个。
@@ -302,6 +304,10 @@ func auditPayloadGen(a *model.AuditLog, gen int) []byte {
 	// 链路同理:「这一下是在处置 INC-12 时做的」是拿来下结论的话。
 	if gen >= auditGen7 {
 		m["trace"] = a.TraceID
+	}
+	// 耗时同理:周报据它列出"谁在哪台实例上跑了慢语句",是拿来下结论的(#454)。
+	if gen >= auditGen8 {
+		m["ms"] = a.ExecMs
 	}
 	payload, _ := json.Marshal(m)
 	return payload
@@ -380,12 +386,18 @@ func (s *Services) recordAuditSrc(source string, actor *model.User, conn *model.
 // 导出任务与发布阶段(actor 是从库里新取的,身上没有请求)、审批决定(开放接口代批也会走到)、
 // 登录(发生在鉴权中间件之前)。source 为空 = 沿用 actor 身上的。
 func (s *Services) recordAuditFrom(source string, actor *model.User, operator string, conn *model.Connection, command, risk, result, apNo, eventType string) *model.AuditLog {
+	return s.recordAuditExec(source, actor, operator, conn, command, risk, result, apNo, eventType, -1)
+}
+
+// recordAuditExec 是 recordAuditFrom 再带上这次执行的耗时(毫秒,#454)。执行过的通道用它;没有执行的
+// (拦下、转审批、导出等)走 recordAuditFrom,耗时记 -1。
+func (s *Services) recordAuditExec(source string, actor *model.User, operator string, conn *model.Connection, command, risk, result, apNo, eventType string, ms int64) *model.AuditLog {
 	// 同一个 eventType 既写进行里,也交给 webhook —— 一次赋值,两处读同一个变量,
 	// 不会漂。推出去的载荷与存下来的行从此说的是同一件事。
 	if source == "" {
 		source = actor.AuditSource
 	}
-	a := s.appendAudit(actor, conn, command, risk, result, apNo, operator, eventType, source)
+	a := s.appendAudit(actor, conn, command, risk, result, apNo, operator, eventType, source, ms)
 	if eventType != "" {
 		// 订阅按增删改查匹配(见 Dispatch);eventType 仍然带着走,它进请求头与 raw_payload。
 		s.Webhook.Dispatch(eventType, a.DataAction, a.Env, a) // fire the webhook OUTSIDE the audit lock
@@ -407,7 +419,7 @@ func (s *Services) recordAuditFrom(source string, actor *model.User, operator st
 // appendAudit writes one hash-chained audit row. operator names who actually
 // authorised the action when that differs from actor (see AuditLog.Operator);
 // pass "" when they are the same.
-func (s *Services) appendAudit(actor *model.User, conn *model.Connection, command, risk, result, apNo, operator, eventType, source string) *model.AuditLog {
+func (s *Services) appendAudit(actor *model.User, conn *model.Connection, command, risk, result, apNo, operator, eventType, source string, ms int64) *model.AuditLog {
 	// Never persist credentials in the clear: mask password literals before the
 	// command enters the (immutable, hash-chained) audit log. The audit row is
 	// never re-executed, so redaction here is safe; it also flows into the webhook
@@ -450,6 +462,7 @@ func (s *Services) appendAudit(actor *model.User, conn *model.Connection, comman
 			Source: source,
 			// 处置链路(迁移 0068):诊断单在 User 副本上盖的,其余调用都是空
 			TraceID:  actor.AuditTrace,
+			ExecMs:   ms,
 			PrevHash: prev,
 		}
 		if conn != nil {
