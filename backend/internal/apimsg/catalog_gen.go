@@ -1153,6 +1153,7 @@ var catalog = []Entry{
 	{"请求体不合法", false},
 	{"请求体不是合法的 JSON", false},
 	{"请求体不是合法的 JSON:%s", true},
+	{"请求体请写在正文里,不收 source 参数", true},
 	{"请求体过大", false},
 	{"请求体过大:脚本超过 15MB 上限", false},
 	{"请求体里只能有一份 JSON", true},
