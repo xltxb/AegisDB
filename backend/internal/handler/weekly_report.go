@@ -40,7 +40,7 @@ func (h *Handler) ListWeeklyReports(c *gin.Context) {
 		return
 	}
 	resp.OK(c, gin.H{"items": weeks, "schedule": h.Svc.WeeklyScheduleInfo(), "canGenerate": h.Svc.IsAdmin(u),
-		"full": h.Svc.WeeklyFullView(u)})
+		"full": h.Svc.WeeklyFullView(u, middleware.AdminIPAllowed(h.Repo, c))})
 }
 
 // GetWeeklyReport godoc
@@ -52,7 +52,7 @@ func (h *Handler) GetWeeklyReport(c *gin.Context) {
 		resp.Fail(c, resp.CodeBadRequest, "week 应为 YYYY-MM-DD")
 		return
 	}
-	v, found, err := h.Svc.WeeklyReportFor(middleware.CurrentUser(c), d)
+	v, found, err := h.Svc.WeeklyReportFor(middleware.CurrentUser(c), d, middleware.AdminIPAllowed(h.Repo, c))
 	if err != nil {
 		resp.FailErr(c, resp.CodeInternalError, err)
 		return

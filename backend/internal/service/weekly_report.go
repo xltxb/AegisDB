@@ -125,7 +125,7 @@ func (s *Services) GenerateWeeklyReport(week time.Time, opt WeeklyOpts) (*model.
 		return a.ConnectionID < b.ConnectionID
 	})
 
-	body, err := json.Marshal(out)
+	body, err := fitWeeklyReport(out)
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +133,49 @@ func (s *Services) GenerateWeeklyReport(week time.Time, opt WeeklyOpts) (*model.
 		return nil, apimsg.Errorf("保存周报失败: %w", err)
 	}
 	return out, nil
+}
+
+// weeklyMaxBytes 是一份周报内容的上限:列是 MEDIUMTEXT(PG 上 octet_length ≤ 16777215),留点余量。
+var weeklyMaxBytes = 15 << 20
+
+// fitWeeklyReport 把周报序列化;超过上限时逐级减少每个列表的条数(TopN 减半),减到 1 条还放不下就只留计数,
+// 并标 Truncated —— 宁可少列几条,也不能因为存不进去整周没有报告(#485)。
+func fitWeeklyReport(out *model.WeeklyReportContent) ([]byte, error) {
+	for {
+		body, err := json.Marshal(out)
+		if err != nil || len(body) <= weeklyMaxBytes {
+			return body, err
+		}
+		out.Truncated = true
+		if out.TopN > 1 {
+			out.TopN /= 2
+		}
+		for i := range out.Instances {
+			in := &out.Instances[i]
+			if out.TopN <= 1 && len(in.Slow)+len(in.DBTop)+len(in.Risky)+len(in.Denials) <= 4 {
+				in.Slow, in.DBTop, in.Risky, in.Denials = nil, nil, nil, nil // 只留计数
+				continue
+			}
+			in.Slow = in.Slow[:min(len(in.Slow), out.TopN)]
+			in.DBTop = in.DBTop[:min(len(in.DBTop), out.TopN)]
+			in.Risky = in.Risky[:min(len(in.Risky), out.TopN)]
+			in.Denials = in.Denials[:min(len(in.Denials), out.TopN)]
+		}
+		empty := true
+		for i := range out.Instances {
+			in := &out.Instances[i]
+			if len(in.Slow)+len(in.DBTop)+len(in.Risky)+len(in.Denials) > 0 {
+				empty = false
+			}
+		}
+		if empty && out.TopN <= 1 {
+			body, err = json.Marshal(out)
+			if err == nil && len(body) > weeklyMaxBytes {
+				return nil, apimsg.Errorf("周报太大,只留计数也存不下(%d 字节)", len(body))
+			}
+			return body, err
+		}
+	}
 }
 
 // WeeklyReport 取某一周(该周任意一天)的周报;还没生成时 found=false。
@@ -166,13 +209,19 @@ type weeklyInst struct {
 	engine  string
 	counts  model.WeeklyCounts
 	slow    map[string]*weeklySlow
-	risky   map[[2]string]*model.WeeklyRiskyStmt // (执行人, 语句)
-	denials map[[2]string]int64                  // (执行人, 入口)
+	risky   map[weeklyActorKey]*model.WeeklyRiskyStmt  // (执行人, 语句)
+	denials map[weeklyActorKey]*model.WeeklyDenialItem // (执行人, 入口)
+}
+
+// weeklyActorKey 按执行人的 ID 分组(名字会改、会重名;非全量视图按 ID 只给本人看他自己的)。
+type weeklyActorKey struct {
+	id  int64
+	key string
 }
 
 type weeklySlow struct {
 	count, sum, max int64
-	actors          map[string]int64
+	actors          map[int64]*model.WeeklyActorStat
 }
 
 func newWeeklyAgg(byID map[int64]*model.Connection, opt WeeklyOpts, countsOnly bool) *weeklyAgg {
@@ -183,7 +232,7 @@ func (a *weeklyAgg) get(r *repository.WeeklyAuditRow) *weeklyInst {
 	wi := a.inst[r.ConnectionID]
 	if wi == nil {
 		wi = &weeklyInst{id: r.ConnectionID, slow: map[string]*weeklySlow{},
-			risky: map[[2]string]*model.WeeklyRiskyStmt{}, denials: map[[2]string]int64{}}
+			risky: map[weeklyActorKey]*model.WeeklyRiskyStmt{}, denials: map[weeklyActorKey]*model.WeeklyDenialItem{}}
 		if c := a.byID[r.ConnectionID]; c != nil {
 			wi.name, wi.engine = c.Name, c.Engine
 		} else {
@@ -217,25 +266,43 @@ func (a *weeklyAgg) one(r *repository.WeeklyAuditRow) {
 				fp := weeklyFingerprint(wi.engine, r.Command)
 				sl := wi.slow[fp]
 				if sl == nil {
-					sl = &weeklySlow{actors: map[string]int64{}}
+					sl = &weeklySlow{actors: map[int64]*model.WeeklyActorStat{}}
 					wi.slow[fp] = sl
 				}
 				sl.count++
 				sl.sum += r.ExecMs
 				sl.max = max(sl.max, r.ExecMs)
-				sl.actors[r.ActorName]++
+				st := sl.actors[r.ActorID]
+				if st == nil {
+					st = &model.WeeklyActorStat{ActorID: r.ActorID, Actor: r.ActorName}
+					sl.actors[r.ActorID] = st
+				}
+				st.Count++
+				st.AvgMs += r.ExecMs // 先累计,出报告时再除
+				st.MaxMs = max(st.MaxMs, r.ExecMs)
 			}
 		}
-		if high && r.ApprovalNo != "" {
+		switch {
+		case high && r.ApprovalNo != "":
 			wi.counts.ApprovedExec++
 			kind = "approvedExec"
+		case high:
+			// 高危语句没有审批单就执行了:执行窗口放行、或分层放行。单独计,不然它在任何一栏里都看不见
+			wi.counts.HighDirect++
+			kind = "direct"
 		}
 	case model.AuditEventIntercept:
 		switch {
 		case r.Result == model.ResultRejected && r.ApprovalNo == "":
 			wi.counts.Denied++
 			if !a.countsOnly {
-				wi.denials[[2]string{r.ActorName, r.Source}]++
+				k := weeklyActorKey{r.ActorID, r.Source}
+				d := wi.denials[k]
+				if d == nil {
+					d = &model.WeeklyDenialItem{ActorID: r.ActorID, Actor: r.ActorName, Source: r.Source}
+					wi.denials[k] = d
+				}
+				d.Count++
 			}
 			if high {
 				wi.counts.Blocked++
@@ -254,10 +321,10 @@ func (a *weeklyAgg) one(r *repository.WeeklyAuditRow) {
 	if kind == "" || a.countsOnly {
 		return
 	}
-	k := [2]string{r.ActorName, weeklyFingerprint(wi.engine, r.Command)}
+	k := weeklyActorKey{r.ActorID, weeklyFingerprint(wi.engine, r.Command)}
 	rs := wi.risky[k]
 	if rs == nil {
-		rs = &model.WeeklyRiskyStmt{Actor: k[0], SQL: k[1]}
+		rs = &model.WeeklyRiskyStmt{ActorID: r.ActorID, Actor: r.ActorName, SQL: k.key}
 		wi.risky[k] = rs
 	}
 	switch kind {
@@ -269,6 +336,8 @@ func (a *weeklyAgg) one(r *repository.WeeklyAuditRow) {
 		rs.ApprovedExec++
 	case "rejected":
 		rs.Rejected++
+	case "direct":
+		rs.Direct++
 	}
 }
 
@@ -286,8 +355,24 @@ func (a *weeklyAgg) instance(id int64) model.WeeklyInstance {
 	out := model.WeeklyInstance{ConnectionID: id, Name: wi.name, Engine: wi.engine, Counts: wi.counts,
 		Slow: []model.WeeklySlowStmt{}, Risky: []model.WeeklyRiskyStmt{}, Denials: []model.WeeklyDenialItem{}}
 	for fp, sl := range wi.slow {
+		per := make([]model.WeeklyActorStat, 0, len(sl.actors))
+		for _, st := range sl.actors {
+			x := *st
+			x.AvgMs /= x.Count
+			per = append(per, x)
+		}
+		sort.Slice(per, func(i, j int) bool {
+			if per[i].Count != per[j].Count {
+				return per[i].Count > per[j].Count
+			}
+			return per[i].ActorID < per[j].ActorID
+		})
+		names := make([]string, 0, min(len(per), weeklyActorsMax))
+		for _, x := range per[:min(len(per), weeklyActorsMax)] {
+			names = append(names, x.Actor)
+		}
 		out.Slow = append(out.Slow, model.WeeklySlowStmt{SQL: fp, Count: sl.count, MaxMs: sl.max,
-			AvgMs: sl.sum / sl.count, Actors: topActors(sl.actors)})
+			AvgMs: sl.sum / sl.count, Actors: names, PerActor: per})
 	}
 	sort.Slice(out.Slow, func(i, j int) bool {
 		x, y := out.Slow[i], out.Slow[j]
@@ -304,7 +389,9 @@ func (a *weeklyAgg) instance(id int64) model.WeeklyInstance {
 	for _, rs := range wi.risky {
 		out.Risky = append(out.Risky, *rs)
 	}
-	total := func(r model.WeeklyRiskyStmt) int64 { return r.Blocked + r.ToApproval + r.ApprovedExec + r.Rejected }
+	total := func(r model.WeeklyRiskyStmt) int64 {
+		return r.Blocked + r.ToApproval + r.ApprovedExec + r.Rejected + r.Direct
+	}
 	sort.Slice(out.Risky, func(i, j int) bool {
 		x, y := out.Risky[i], out.Risky[j]
 		if total(x) != total(y) {
@@ -317,8 +404,8 @@ func (a *weeklyAgg) instance(id int64) model.WeeklyInstance {
 	})
 	out.Risky = out.Risky[:min(len(out.Risky), a.opt.TopN)]
 
-	for k, n := range wi.denials {
-		out.Denials = append(out.Denials, model.WeeklyDenialItem{Actor: k[0], Source: k[1], Count: n})
+	for _, d := range wi.denials {
+		out.Denials = append(out.Denials, *d)
 	}
 	sort.Slice(out.Denials, func(i, j int) bool {
 		x, y := out.Denials[i], out.Denials[j]
@@ -334,20 +421,6 @@ func (a *weeklyAgg) instance(id int64) model.WeeklyInstance {
 	return out
 }
 
-func topActors(m map[string]int64) []string {
-	names := make([]string, 0, len(m))
-	for n := range m {
-		names = append(names, n)
-	}
-	sort.Slice(names, func(i, j int) bool {
-		if m[names[i]] != m[names[j]] {
-			return m[names[i]] > m[names[j]]
-		}
-		return names[i] < names[j]
-	})
-	return names[:min(len(names), weeklyActorsMax)]
-}
-
 func addCounts(dst *model.WeeklyCounts, c model.WeeklyCounts) {
 	dst.Executed += c.Executed
 	dst.Slow += c.Slow
@@ -355,6 +428,7 @@ func addCounts(dst *model.WeeklyCounts, c model.WeeklyCounts) {
 	dst.ToApproval += c.ToApproval
 	dst.ApprovedExec += c.ApprovedExec
 	dst.Rejected += c.Rejected
+	dst.HighDirect += c.HighDirect
 	dst.Denied += c.Denied
 }
 
@@ -393,27 +467,32 @@ func weeklyDBTop(byDay map[string][]model.InspectionTopSQL, topN int) ([]model.W
 }
 
 // weeklyFingerprint 把一条命令变成周报里的样子:抹字面量、压空白、截断。非 SQL 引擎的命令里值不带引号
-// (Redis 的 SET k v、Mongo / ES / DynamoDB 的 JSON),抹不干净,只留命令名。
+// (Redis 的 SET k v、Mongo / ES / DynamoDB 的 JSON),抹不干净,只留命令名;引擎认不出(实例已删)时同样只留
+// 命令名 —— 不知道怎么抹,就不留(#485)。
 func weeklyFingerprint(engine, cmd string) string {
 	cmd = strings.TrimSpace(cmd)
 	switch engines.FamilyOf(engine) {
-	case engines.FamilyRedis, engines.FamilyDynamoDB:
-		f := strings.Fields(cmd)
-		if len(f) == 0 {
-			return ""
-		}
-		return strings.ToUpper(clipRunes(f[0], 64)) + " …"
+	case engines.FamilyNone:
+		return weeklyFirstWord(cmd)
+	case engines.FamilyRedis:
+		return weeklyFirstWord(cmd)
+	case engines.FamilyDynamoDB:
+		// API 名后面可以不加空格直接接 JSON(PutItem{...}):只取开头那串字母
+		return strings.ToUpper(clipRunes(leadingLetters(cmd), 64)) + " …"
 	case engines.FamilyMongo:
 		if i := strings.IndexByte(cmd, '('); i > 0 {
-			return clipRunes(strings.Join(strings.Fields(cmd[:i]), ""), 128) + "(…)"
+			head := strings.Join(strings.Fields(cmd[:i]), "")
+			if !strings.ContainsAny(head, "{[\"'") {
+				return clipRunes(head, 128) + "(…)"
+			}
 		}
-		return clipRunes(strings.Join(strings.Fields(cmd), " "), 64) + " …"
+		return weeklyFirstWord(cmd)
 	case engines.FamilyElasticsearch:
 		f := strings.Fields(cmd)
 		if len(f) == 0 {
 			return ""
 		}
-		out := strings.ToUpper(f[0])
+		out := strings.ToUpper(leadingLetters(f[0]))
 		if len(f) > 1 {
 			path := strings.SplitN(strings.TrimPrefix(f[1], "/"), "?", 2)[0]
 			out += " /" + strings.SplitN(path, "/", 2)[0]
@@ -421,4 +500,30 @@ func weeklyFingerprint(engine, cmd string) string {
 		return clipRunes(out, 128) + " …"
 	}
 	return clipRunes(strings.Join(strings.Fields(ai.Sanitize(engine, cmd)), " "), weeklySQLMax)
+}
+
+// weeklyFirstWord 只留命令开头那个词(字母、数字、下划线、点),其余一概不留。
+func weeklyFirstWord(cmd string) string {
+	end := 0
+	for end < len(cmd) {
+		c := cmd[end]
+		if c == '_' || c == '.' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			end++
+			continue
+		}
+		break
+	}
+	if end == 0 {
+		return "…"
+	}
+	return strings.ToUpper(clipRunes(cmd[:end], 64)) + " …"
+}
+
+// leadingLetters 是开头那串字母。
+func leadingLetters(s string) string {
+	end := 0
+	for end < len(s) && ((s[end] >= 'a' && s[end] <= 'z') || (s[end] >= 'A' && s[end] <= 'Z')) {
+		end++
+	}
+	return s[:end]
 }

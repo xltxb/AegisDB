@@ -109,12 +109,12 @@ func weeklyEvent(rep *model.WeeklyReportContent, url string) map[string]any {
 var weeklyTexts = map[string]map[string]string{
 	"zh": {
 		"title": "数据库周报 · %s ~ %s", "slow": "慢语句", "blocked": "高危被拦下", "toApproval": "高危转审批",
-		"approvedExec": "审批后执行", "rejected": "审批驳回", "denied": "越权尝试", "executed": "经网关执行",
+		"approvedExec": "审批后执行", "rejected": "审批驳回", "highDirect": "高危直接执行", "denied": "越权尝试", "executed": "经网关执行",
 		"topSlow": "慢语句最多", "topDenied": "越权最多", "none": "无", "open": "打开周报", "vs": "较上周",
 	},
 	"en": {
 		"title": "Database weekly report · %s ~ %s", "slow": "Slow statements", "blocked": "High-risk blocked",
-		"toApproval": "High-risk sent for approval", "approvedExec": "Executed after approval", "rejected": "Approvals rejected",
+		"toApproval": "High-risk sent for approval", "approvedExec": "Executed after approval", "rejected": "Approvals rejected", "highDirect": "High-risk run without approval",
 		"denied": "Denied attempts", "executed": "Executed via gateway", "topSlow": "Most slow statements",
 		"topDenied": "Most denied attempts", "none": "none", "open": "Open the report", "vs": "vs last week",
 	},
@@ -148,6 +148,7 @@ func weeklyCard(rep *model.WeeklyReportContent, lang string) (string, []chat.Fie
 		{Label: tr("toApproval"), Value: delta(o.ToApproval, p.ToApproval)},
 		{Label: tr("approvedExec"), Value: delta(o.ApprovedExec, p.ApprovedExec)},
 		{Label: tr("rejected"), Value: delta(o.Rejected, p.Rejected)},
+		{Label: tr("highDirect"), Value: delta(o.HighDirect, p.HighDirect)},
 		{Label: tr("denied"), Value: delta(o.Denied, p.Denied)},
 		{Label: tr("topSlow"), Value: weeklyTopInstances(rep, func(c model.WeeklyCounts) int64 { return c.Slow }, tr("none"))},
 		{Label: tr("topDenied"), Value: weeklyTopInstances(rep, func(c model.WeeklyCounts) int64 { return c.Denied }, tr("none"))},

@@ -90,6 +90,10 @@ func TestWeeklyReport_Push(t *testing.T) {
 	if len(group) != 1 || !strings.Contains(group[0], week) || !strings.Contains(group[0], "weekly-push") {
 		t.Errorf("飞书群卡片: %v", group)
 	}
+	// 字段用纯文本(#485):实例名是别人起的,lark_md 会把里面的 <at> 与链接标记当真
+	if len(group) == 1 && strings.Contains(group[0], "lark_md") {
+		t.Errorf("群卡片字段应是纯文本: %.300s", group[0])
+	}
 	if len(events) != 1 || !strings.Contains(events[0], service.EventWeeklyReport) || !strings.Contains(events[0], `"weekStart":"`+week+`"`) {
 		t.Errorf("webhook 事件: %v", events)
 	}
@@ -238,5 +242,58 @@ func TestWeeklyReport_AcceptanceEndToEnd(t *testing.T) {
 	defer mu.Unlock()
 	if len(events) != 1 || strings.Contains(events[0], "acc-secret") {
 		t.Errorf("webhook 事件: %v", events)
+	}
+}
+
+// 安全复查(#485):普通用户只看计数与本人的行;库侧 Top SQL 只给有巡检权限的人;白名单外的管理员按普通用户处理。
+func TestWeeklyReport_ViewOnlyOwnRows(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	db := app.repo.DB()
+	ana := app.connIDByName(admin, "analytics-ro")
+	week := service.WeekStartOf(time.Now()).AddDate(0, 0, -7)
+	// 张伟是 DBA 负责人:有巡检权限,但不是看全部的角色(平台管理员 / 审计员)
+	zl, ch := app.storedUser("zhaolei@aegisdb.io"), app.storedUser("zhangwei@aegisdb.io")
+	for i, a := range []*model.User{zl, ch, ch} {
+		mustCreate(t, db, &model.AuditLog{OccurredAt: week.Add(time.Duration(i+1) * time.Hour), ActorID: a.ID, ActorName: a.Name,
+			ConnectionID: ana, Instance: "analytics-ro", Command: "SELECT 1", Risk: "low", Result: "executed", EventType: "exec",
+			ExecMs: 2000 + int64(i), PrevHash: strings.Repeat(itoa(int64(i+5)), 64)[:64], Hash: strings.Repeat("e", 64)})
+	}
+	mustCreate(t, db, &model.AuditLog{OccurredAt: week.Add(5 * time.Hour), ActorID: ch.ID, ActorName: ch.Name, ConnectionID: ana,
+		Instance: "analytics-ro", Command: "DROP TABLE x", Risk: "high", Result: "rejected", EventType: "intercept",
+		ExecMs: -1, PrevHash: strings.Repeat("9", 64), Hash: strings.Repeat("e", 64)})
+	mustCreate(t, db, &model.InspectionReport{ConnectionID: ana, InstanceName: "analytics-ro", ReportDate: week.Add(24 * time.Hour).Format("2006-01-02"),
+		Level: "ok", FilePath: "x", SHA256: strings.Repeat("a", 64), TopSQL: `[{"sql":"SELECT app_secret_stmt","calls":3,"totalSec":1}]`})
+	eq(t, app.do(http.MethodPost, "/api/v1/weekly-reports/generate", admin, map[string]any{"week": week.Format("2006-01-02")}).Code, 0, "生成")
+
+	get := func(tok string) (string, map[string]any) {
+		r := app.do(http.MethodGet, "/api/v1/weekly-reports/"+week.Format("2006-01-02"), tok, nil)
+		var m map[string]any
+		_ = json.Unmarshal(r.Data, &m)
+		return string(r.Data), m
+	}
+	// 赵磊(只读):计数照常(3 次执行、1 次越权),慢语句只有自己那 1 次,高危 / 越权表里没有陈浩;没有巡检权限,库侧 Top SQL 不给
+	raw, m := get(app.login("zhaolei@aegisdb.io", "aegisdb123"))
+	if !strings.Contains(raw, `"executed":3`) || !strings.Contains(raw, `"denied":1`) {
+		t.Errorf("计数应照常: %.400s", raw)
+	}
+	if strings.Contains(raw, ch.Name) || strings.Contains(raw, "DROP TABLE") || strings.Contains(raw, "app_secret_stmt") || m["dbTopHidden"] != true {
+		t.Errorf("普通用户不应看到别人的行与库侧 Top SQL: %.600s", raw)
+	}
+	if !strings.Contains(raw, `"count":1`) {
+		t.Errorf("慢语句应只剩本人的 1 次: %.600s", raw)
+	}
+	// 张伟(DBA 负责人,有巡检权限):看到库侧 Top SQL,以及自己的越权记录
+	raw, _ = get(app.login("zhangwei@aegisdb.io", "aegisdb123"))
+	if !strings.Contains(raw, "app_secret_stmt") || !strings.Contains(raw, "DROP TABLE") || strings.Contains(raw, zl.Name) {
+		t.Errorf("有巡检权限的应看到库侧 Top SQL 与本人记录、看不到别人的: %.600s", raw)
+	}
+	// 管理员在白名单外:按普通用户处理
+	v, _, err := app.svc.WeeklyReportFor(app.storedUser("linwei@aegisdb.io"), week, false)
+	if err != nil || v.Full {
+		t.Errorf("白名单外的管理员不应拿全量视图: %v %+v", err, v)
+	}
+	if v, _, _ := app.svc.WeeklyReportFor(app.storedUser("linwei@aegisdb.io"), week, true); !v.Full {
+		t.Error("白名单内的管理员看全量")
 	}
 }

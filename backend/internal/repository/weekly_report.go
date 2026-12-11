@@ -41,6 +41,7 @@ func (r *Repo) WeeklyReportByWeek(weekStart string) (*model.WeeklyReport, error)
 type WeeklyAuditRow struct {
 	ID           int64
 	OccurredAt   time.Time
+	ActorID      int64
 	ActorName    string
 	ConnectionID int64
 	Instance     string
@@ -58,7 +59,7 @@ type WeeklyAuditRow struct {
 func (r *Repo) EachWeeklyAuditRow(from, to time.Time, fn func([]WeeklyAuditRow) error) error {
 	var batch []WeeklyAuditRow
 	res := r.db.Model(&model.AuditLog{}).
-		Select("id, occurred_at, actor_name, connection_id, instance, command, risk, result, exec_ms, approval_no, event_type, entry_source").
+		Select("id, occurred_at, actor_id, actor_name, connection_id, instance, command, risk, result, exec_ms, approval_no, event_type, entry_source").
 		Where("occurred_at >= ? AND occurred_at < ? AND connection_id > 0 AND event_type IN ?", from, to,
 			[]string{model.AuditEventIntercept, model.AuditEventApprove, model.AuditEventExec}).
 		FindInBatches(&batch, 2000, func(_ *gorm.DB, _ int) error { return fn(batch) })

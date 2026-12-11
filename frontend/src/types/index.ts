@@ -1507,10 +1507,10 @@ export interface RollbackPreview {
 }
 
 // ---- 慢查询与风险语句周报(#465)----
-export interface WeeklyCounts { executed: number; slow: number; blocked: number; toApproval: number; approvedExec: number; rejected: number; denied: number }
+export interface WeeklyCounts { executed: number; slow: number; blocked: number; toApproval: number; approvedExec: number; rejected: number; highDirect: number; denied: number }
 export interface WeeklySlowStmt { sql: string; count: number; maxMs: number; avgMs: number; actors: string[] }
 export interface WeeklyDBStmt { sql: string; db?: string; calls: number; totalSec: number; avgMs: number; days: number; asOf: string }
-export interface WeeklyRiskyStmt { actor: string; sql: string; blocked: number; toApproval: number; approvedExec: number; rejected: number }
+export interface WeeklyRiskyStmt { actor: string; sql: string; blocked: number; toApproval: number; approvedExec: number; rejected: number; direct: number }
 export interface WeeklyDenialItem { actor: string; source: string; count: number }
 export interface WeeklyInstance {
   connectionId: number; name: string; engine: string; counts: WeeklyCounts; prev: WeeklyCounts
@@ -1519,8 +1519,12 @@ export interface WeeklyInstance {
 export interface WeeklyReport {
   weekStart: string; weekEnd: string; generatedAt: string; slowMs: number; topN: number
   overview: WeeklyCounts; prev: WeeklyCounts; instances: WeeklyInstance[]
-  /** false:只含调用者能访问的实例,合计按这些实例重算 */
+  /** false:只含调用者能访问的实例,合计按这些实例重算;慢语句 / 高危 / 越权只留本人的 */
   full: boolean
+  /** 库侧 Top SQL 因为没有巡检权限而没给 */
+  dbTopHidden?: boolean
+  /** 内容太大,各列表条数被减少过 */
+  truncated?: boolean
 }
 export interface WeeklySchedule { enabled: boolean; weekday: number; at: string }
 export interface WeeklyList { items: { weekStart: string; generatedAt: string }[]; schedule: WeeklySchedule; canGenerate: boolean; full: boolean }
