@@ -46,6 +46,9 @@ func nonSQLFlows() []nonSQLFlow {
 	ddbTable := fmt.Sprintf("aegis_flow_%d", time.Now().UnixNano()%1_000_000)
 	// 脚本写入的标记每次运行都不同:上一轮留下的数据不会让"写命令生效了"的核对误过
 	mk := fmt.Sprintf("mk%d", time.Now().UnixNano()%1_000_000_000)
+	// Cassandra 发布写入的分区键也每次不同:校验只按分区键读(按普通列过滤要 ALLOW FILTERING,算全表扫描,
+	// 执行后校验按发起人与分层判定时要审批,#444)
+	relKey := 1000 + time.Now().UnixNano()%1_000_000_000
 	return []nonSQLFlow{
 		{
 			name: "MongoDB", env: "AEGISDB_TEST_MONGO",
@@ -137,8 +140,8 @@ func nonSQLFlows() []nonSQLFlow {
 			check:     `SELECT m FROM aegis_flow_m WHERE k = 2`,
 			want:      mk,
 			relBackup: `INSERT INTO aegis_flow_m_bak_` + mk + ` SELECT * FROM aegis_flow_m WHERE k = 1`,
-			relBody:   `INSERT INTO aegis_flow_m (k, v, m) VALUES (3, 3, '` + mk + `')`,
-			relVerify: `SELECT * FROM aegis_flow_m WHERE k = 3 AND m = '` + mk + `' ALLOW FILTERING`,
+			relBody:   fmt.Sprintf(`INSERT INTO aegis_flow_m (k, v, m) VALUES (%d, 3, '%s')`, relKey, mk),
+			relVerify: fmt.Sprintf(`SELECT * FROM aegis_flow_m WHERE k = %d`, relKey),
 		},
 		{
 			name: "Azure Cosmos DB", env: "AEGISDB_TEST_COSMOS",

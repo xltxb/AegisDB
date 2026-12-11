@@ -458,6 +458,12 @@ func (redisDialect) Capability(verb string) string {
 	return "write"
 }
 
+// KnownVerb:命令表里有这个动词(#446)。
+func (redisDialect) KnownVerb(verb string) bool {
+	_, ok := redisLookup(verb)
+	return ok
+}
+
 func (d redisDialect) IsRead(cmd string) bool {
 	v := d.Verb(cmd)
 	return v != "" && d.Capability(v) == "select"

@@ -597,6 +597,16 @@ func (dynamoDialect) Verb(text string) string {
 }
 
 // Capability:动词推不回 ExecuteStatement 里的语句;判定走 StatementCapability。
+// KnownVerb:PartiQL 的 SELECT / EXISTS 或 API 表里有的(#446)。
+func (dynamoDialect) KnownVerb(verb string) bool {
+	switch verb {
+	case "SELECT", "EXISTS", "INSERT", "UPDATE", "DELETE":
+		return true
+	}
+	_, ok := dynamoAPIs[verb]
+	return ok
+}
+
 func (dynamoDialect) Capability(verb string) string {
 	switch verb {
 	case "SELECT", "EXISTS":
