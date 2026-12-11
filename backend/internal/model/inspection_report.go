@@ -26,12 +26,15 @@ type InspectionReport struct {
 	// Findings 是 AI 给的问题列表(JSON 数组,见 InspectionFinding),原样存。
 	Findings string `gorm:"type:text" json:"-"`
 	// FilePath 相对 inspection.savePath 的路径(实例名/年/日期.html.gz);SizeBytes 是解压后的原始大小。
-	FilePath    string    `gorm:"size:512;not null" json:"-"`
-	SizeBytes   int64     `gorm:"not null;default:0" json:"sizeBytes"`
-	SHA256      string    `gorm:"column:sha256;size:64;not null" json:"sha256"`
-	APIClientID int64     `gorm:"not null;default:0" json:"apiClientId"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	FilePath    string `gorm:"size:512;not null" json:"-"`
+	SizeBytes   int64  `gorm:"not null;default:0" json:"sizeBytes"`
+	SHA256      string `gorm:"column:sha256;size:64;not null" json:"sha256"`
+	APIClientID int64  `gorm:"not null;default:0" json:"apiClientId"`
+	// TopSQL 是这次巡检抹过字面量的 Top SQL(JSON 数组,见 InspectionTopSQL;迁移 0080,#456)。
+	// 慢查询周报按周汇总它;外部系统推来的报告为空。
+	TopSQL    string    `gorm:"column:top_sql;type:text" json:"-"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (InspectionReport) TableName() string { return "tbl_inspection_report" }
@@ -50,4 +53,15 @@ type InspectionFinding struct {
 	Title    string `json:"title"`
 	Object   string `json:"object,omitempty"`
 	Detail   string `json:"detail,omitempty"`
+}
+
+// InspectionTopSQL 是巡检报告里的一条 Top SQL(#456)。语句已抹字面量。
+type InspectionTopSQL struct {
+	Digest   string  `json:"digest,omitempty"` // MySQL 的 DIGEST / PG 的 queryid
+	DB       string  `json:"db,omitempty"`
+	SQL      string  `json:"sql"`
+	Calls    int64   `json:"calls"`
+	TotalSec float64 `json:"totalSec"` // 采集时的累计耗时(数据库自启动或统计重置以来)
+	AvgMs    float64 `json:"avgMs"`
+	Rows     int64   `json:"rows"`
 }

@@ -68,3 +68,13 @@ func (r *Repo) LatestInspectionReports() ([]model.InspectionReport, error) {
 		  ON r.connection_id = m.connection_id AND r.report_date = m.d`).Scan(&out).Error
 	return out, err
 }
+
+// InspectionTopSQLBetween 取报告日期在 [from, to] 之间、带 Top SQL 的巡检报告(只取周报要的几列,#456)。
+// 日期是 YYYY-MM-DD 字符串,按字典序比较就是按日期比较。
+func (r *Repo) InspectionTopSQLBetween(from, to string) ([]model.InspectionReport, error) {
+	var rows []model.InspectionReport
+	err := r.db.Select("id", "connection_id", "instance_name", "report_date", "top_sql").
+		Where("report_date >= ? AND report_date <= ? AND top_sql IS NOT NULL AND top_sql <> ''", from, to).
+		Order("connection_id, report_date").Find(&rows).Error
+	return rows, err
+}

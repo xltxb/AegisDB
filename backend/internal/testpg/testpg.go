@@ -739,6 +739,10 @@ func startInstance(bin, root string, firstPort int) (*instance, error) {
 		"synchronous_commit = off\n" +
 		"full_page_writes = off\n" +
 		"max_connections = 400\n"
+	if hasStatStatements(bin) {
+		// 巡检读 Top SQL 要靠 pg_stat_statements,它只能在启动时预加载;程序里没带这个模块就不加,照常启动
+		conf += "shared_preload_libraries = 'pg_stat_statements'\n"
+	}
 	f, err := os.OpenFile(filepath.Join(dir, "postgresql.conf"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		return nil, fmt.Errorf("testpg: %w", err)
@@ -783,6 +787,22 @@ func startInstance(bin, root string, firstPort int) (*instance, error) {
 		lastErr = fmt.Errorf("pg_ctl start on port %d: %w\n%s\n%s", port, err, tail(startLog, 20), tail(logFile, 20))
 	}
 	return nil, fmt.Errorf("testpg: could not start PostgreSQL after %d attempts: %v", startTries, lastErr)
+}
+
+// hasStatStatements 报告 bin 这套 PG 程序是否带 pg_stat_statements 模块(按 pg_config --pkglibdir 找)。
+// 找不到 pg_config 或模块时返回 false:预加载一个不存在的库会让实例起不来。
+func hasStatStatements(bin string) bool {
+	out, err := command(filepath.Join(bin, exeName("pg_config")), "--pkglibdir").Output()
+	if err != nil {
+		return false
+	}
+	dir := strings.TrimSpace(string(out))
+	for _, ext := range []string{".so", ".dll", ".dylib"} {
+		if _, err := os.Stat(filepath.Join(dir, "pg_stat_statements"+ext)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (i *instance) pgCtl() string { return filepath.Join(i.bin, exeName("pg_ctl")) }

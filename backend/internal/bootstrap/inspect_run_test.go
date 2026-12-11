@@ -3,6 +3,7 @@ package bootstrap
 // 网关定期巡检与智能诊断(.scratch/db-inspect)。目标库是 testpg 起的真实 PostgreSQL。
 
 import (
+	"aegisdb/internal/model"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -252,5 +253,38 @@ func TestInspectTick_OncePerDayAndNotAtStartup(t *testing.T) {
 	app.setSettings(admin, map[string]any{"inspect.enabled": false})
 	if app.svc.InspectTick(day(9, 3, 0)) {
 		t.Fatal("关着不跑")
+	}
+}
+
+// 巡检报告结构化存下 Top SQL(#456):抹过字面量,按日期范围取得出来(慢查询周报用)。
+func TestInspectRun_StoresTopSQL(t *testing.T) {
+	app := newTestApp(t)
+	admin := app.login("linwei@aegisdb.io", "aegisdb123")
+	conn := app.realPGConnIn(admin, "dev", "insp-topsql")
+	app.setSettings(admin, map[string]any{"inspection.savePath": t.TempDir()})
+	// 每个用例一个新库:pg_stat_statements 视图要在这个库里装上扩展才查得到(服务器已预加载)
+	if r := app.execSQL(admin, conn, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"); r.Code != 0 {
+		t.Skipf("装不上 pg_stat_statements:%s", r.Msg)
+	}
+	for i := 0; i < 5; i++ {
+		_ = app.execSQL(admin, conn, "SELECT 'topsql-secret-42' AS x, pg_sleep(0.01)")
+	}
+	r := app.do(http.MethodPost, "/api/v1/inspection-reports/run", admin, map[string]any{"instanceId": conn})
+	eq(t, r.Code, 0, "立即巡检:"+r.Msg)
+	var row model.InspectionReport
+	app.repo.DB().Where("connection_id = ?", conn).Order("id desc").First(&row)
+	if row.TopSQL == "" {
+		t.Fatalf("报告应存下 Top SQL(测试 PG 要预加载 pg_stat_statements): %s", row.Findings)
+	}
+	if strings.Contains(row.TopSQL, "topsql-secret-42") {
+		t.Errorf("存下的 Top SQL 应已抹掉字面量: %.300s", row.TopSQL)
+	}
+	today := time.Now().Format("2006-01-02")
+	got, err := app.svc.InspectionTopSQLBetween(today, today)
+	if err != nil || len(got[conn][today]) == 0 {
+		t.Fatalf("按日期取 Top SQL: %v %v", len(got[conn][today]), err)
+	}
+	if st := got[conn][today][0]; st.SQL == "" || st.Calls <= 0 {
+		t.Errorf("Top SQL 的内容: %+v", st)
 	}
 }
