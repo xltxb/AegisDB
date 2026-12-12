@@ -156,6 +156,11 @@ const INITIAL = {
   weeklySlowMs: num(1000),
   weeklyTopN: num(20),
   weeklyRetention: num(52),
+  // 权限复核与临时角色(#489):很久没用 / 临时角色快到期 / 查询授权快到期的天数,临时角色每次最长天数的全局上限
+  reviewStaleDays: num(90),
+  reviewTempDays: num(3),
+  reviewGrantDays: num(7),
+  tempRoleMaxDays: num(30),
   // 诊断单二期:止血单有效期、止血后复检延迟(分钟)
   incidentKillTtl: num(5),
   incidentRecheck: num(3),
@@ -283,6 +288,10 @@ function formOf(g: Record<string, string | undefined>): Form {
     inspectEnabled: parse(g['inspect.enabled'], false),
     inspectDailyAt: validHHMM(parse<string>(g['inspect.dailyAt'], '03:00')),
     inspectConcurrency: clampInt(parse(g['inspect.concurrency'], 2), 2, 1, 8),
+    reviewStaleDays: clampInt(parse(g['review.staleDays'], 90), 90, 1, 3650),
+    reviewTempDays: clampInt(parse(g['review.tempExpiringDays'], 3), 3, 1, 90),
+    reviewGrantDays: clampInt(parse(g['review.grantExpiringDays'], 7), 7, 1, 365),
+    tempRoleMaxDays: clampInt(parse(g['tempRole.maxDays'], 30), 30, 1, 365),
     weeklyEnabled: parse(g['weekly.enabled'], false),
     weeklyWeekday: clampInt(parse(g['weekly.weekday'], 1), 1, 1, 7),
     weeklyAt: validHHMM(parse<string>(g['weekly.at'], '06:00')),
@@ -354,6 +363,10 @@ function settingsPayload(f: Form) {
     'inspect.enabled': f.inspectEnabled,
     'inspect.dailyAt': validHHMM(f.inspectDailyAt),
     'inspect.concurrency': clampInt(f.inspectConcurrency, 2, 1, 8),
+    'review.staleDays': clampInt(f.reviewStaleDays, 90, 1, 3650),
+    'review.tempExpiringDays': clampInt(f.reviewTempDays, 3, 1, 90),
+    'review.grantExpiringDays': clampInt(f.reviewGrantDays, 7, 1, 365),
+    'tempRole.maxDays': clampInt(f.tempRoleMaxDays, 30, 1, 365),
     'weekly.enabled': f.weeklyEnabled,
     'weekly.weekday': clampInt(f.weeklyWeekday, 1, 1, 7),
     'weekly.at': validHHMM(f.weeklyAt),
@@ -809,6 +822,11 @@ export default function SettingsView() {
                 <div className="ssowarn">{t('setSsoBindHint')}</div>
               </div>
             )}
+            {/* 权限复核与临时角色(#489) */}
+            <Row title="setTempRoleMax" desc="setTempRoleMaxD"><div className="w160"><NumInput {...n('tempRoleMaxDays')} min="1" max="365" data-testid="set-temprole-max" /></div></Row>
+            <Row title="setReviewStale" desc="setReviewStaleD"><div className="w160"><NumInput {...n('reviewStaleDays')} min="1" max="3650" data-testid="set-review-stale" /></div></Row>
+            <Row title="setReviewTemp" desc="setReviewTempD"><div className="w160"><NumInput {...n('reviewTempDays')} min="1" max="90" data-testid="set-review-temp" /></div></Row>
+            <Row title="setReviewGrant" desc="setReviewGrantD"><div className="w160"><NumInput {...n('reviewGrantDays')} min="1" max="365" data-testid="set-review-grant" /></div></Row>
           </section>
 
           {/* Notifications */}

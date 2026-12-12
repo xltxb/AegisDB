@@ -1544,4 +1544,4 @@ export interface AccessReviewRow {
   queryGrants: { source: string; db: string; endsAt: string }[]
   lastLogin?: string; lastExec?: string; stale: boolean; expiring: boolean
 }
-export interface AccessReviewData { generatedAt: string; staleDays: number; rows: AccessReviewRow[] }
+export interface AccessReviewData { generatedAt: string; staleDays: number; tempExpiringDays?: number; grantExpiringDays?: number; rows: AccessReviewRow[] }

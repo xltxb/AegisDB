@@ -296,6 +296,10 @@ var settingSchema = map[string]settingCheck{
 
 	// 权限申请自助化(#471):临时角色每次最长天数的全局上限
 	service.SettingTempRoleMaxDays: intIn(1, 365),
+	// 权限复核的阈值(#489)
+	service.SettingReviewStaleDays:         intIn(1, 3650),
+	service.SettingReviewTempExpiringDays:  intIn(1, 90),
+	service.SettingReviewGrantExpiringDays: intIn(1, 365),
 
 	// 慢查询与风险语句周报(#461)
 	service.SettingWeeklyEnabled:        boolean,

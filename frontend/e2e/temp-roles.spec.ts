@@ -182,3 +182,24 @@ test('权限页 · 复核:各项权限与最近活动、按很久没用 / 快到
   expect((await dl).suggestedFilename()).toMatch(/^access-review-\d{4}-\d{2}-\d{2}\.csv$/)
   expect(exported).toBe('zh')
 })
+
+test('设置页 · 安全:临时角色上限与复核阈值读出,越界的值保存时夹回范围', async ({ page }) => {
+  const saved: any[] = []
+  await stubCommon(page)
+  await page.route('**/api/v1/settings', (r) => {
+    if (r.request().method() === 'GET') {
+      return r.fulfill(envelope({ settings: { 'tempRole.maxDays': '14', 'review.staleDays': '60', 'review.tempExpiringDays': '2', 'review.grantExpiringDays': '10' }, secretsSet: {} }))
+    }
+    saved.push(r.request().postDataJSON())
+    return r.fulfill(envelope({}))
+  })
+  await page.goto('/#/admin/settings')
+  await page.locator('.tabs .tab', { hasText: '安全' }).click()
+  await expect(page.getByTestId('set-temprole-max')).toHaveValue('14')
+  await expect(page.getByTestId('set-review-stale')).toHaveValue('60')
+  await page.getByTestId('set-review-temp').fill('200')
+  await page.getByTestId('set-review-grant').fill('30')
+  await page.locator('button', { hasText: '保存' }).first().click()
+  await expect.poll(() => saved.length).toBeGreaterThan(0)
+  expect(saved[saved.length - 1]).toMatchObject({ 'tempRole.maxDays': 14, 'review.staleDays': 60, 'review.tempExpiringDays': 90, 'review.grantExpiringDays': 30 })
+})
