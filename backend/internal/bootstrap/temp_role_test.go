@@ -501,6 +501,18 @@ func TestAccessReview(t *testing.T) {
 		t.Errorf("CSV: %.400s", raw)
 	}
 	app.mustAudit("access.review.export rows=", "导出记审计")
+
+	// 阈值是设置项(#489):查询授权 40 天内到期算快到期 → 陈浩 30 天后到期的那条就算了;越界的值不收
+	app.setSettings(admin, map[string]any{"review.grantExpiringDays": 40, "review.staleDays": 30})
+	_ = json.Unmarshal(app.do(http.MethodGet, "/api/v1/access-review", admin, nil).Data, &d)
+	if x := d.Rows[row("chenhao@aegisdb.io")]; !x.Expiring {
+		t.Errorf("调大阈值后应算快到期: %+v", x)
+	}
+	for _, bad := range []map[string]any{{"review.staleDays": 0}, {"review.tempExpiringDays": 91}, {"tempRole.maxDays": 366}} {
+		if r := app.do(http.MethodPut, "/api/v1/settings", admin, bad); r.Code == 0 {
+			t.Errorf("越界的值不应收: %v", bad)
+		}
+	}
 }
 
 // 权限申请自助化端到端验收(#481,真实 PG):管理员把角色标为可申请 → 只读用户申请 → 平台管理员批准 →

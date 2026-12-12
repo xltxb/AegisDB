@@ -15,11 +15,18 @@ import (
 	"aegisdb/internal/model"
 )
 
+// 复核的三个阈值(#489 起是设置项):多少天没登录也没执行算很久没用、临时角色 / 查询授权多少天内到期算快到期。
 const (
-	reviewStaleDays         = 90 // 这么多天里没登录也没执行 = 很久没用
-	reviewTempExpiringDays  = 3  // 临时角色这么多天内到期 = 快到期
-	reviewGrantExpiringDays = 7  // 查询授权这么多天内到期 = 快到期
+	SettingReviewStaleDays         = "review.staleDays"
+	SettingReviewTempExpiringDays  = "review.tempExpiringDays"
+	SettingReviewGrantExpiringDays = "review.grantExpiringDays"
 )
+
+func (s *Services) reviewDays() (stale, temp, grant int) {
+	return min(max(s.settingInt(SettingReviewStaleDays, 90), 1), 3650),
+		min(max(s.settingInt(SettingReviewTempExpiringDays, 3), 1), 90),
+		min(max(s.settingInt(SettingReviewGrantExpiringDays, 7), 1), 365)
+}
 
 // ReviewTempRole / ReviewGrant 是复核行里的一项授权。
 type ReviewTempRole struct {
@@ -52,9 +59,11 @@ type AccessReviewRow struct {
 
 // AccessReviewData 是复核视图的全部内容。
 type AccessReviewData struct {
-	GeneratedAt time.Time         `json:"generatedAt"`
-	StaleDays   int               `json:"staleDays"`
-	Rows        []AccessReviewRow `json:"rows"`
+	GeneratedAt       time.Time         `json:"generatedAt"`
+	StaleDays         int               `json:"staleDays"`
+	TempExpiringDays  int               `json:"tempExpiringDays"`
+	GrantExpiringDays int               `json:"grantExpiringDays"`
+	Rows              []AccessReviewRow `json:"rows"`
 }
 
 // AccessReview 汇总每个人此刻持有的权限。
@@ -111,8 +120,10 @@ func (s *Services) AccessReview(now time.Time) (*AccessReviewData, error) {
 		return nil, err
 	}
 
-	staleBefore := now.AddDate(0, 0, -reviewStaleDays)
-	out := &AccessReviewData{GeneratedAt: now, StaleDays: reviewStaleDays, Rows: []AccessReviewRow{}}
+	staleDays, tempDays, grantDays := s.reviewDays()
+	staleBefore := now.AddDate(0, 0, -staleDays)
+	out := &AccessReviewData{GeneratedAt: now, StaleDays: staleDays, TempExpiringDays: tempDays, GrantExpiringDays: grantDays,
+		Rows: []AccessReviewRow{}}
 	for i := range users {
 		u := &users[i]
 		row := AccessReviewRow{UserID: u.ID, Name: u.Name, Email: u.Email, Dept: u.Dept, Status: u.Status, Kind: u.Kind,
@@ -146,10 +157,10 @@ func (s *Services) AccessReview(now time.Time) (*AccessReviewData, error) {
 		}
 		row.Stale = u.Status == "active" && last.Before(staleBefore)
 		for _, t := range row.TempRoles {
-			row.Expiring = row.Expiring || t.EndsAt.Before(now.AddDate(0, 0, reviewTempExpiringDays))
+			row.Expiring = row.Expiring || t.EndsAt.Before(now.AddDate(0, 0, tempDays))
 		}
 		for _, g := range row.QueryGrants {
-			row.Expiring = row.Expiring || g.EndsAt.Before(now.AddDate(0, 0, reviewGrantExpiringDays))
+			row.Expiring = row.Expiring || g.EndsAt.Before(now.AddDate(0, 0, grantDays))
 		}
 		out.Rows = append(out.Rows, row)
 	}
