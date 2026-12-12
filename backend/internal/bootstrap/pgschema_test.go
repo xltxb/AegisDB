@@ -152,6 +152,8 @@ func pgColumnDef(t *testing.T, tb string, c myCol) (def string, check string) {
 		check = fmt.Sprintf("octet_length(%s) <= 16777215", pqIdent(c.Name))
 	case "datetime":
 		ty = fmt.Sprintf("timestamptz(%d)", c.DTPrec)
+	case "longblob":
+		ty = "bytea" // 回滚快照的加密分块(迁移 0078):二进制,不分大小写的 citext 不适用
 	default:
 		t.Fatalf("%s.%s: 未映射的类型 %s", tb, c.Name, c.ColumnType)
 	}
@@ -319,9 +321,16 @@ func normLimit(expr string) string {
 	return m[1] + "<=" + m[2]
 }
 
+// numDefaultRe:PG 把负数默认值存成 '-1'::integer / '-1'::bigint(负号是作用在字面量上的运算),
+// 归一成 -1,与 MySQL 的写法对得上。
+var numDefaultRe = regexp.MustCompile(`^'(-?\d+)'::(integer|bigint|smallint)$`)
+
 func normDefault(d string) string {
 	d = strings.TrimSpace(d)
 	d = strings.TrimSuffix(d, "::citext")
+	if m := numDefaultRe.FindStringSubmatch(d); m != nil {
+		d = m[1]
+	}
 	return d
 }
 

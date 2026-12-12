@@ -162,7 +162,8 @@ func nonSQLFlows() []nonSQLFlow {
 			want:      mk,
 			relBackup: `INSERT INTO aegis_flow_bak_` + mk + ` SELECT * FROM aegis_flow f WHERE f.k = 'a'`,
 			relBody:   `UpsertItem {"container": "aegis_flow", "partitionKey": "a", "item": {"id": "r` + mk + `", "k": "a"}}`,
-			relVerify: `SELECT * FROM aegis_flow f WHERE f.id = 'r` + mk + `'`,
+			// 带上分区键:校验语句按发起人的权限与分层规则判定(#445),严格模式下跨分区查询不能直接执行
+			relVerify: `SELECT * FROM aegis_flow f WHERE f.k = 'a' AND f.id = 'r` + mk + `'`,
 		},
 	}
 }
