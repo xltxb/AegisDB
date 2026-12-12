@@ -102,6 +102,8 @@ services:
   spanner:
     image: gcr.io/cloud-spanner-emulator/emulator:latest
     ports: ["127.0.0.1:9010:9010", "127.0.0.1:9020:9020"]
+    # 它的网关只等模拟器 30 秒;机器忙(十几个容器一起起)时等不到就整个退出,之后不会自己起来 —— 失败了自动再起
+    restart: on-failure
 
   # 中断的运行会弄坏它的内部状态(之后的请求一直重试):脚本每次都重建它
   bigquery:
